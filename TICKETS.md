@@ -36,7 +36,7 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
 | T301 | 3 | Interactive month calendar (navigation, data wiring) | T204 | M | done |
 | T302 | 3 | Streak & study-day hardening (edge-case tests) | T104, T301 | S | done |
 | T303 | 3 | Analytics page (5 charts from `attempts`) | T110 | M | done |
-| T304 | 3 | Export / import JSON round-trip | T103 | S | open |
+| T304 | 3 | Export / import JSON round-trip | T103 | S | done |
 | T401 | 4 | Reminders (email via Resend and/or PWA push) (Q5) | T111 | M | open |
 | T402 | 4 | Mobile responsive + tab navigation | T206 | S | open |
 | T403 | 4 | Mock interview mode (random, timer, no hints) | T109 | M | open |
@@ -206,7 +206,8 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
 ### T304 — Export / import JSON
 - **Scope:** `GET /api/export` (progress + attempts + settings), import action with validation + preview; idempotent restore.
 - **Acceptance:**
-  - [ ] Export → wipe → import reproduces identical state (round-trip test)
+  - [x] Export → wipe → import reproduces identical state (round-trip test)
+  - As built: import replaces all progress/attempts (idempotent); unknown slugs skipped with a count; DB round-trip test in `tests/backup-roundtrip.test.ts` (auto-skips without `DATABASE_URL`)
 
 ---
 

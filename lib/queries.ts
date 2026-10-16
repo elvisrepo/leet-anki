@@ -2,6 +2,7 @@ import { and, asc, count, desc, eq, isNull, sql } from 'drizzle-orm';
 import type { DateStr } from './dates';
 import { computeCalendarMonth, type CalendarDayAttempt, type CalendarPayload } from './calendar';
 import type { AnalyticsRow } from './analytics';
+import type { ExportPayload, ExportProgressRow } from './backup';
 import { db } from './db/client';
 import { classifyTopic, type RoadmapData } from './roadmap';
 import roadmapJson from '../seed/roadmap.json';
@@ -378,6 +379,157 @@ export async function getAnalyticsRows(): Promise<AnalyticsRow[]> {
     .from(attempts)
     .innerJoin(problems, eq(attempts.problemId, problems.id))
     .orderBy(asc(attempts.problemId), asc(attempts.studyDate), asc(attempts.attemptedAt));
+}
+
+export async function getExportPayload(): Promise<ExportPayload> {
+  const [settingsRow] = await db.select().from(settings).where(eq(settings.id, 1));
+  const progressRows = await db
+    .select({
+      slug: problems.slug,
+      status: progress.status,
+      nextReviewDate: progress.nextReviewDate,
+      successStreak: progress.successStreak,
+      totalAttempts: progress.totalAttempts,
+      lastOutcome: progress.lastOutcome,
+      solvedAt: progress.solvedAt,
+      firstAttemptAt: progress.firstAttemptAt,
+      lastAttemptAt: progress.lastAttemptAt,
+      keyInsight: progress.keyInsight,
+      commonMistake: progress.commonMistake,
+      notes: progress.notes,
+    })
+    .from(progress)
+    .innerJoin(problems, eq(progress.problemId, problems.id))
+    .orderBy(asc(problems.slug));
+
+  const attemptRows = await db
+    .select({
+      slug: problems.slug,
+      attemptedAt: attempts.attemptedAt,
+      studyDate: attempts.studyDate,
+      outcome: attempts.outcome,
+      durationSeconds: attempts.durationSeconds,
+      notes: attempts.notes,
+    })
+    .from(attempts)
+    .innerJoin(problems, eq(attempts.problemId, problems.id))
+    .orderBy(asc(problems.slug), asc(attempts.attemptedAt), asc(attempts.id));
+
+  const s = settingsRow ?? {
+    timezone: 'America/Los_Angeles',
+    dailyNewTarget: 2,
+    dailyReviewCap: 20,
+    theme: 'dark',
+  };
+
+  return {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    settings: {
+      timezone: s.timezone,
+      dailyNewTarget: s.dailyNewTarget,
+      dailyReviewCap: s.dailyReviewCap,
+      theme: s.theme,
+    },
+    progress: progressRows.map((r) => ({
+      problemSlug: r.slug,
+      status: r.status as ExportProgressRow['status'],
+      nextReviewDate: r.nextReviewDate ?? null,
+      successStreak: r.successStreak,
+      totalAttempts: r.totalAttempts,
+      lastOutcome: r.lastOutcome ?? null,
+      solvedAt: r.solvedAt?.toISOString() ?? null,
+      firstAttemptAt: r.firstAttemptAt?.toISOString() ?? null,
+      lastAttemptAt: r.lastAttemptAt?.toISOString() ?? null,
+      keyInsight: r.keyInsight ?? null,
+      commonMistake: r.commonMistake ?? null,
+      notes: r.notes ?? null,
+    })),
+    attempts: attemptRows.map((r) => ({
+      problemSlug: r.slug,
+      attemptedAt: r.attemptedAt.toISOString(),
+      studyDate: r.studyDate,
+      outcome: r.outcome,
+      durationSeconds: r.durationSeconds ?? null,
+      notes: r.notes ?? null,
+    })),
+  };
+}
+
+export interface ImportResult {
+  progress: number;
+  attempts: number;
+  skippedSlugs: string[];
+}
+
+export async function applyImportPayload(payload: ExportPayload): Promise<ImportResult> {
+  return db.transaction(async (tx) => {
+    const problemRows = await tx.select({ id: problems.id, slug: problems.slug }).from(problems);
+    const idBySlug = new Map(problemRows.map((r) => [r.slug, r.id]));
+
+    await tx.delete(attempts);
+    await tx.delete(progress);
+
+    const skipped = new Set<string>();
+    const progressValues = [];
+    for (const row of payload.progress) {
+      const problemId = idBySlug.get(row.problemSlug);
+      if (!problemId) {
+        skipped.add(row.problemSlug);
+        continue;
+      }
+      progressValues.push({
+        problemId,
+        status: row.status,
+        nextReviewDate: row.nextReviewDate,
+        successStreak: row.successStreak,
+        totalAttempts: row.totalAttempts,
+        lastOutcome: row.lastOutcome,
+        solvedAt: row.solvedAt ? new Date(row.solvedAt) : null,
+        firstAttemptAt: row.firstAttemptAt ? new Date(row.firstAttemptAt) : null,
+        lastAttemptAt: row.lastAttemptAt ? new Date(row.lastAttemptAt) : null,
+        keyInsight: row.keyInsight,
+        commonMistake: row.commonMistake,
+        notes: row.notes,
+      });
+    }
+
+    const attemptValues = [];
+    for (const row of payload.attempts) {
+      const problemId = idBySlug.get(row.problemSlug);
+      if (!problemId) {
+        skipped.add(row.problemSlug);
+        continue;
+      }
+      attemptValues.push({
+        problemId,
+        attemptedAt: new Date(row.attemptedAt),
+        studyDate: row.studyDate,
+        outcome: row.outcome,
+        durationSeconds: row.durationSeconds,
+        notes: row.notes,
+      });
+    }
+
+    const CHUNK = 500;
+    for (let i = 0; i < progressValues.length; i += CHUNK) {
+      await tx.insert(progress).values(progressValues.slice(i, i + CHUNK));
+    }
+    for (let i = 0; i < attemptValues.length; i += CHUNK) {
+      await tx.insert(attempts).values(attemptValues.slice(i, i + CHUNK));
+    }
+
+    await tx
+      .insert(settings)
+      .values({ id: 1, ...payload.settings })
+      .onConflictDoUpdate({ target: settings.id, set: { ...payload.settings } });
+
+    return {
+      progress: progressValues.length,
+      attempts: attemptValues.length,
+      skippedSlugs: [...skipped],
+    };
+  });
 }
 
 export interface DashboardSummary {  totalProblems: number;

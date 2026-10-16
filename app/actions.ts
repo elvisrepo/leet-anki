@@ -6,8 +6,9 @@ import { redirect } from 'next/navigation';
 import { eq, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/client';
 import { attempts, progress, settings, type Outcome, type Status } from '@/lib/db/schema';
+import { parseAndValidate, summarize } from '@/lib/backup';
 import { todayInTz } from '@/lib/dates';
-import { getSettings } from '@/lib/queries';
+import { applyImportPayload, getSettings } from '@/lib/queries';
 import { schedule } from '@/lib/scheduler';
 
 const OUTCOMES: Outcome[] = ['independent', 'hints', 'solution', 'fail'];
@@ -210,6 +211,34 @@ export async function updateSettings(formData: FormData): Promise<UpdateSettings
 }
 
 const PASS_COOKIE = 'leet_anki_pass';
+
+export type PreviewImportResult =
+  | { ok: true; summary: { progress: number; attempts: number; settings: { timezone: string; dailyNewTarget: number; dailyReviewCap: number; theme: string } }; exportedAt: string }
+  | { ok: false; errors: string[] };
+
+export async function previewImport(raw: string): Promise<PreviewImportResult> {
+  const result = parseAndValidate(raw);
+  if (!result.ok) return { ok: false, errors: result.errors };
+  return { ok: true, summary: summarize(result.payload), exportedAt: result.payload.exportedAt };
+}
+
+export type ApplyImportResult =
+  | { ok: true; progress: number; attempts: number; skippedSlugs: string[] }
+  | { ok: false; errors: string[] };
+
+export async function applyImport(raw: string): Promise<ApplyImportResult> {
+  const result = parseAndValidate(raw);
+  if (!result.ok) return { ok: false, errors: result.errors };
+
+  try {
+    const applied = await applyImportPayload(result.payload);
+    revalidatePath('/', 'layout');
+    return { ok: true, ...applied };
+  } catch (error) {
+    console.error('applyImport failed', error);
+    return { ok: false, errors: ['Import failed while writing to the database.'] };
+  }
+}
 
 export type LoginResult = { ok: false; error: string } | undefined;
 
