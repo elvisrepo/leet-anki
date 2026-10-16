@@ -1,6 +1,7 @@
 import { and, asc, count, desc, eq, isNull, sql } from 'drizzle-orm';
 import type { DateStr } from './dates';
 import { computeCalendarMonth, type CalendarDayAttempt, type CalendarPayload } from './calendar';
+import type { AnalyticsRow } from './analytics';
 import { db } from './db/client';
 import { classifyTopic, type RoadmapData } from './roadmap';
 import roadmapJson from '../seed/roadmap.json';
@@ -365,8 +366,21 @@ export async function getTodayQueue(
   };
 }
 
-export interface DashboardSummary {
-  totalProblems: number;
+export async function getAnalyticsRows(): Promise<AnalyticsRow[]> {
+  return db
+    .select({
+      problemId: attempts.problemId,
+      studyDate: attempts.studyDate,
+      outcome: attempts.outcome,
+      attemptedAt: attempts.attemptedAt,
+      difficulty: problems.difficulty,
+    })
+    .from(attempts)
+    .innerJoin(problems, eq(attempts.problemId, problems.id))
+    .orderBy(asc(attempts.problemId), asc(attempts.studyDate), asc(attempts.attemptedAt));
+}
+
+export interface DashboardSummary {  totalProblems: number;
   solved: { easy: number; medium: number; hard: number; total: number };
   byStatus: { attempted: number; solved: number; mastered: number };
   dueToday: number;
