@@ -30,9 +30,9 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
 | T201 | 2 | Roadmap graph component (React Flow, static layout) | T004, T005 | M | done |
 | T202 | 2 | Roadmap node states wired to DB | T201, T110 | S | done |
 | T203 | 2 | Topic side panel + "filter problems" action | T202, T105 | S | done |
-| T204 | 2 | Calendar widget (month grid, day states) | T104, T110 | M | open |
-| T205 | 2 | StreakPanel + countdown-to-midnight widget | T104 | S | open |
-| T206 | 2 | Dashboard layout finalization (match screenshot ≥1280px) | T201–T205 | M | open |
+| T204 | 2 | Calendar widget (month grid, day states) | T104, T110 | M | done |
+| T205 | 2 | StreakPanel + countdown-to-midnight widget | T104 | S | done |
+| T206 | 2 | Dashboard layout finalization (match screenshot ≥1280px) | T201–T205 | M | done |
 | T301 | 3 | Interactive month calendar (navigation, data wiring) | T204 | M | open |
 | T302 | 3 | Streak & study-day hardening (edge-case tests) | T104, T301 | S | open |
 | T303 | 3 | Analytics page (5 charts from `attempts`) | T110 | M | open |
@@ -171,17 +171,17 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
 ### T204 — Calendar widget (dashboard)
 - **Scope:** Month grid with day states per PLAN.md §7.4 (today, studied, due-not-cleared, future, missed, selected).
 - **Acceptance:**
-  - [ ] States match attempt data on seeded history; red dashed ring appears only for days with uncleared dues
+  - [x] States match attempt data on seeded history; red dashed ring appears only for days with uncleared dues
 
 ### T205 — StreakPanel + countdown widget
 - **Scope:** Current/best streak tiles; live countdown to local midnight ("14:21:26 left" per screenshot).
 - **Acceptance:**
-  - [ ] Countdown ticks every second and resets at midnight in configured TZ
+  - [x] Countdown ticks every second and resets at midnight in configured TZ
 
 ### T206 — Dashboard layout finalization
 - **Scope:** Left ~65% roadmap / right widget column; top bar; spacing, typography, colors to match the screenshot reference at ≥1280px.
 - **Acceptance:**
-  - [ ] Side-by-side comparison with screenshot passes (layout, not pixel-perfect); no horizontal overflow
+  - [x] Side-by-side comparison with screenshot passes (layout, not pixel-perfect); no horizontal overflow
 
 ---
 

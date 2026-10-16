@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { DifficultyBadge } from '@/components/badges';
+import { CalendarWidget } from '@/components/calendar';
 import { Countdown } from '@/components/countdown';
 import { RoadmapGraph } from '@/components/roadmap-graph';
 import { Card, CardTitle, EmptyState, Ring } from '@/components/ui';
@@ -9,17 +10,24 @@ import {
   relativeDayLabel,
   todayInTz,
 } from '@/lib/dates';
-import { getDashboardSummary, getRoadmap, getSettings, getTodayQueue } from '@/lib/queries';
+import {
+  getCalendarWidget,
+  getDashboardSummary,
+  getRoadmap,
+  getSettings,
+  getTodayQueue,
+} from '@/lib/queries';
 
 export const dynamic = 'force-dynamic';
 
 export default async function DashboardPage() {
   const appSettings = await getSettings();
   const today = todayInTz(appSettings.timezone);
-  const [summary, queue, roadmap] = await Promise.all([
+  const [summary, queue, roadmap, calendar] = await Promise.all([
     getDashboardSummary(today),
     getTodayQueue(today, appSettings.dailyReviewCap, appSettings.dailyNewTarget),
     getRoadmap(today),
+    getCalendarWidget(today),
   ]);
 
   const previewReviews = queue.reviews.slice(0, 6);
@@ -181,6 +189,11 @@ export default async function DashboardPage() {
                 <div>{summary.byStatus.mastered} mastered</div>
               </div>
             </div>
+          </Card>
+
+          <Card>
+            <CardTitle>{calendar.label}</CardTitle>
+            <CalendarWidget month={calendar} />
           </Card>
 
           <Card>

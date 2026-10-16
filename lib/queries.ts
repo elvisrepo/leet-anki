@@ -1,5 +1,6 @@
 import { and, asc, count, desc, eq, isNull, sql } from 'drizzle-orm';
 import type { DateStr } from './dates';
+import { computeCalendarMonth, monthOf, type CalendarMonth } from './calendar';
 import { db } from './db/client';
 import { classifyTopic, type RoadmapData } from './roadmap';
 import roadmapJson from '../seed/roadmap.json';
@@ -243,6 +244,21 @@ export async function getRoadmap(today: DateStr): Promise<RoadmapData> {
   });
 
   return { canvas: roadmapJson.meta.canvas, nodes, edges: roadmapJson.edges };
+}
+
+export async function getCalendarWidget(today: DateStr): Promise<CalendarMonth> {
+  const rows = await db
+    .select({
+      problemId: attempts.problemId,
+      studyDate: attempts.studyDate,
+      outcome: attempts.outcome,
+      attemptedAt: attempts.attemptedAt,
+    })
+    .from(attempts)
+    .orderBy(asc(attempts.problemId), asc(attempts.studyDate), asc(attempts.attemptedAt));
+
+  const { year, month } = monthOf(today);
+  return computeCalendarMonth(today, rows, year, month);
 }
 
 export interface QueueProblem {
