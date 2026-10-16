@@ -27,9 +27,9 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
 | T109 | 1 | Review session page (queue flow, shortcuts, summary) | T106, T108 | M | done |
 | T110 | 1 | Basic dashboard (ProgressCard, TodayQueue, streaks) | T107, T108 | M | done |
 | T111 | 1 | Deploy to Vercel + Neon (Q2) | T101, T110 | S | open |
-| T201 | 2 | Roadmap graph component (React Flow, static layout) | T004, T005 | M | open |
-| T202 | 2 | Roadmap node states wired to DB | T201, T110 | S | open |
-| T203 | 2 | Topic side panel + "filter problems" action | T202, T105 | S | open |
+| T201 | 2 | Roadmap graph component (React Flow, static layout) | T004, T005 | M | done |
+| T202 | 2 | Roadmap node states wired to DB | T201, T110 | S | done |
+| T203 | 2 | Topic side panel + "filter problems" action | T202, T105 | S | done |
 | T204 | 2 | Calendar widget (month grid, day states) | T104, T110 | M | open |
 | T205 | 2 | StreakPanel + countdown-to-midnight widget | T104 | S | open |
 | T206 | 2 | Dashboard layout finalization (match screenshot ≥1280px) | T201–T205 | M | open |
@@ -156,17 +156,17 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
 ### T201 — Roadmap graph component
 - **Scope:** `@xyflow/react` canvas; custom TopicNode (title bar, progress underline); static positions from `roadmap.json`; draggable-disabled, zoom/pan.
 - **Acceptance:**
-  - [ ] All 18 nodes + edges render matching the screenshot layout
+  - [x] All 18 nodes + edges render matching the screenshot layout
 
 ### T202 — Node states wired to DB
 - **Scope:** grey/blue/green + orange overdue badge per PLAN.md §8; live from topic rollups.
 - **Acceptance:**
-  - [ ] Changing a problem's status recolors its node without redeploy
+  - [x] Changing a problem's status recolors its node without redeploy
 
 ### T203 — Topic side panel
 - **Scope:** Click node → stats (solved/total, due count, next recommended) + "filter problems" deep-link into T105.
 - **Acceptance:**
-  - [ ] Panel numbers match filtered problems list exactly
+  - [x] Panel numbers match filtered problems list exactly
 
 ### T204 — Calendar widget (dashboard)
 - **Scope:** Month grid with day states per PLAN.md §7.4 (today, studied, due-not-cleared, future, missed, selected).

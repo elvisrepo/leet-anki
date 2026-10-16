@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { DifficultyBadge } from '@/components/badges';
 import { Countdown } from '@/components/countdown';
+import { RoadmapGraph } from '@/components/roadmap-graph';
 import { Card, CardTitle, EmptyState, Ring } from '@/components/ui';
 import {
   formatDisplay,
@@ -8,16 +9,17 @@ import {
   relativeDayLabel,
   todayInTz,
 } from '@/lib/dates';
-import { getDashboardSummary, getSettings, getTodayQueue } from '@/lib/queries';
+import { getDashboardSummary, getRoadmap, getSettings, getTodayQueue } from '@/lib/queries';
 
 export const dynamic = 'force-dynamic';
 
 export default async function DashboardPage() {
   const appSettings = await getSettings();
   const today = todayInTz(appSettings.timezone);
-  const [summary, queue] = await Promise.all([
+  const [summary, queue, roadmap] = await Promise.all([
     getDashboardSummary(today),
     getTodayQueue(today, appSettings.dailyReviewCap, appSettings.dailyNewTarget),
+    getRoadmap(today),
   ]);
 
   const previewReviews = queue.reviews.slice(0, 6);
@@ -42,6 +44,32 @@ export default async function DashboardPage() {
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
+          <Card>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <CardTitle className="mb-0">Roadmap</CardTitle>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted">
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full bg-slate-500" />
+                  Not started
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full bg-sky-500" />
+                  In progress
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                  Complete
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full bg-orange-500" />
+                  Overdue reviews
+                </span>
+              </div>
+            </div>
+            <RoadmapGraph roadmap={roadmap} />
+            <p className="mt-2 text-xs text-muted">Click a topic for stats and the next recommended problem.</p>
+          </Card>
+
           <Card>
             <div className="mb-3 flex items-center justify-between">
               <CardTitle className="mb-0">Due reviews</CardTitle>
