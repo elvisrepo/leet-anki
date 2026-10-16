@@ -1,3 +1,4 @@
+import { ImportExport } from '@/components/import-export';
 import { SettingsForm } from '@/components/settings-form';
 import { Card, CardTitle } from '@/components/ui';
 import { getSettings } from '@/lib/queries';
@@ -13,7 +14,7 @@ export default async function SettingsPage() {
     <div className="mx-auto max-w-2xl space-y-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight text-white">Settings</h1>
-        <p className="text-sm text-muted">Study-day boundary and daily queue sizes.</p>
+        <p className="text-sm text-muted">Study-day boundary, daily queue sizes, and backups.</p>
       </div>
 
       <Card>
@@ -25,6 +26,11 @@ export default async function SettingsPage() {
             dailyReviewCap: appSettings.dailyReviewCap,
           }}
         />
+      </Card>
+
+      <Card>
+        <CardTitle>Data</CardTitle>
+        <ImportExport />
       </Card>
     </div>
   );
