@@ -11,7 +11,9 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "seed": "tsx seed/seed.ts"
+    "seed": "tsx seed/seed.ts",
+    "simulate": "tsx scripts/simulate.ts",
+    "reset": "tsx scripts/reset.ts"
   },
   "dependencies": {
     "clsx": "^2.1.1",
