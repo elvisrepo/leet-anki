@@ -52,7 +52,7 @@ interface OutstandingInterval {
  * the periods where a review was due and not yet cleared:
  * interval = [dueDateOfAttempt, nextAttemptDay) — open-ended when never cleared.
  */
-function outstandingIntervals(rows: CalendarAttemptRow[]): OutstandingInterval[] {
+export function computeOutstandingIntervals(rows: CalendarAttemptRow[]): OutstandingInterval[] {
   const byProblem = new Map<number, CalendarAttemptRow[]>();
   for (const row of rows) {
     const list = byProblem.get(row.problemId);
@@ -103,7 +103,7 @@ export function computeCalendarMonth(
     attemptsByDate.set(row.studyDate, (attemptsByDate.get(row.studyDate) ?? 0) + 1);
   }
 
-  const intervals = outstandingIntervals(rows);
+  const intervals = computeOutstandingIntervals(rows);
   const days: CalendarDay[] = [];
   const count = daysInMonth(year, month);
 

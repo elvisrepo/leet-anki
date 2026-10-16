@@ -35,7 +35,7 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
 | T206 | 2 | Dashboard layout finalization (match screenshot ≥1280px) | T201–T205 | M | done |
 | T301 | 3 | Interactive month calendar (navigation, data wiring) | T204 | M | done |
 | T302 | 3 | Streak & study-day hardening (edge-case tests) | T104, T301 | S | done |
-| T303 | 3 | Analytics page (5 charts from `attempts`) | T110 | M | open |
+| T303 | 3 | Analytics page (5 charts from `attempts`) | T110 | M | done |
 | T304 | 3 | Export / import JSON round-trip | T103 | S | open |
 | T401 | 4 | Reminders (email via Resend and/or PWA push) (Q5) | T111 | M | open |
 | T402 | 4 | Mobile responsive + tab navigation | T206 | S | open |
@@ -200,7 +200,8 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
 ### T303 — Analytics page
 - **Scope:** Solved over time (stacked by difficulty), reviews/week, per-topic completion %, overdue backlog, difficulty split.
 - **Acceptance:**
-  - [ ] Charts derive from `attempts` only; numbers reconcile with dashboard counts
+  - [x] Charts derive from `attempts` only; numbers reconcile with dashboard counts
+  - As built: charts are hand-rolled SVG server components (no chart lib); no `GET /api/analytics/summary` route — the page is a server component over `lib/analytics.ts` pure builders
 
 ### T304 — Export / import JSON
 - **Scope:** `GET /api/export` (progress + attempts + settings), import action with validation + preview; idempotent restore.
