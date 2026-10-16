@@ -1,6 +1,9 @@
 import { and, asc, count, desc, eq, isNull, sql } from 'drizzle-orm';
 import type { DateStr } from './dates';
+import { computeCalendarMonth, monthOf, type CalendarMonth } from './calendar';
 import { db } from './db/client';
+import { classifyTopic, type RoadmapData } from './roadmap';
+import roadmapJson from '../seed/roadmap.json';
 import {
   attempts,
   problems,
@@ -171,6 +174,7 @@ export interface TopicSummary {
   sortOrder: number;
   total: number;
   solved: number;
+  started: number;
   dueCount: number;
   overdueCount: number;
 }
@@ -184,6 +188,7 @@ export async function getTopicSummaries(today: DateStr): Promise<TopicSummary[]>
       sortOrder: topics.sortOrder,
       total: count(problems.id),
       solved: sql<number>`count(case when ${progress.solvedAt} is not null then 1 end)::int`,
+      started: sql<number>`count(${progress.problemId})::int`,
       dueCount: sql<number>`count(case when ${progress.nextReviewDate} <= ${today}::date then 1 end)::int`,
       overdueCount: sql<number>`count(case when ${progress.nextReviewDate} < ${today}::date then 1 end)::int`,
     })
@@ -194,6 +199,66 @@ export async function getTopicSummaries(today: DateStr): Promise<TopicSummary[]>
     .orderBy(asc(topics.sortOrder));
 
   return rows.map((r) => ({ ...r, total: Number(r.total) }));
+}
+
+async function getTopicNextUnsolved(): Promise<Map<string, { slug: string; title: string }>> {
+  const rows = await db
+    .selectDistinctOn([problems.topicId], {
+      topicSlug: topics.slug,
+      slug: problems.slug,
+      title: problems.title,
+    })
+    .from(problems)
+    .innerJoin(topics, eq(problems.topicId, topics.id))
+    .leftJoin(progress, eq(progress.problemId, problems.id))
+    .where(isNull(progress.solvedAt))
+    .orderBy(problems.topicId, asc(problems.orderInTopic));
+
+  return new Map(rows.map((r) => [r.topicSlug, { slug: r.slug, title: r.title }]));
+}
+
+export async function getRoadmap(today: DateStr): Promise<RoadmapData> {
+  const [summaries, nextUnsolved] = await Promise.all([
+    getTopicSummaries(today),
+    getTopicNextUnsolved(),
+  ]);
+
+  const bySlug = new Map(summaries.map((s) => [s.slug, s]));
+  const nodes = roadmapJson.nodes.map((n) => {
+    const s = bySlug.get(n.id);
+    const total = s?.total ?? 0;
+    const solved = s?.solved ?? 0;
+    const started = s?.started ?? 0;
+    return {
+      id: n.id,
+      label: s?.name ?? n.id,
+      x: n.x,
+      y: n.y,
+      total,
+      solved,
+      dueCount: s?.dueCount ?? 0,
+      overdueCount: s?.overdueCount ?? 0,
+      state: classifyTopic({ total, solved, started }),
+      nextProblem: nextUnsolved.get(n.id) ?? null,
+    };
+  });
+
+  return { canvas: roadmapJson.meta.canvas, nodes, edges: roadmapJson.edges };
+}
+
+export async function getCalendarWidget(today: DateStr): Promise<CalendarMonth> {
+  const rows = await db
+    .select({
+      problemId: attempts.problemId,
+      studyDate: attempts.studyDate,
+      outcome: attempts.outcome,
+      attemptedAt: attempts.attemptedAt,
+    })
+    .from(attempts)
+    .orderBy(asc(attempts.problemId), asc(attempts.studyDate), asc(attempts.attemptedAt));
+
+  const { year, month } = monthOf(today);
+  return computeCalendarMonth(today, rows, year, month);
 }
 
 export interface QueueProblem {

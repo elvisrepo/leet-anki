@@ -16,6 +16,7 @@
     "reset": "tsx scripts/reset.ts"
   },
   "dependencies": {
+    "@xyflow/react": "^12.12.0",
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",
     "drizzle-orm": "^0.45.4",
