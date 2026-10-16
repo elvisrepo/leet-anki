@@ -24,6 +24,19 @@ describe('todayInTz', () => {
     expect(todayInTz('America/Los_Angeles', justBefore)).toBe('2026-10-15');
     expect(todayInTz('America/Los_Angeles', justAfter)).toBe('2026-10-16');
   });
+
+  it('handles the autumn DST fallback (clocks back)', () => {
+    // 2026-11-01 in New York: midnight EDT = 04:00Z; 06:00Z clocks fall back to 01:00 EST
+    expect(todayInTz('America/New_York', new Date('2026-11-01T03:30:00Z'))).toBe('2026-10-31');
+    expect(todayInTz('America/New_York', new Date('2026-11-01T05:30:00Z'))).toBe('2026-11-01');
+    expect(todayInTz('America/New_York', new Date('2026-11-01T06:30:00Z'))).toBe('2026-11-01');
+  });
+
+  it('handles the spring DST jump (clocks forward)', () => {
+    // 2026-03-08 in New York: 02:00 EST → 03:00 EDT (07:00Z)
+    expect(todayInTz('America/New_York', new Date('2026-03-08T06:30:00Z'))).toBe('2026-03-08');
+    expect(todayInTz('America/New_York', new Date('2026-03-08T07:30:00Z'))).toBe('2026-03-08');
+  });
 });
 
 describe('addDaysStr', () => {
@@ -71,6 +84,18 @@ describe('countdown helpers', () => {
   it('computes ms until next midnight in UTC', () => {
     const now = new Date('2026-10-16T15:30:00Z');
     expect(msUntilNextMidnight('UTC', now)).toBe(8.5 * 3600 * 1000);
+  });
+
+  it('respects timezone offsets for the countdown', () => {
+    // 15:30 UTC = 17:30 in Europe/Rome (UTC+2) → 6.5h to local midnight
+    const now = new Date('2026-10-16T15:30:00Z');
+    expect(msUntilNextMidnight('Europe/Rome', now)).toBe(6.5 * 3600 * 1000);
+  });
+
+  it('counts to local midnight across the autumn DST fallback', () => {
+    // 21:00 EDT on 2026-11-01 New York (= 2026-11-02T01:00:00Z); local midnight is 2026-11-02T05:00:00Z
+    const now = new Date('2026-11-02T01:00:00Z');
+    expect(msUntilNextMidnight('America/New_York', now)).toBe(4 * 3600 * 1000);
   });
 
   it('formats hh:mm:ss', () => {

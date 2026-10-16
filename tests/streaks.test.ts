@@ -43,4 +43,35 @@ describe('computeStreaks', () => {
     const dates = ['2026-10-16', '2026-10-16', '2026-10-15', '2026-10-15'];
     expect(computeStreaks(dates, TODAY)).toEqual({ current: 2, best: 2 });
   });
+
+  it('anchors a single study day today at 1', () => {
+    expect(computeStreaks([TODAY], TODAY)).toEqual({ current: 1, best: 1 });
+  });
+
+  it('counts a run ending exactly yesterday while today is still open', () => {
+    const dates = ['2026-10-14', '2026-10-15'];
+    expect(computeStreaks(dates, TODAY)).toEqual({ current: 2, best: 2 });
+  });
+
+  it('does not let future-dated study days anchor the current streak', () => {
+    const dates = ['2026-10-14', '2026-10-17', '2026-10-18'];
+    const result = computeStreaks(dates, TODAY);
+    expect(result.current).toBe(0);
+    expect(result.best).toBe(2);
+  });
+
+  it('orders unsorted input correctly', () => {
+    const dates = ['2026-10-16', '2026-10-13', '2026-10-15', '2026-10-14'];
+    expect(computeStreaks(dates, TODAY)).toEqual({ current: 4, best: 4 });
+  });
+
+  it('handles a gap immediately before today', () => {
+    const dates = ['2026-10-10', '2026-10-11', '2026-10-16'];
+    expect(computeStreaks(dates, TODAY)).toEqual({ current: 1, best: 2 });
+  });
+
+  it('handles a leap day in a run', () => {
+    const dates = ['2028-02-28', '2028-02-29', '2028-03-01'];
+    expect(computeStreaks(dates, '2028-03-01')).toEqual({ current: 3, best: 3 });
+  });
 });

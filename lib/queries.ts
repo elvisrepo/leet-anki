@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, isNull, sql } from 'drizzle-orm';
 import type { DateStr } from './dates';
-import { computeCalendarMonth, monthOf, type CalendarMonth } from './calendar';
+import { computeCalendarMonth, type CalendarDayAttempt, type CalendarPayload } from './calendar';
 import { db } from './db/client';
 import { classifyTopic, type RoadmapData } from './roadmap';
 import roadmapJson from '../seed/roadmap.json';
@@ -246,19 +246,37 @@ export async function getRoadmap(today: DateStr): Promise<RoadmapData> {
   return { canvas: roadmapJson.meta.canvas, nodes, edges: roadmapJson.edges };
 }
 
-export async function getCalendarWidget(today: DateStr): Promise<CalendarMonth> {
+export async function getCalendarPayload(
+  today: DateStr,
+  year: number,
+  month: number,
+): Promise<CalendarPayload> {
   const rows = await db
     .select({
       problemId: attempts.problemId,
       studyDate: attempts.studyDate,
       outcome: attempts.outcome,
       attemptedAt: attempts.attemptedAt,
+      slug: problems.slug,
+      title: problems.title,
     })
     .from(attempts)
+    .innerJoin(problems, eq(attempts.problemId, problems.id))
     .orderBy(asc(attempts.problemId), asc(attempts.studyDate), asc(attempts.attemptedAt));
 
-  const { year, month } = monthOf(today);
-  return computeCalendarMonth(today, rows, year, month);
+  const monthKey = `${year}-${String(month).padStart(2, '0')}`;
+  const attemptsByDay: Record<string, CalendarDayAttempt[]> = {};
+  for (const r of rows) {
+    if (!r.studyDate.startsWith(monthKey)) continue;
+    (attemptsByDay[r.studyDate] ??= []).push({ slug: r.slug, title: r.title, outcome: r.outcome });
+  }
+
+  return {
+    monthKey,
+    today,
+    month: computeCalendarMonth(today, rows, year, month),
+    attemptsByDay,
+  };
 }
 
 export interface QueueProblem {

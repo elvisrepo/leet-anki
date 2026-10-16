@@ -22,6 +22,19 @@ export interface CalendarMonth {
   leadingBlanks: number;
 }
 
+export interface CalendarDayAttempt {
+  slug: string;
+  title: string;
+  outcome: Outcome;
+}
+
+export interface CalendarPayload {
+  monthKey: string;
+  today: DateStr;
+  month: CalendarMonth;
+  attemptsByDay: Record<DateStr, CalendarDayAttempt[]>;
+}
+
 export interface CalendarAttemptRow {
   problemId: number;
   studyDate: DateStr;
