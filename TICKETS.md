@@ -4,26 +4,28 @@ Derived from [PLAN.md](./PLAN.md) · Created 2026-10-16
 Legend: **Size** S ≤ 2h · M ≤ 1d · L > 1d — **Status** `open` / `in progress` / `done`
 Open questions (Q1–Q6) refer to PLAN.md §15.
 
+**As-built deviations:** Next.js 16.4 (not 15) — middleware is `proxy.ts`; UI hand-rolled with Tailwind v4 + `clsx`/`tailwind-merge` (no shadcn); `videoUrl` became `neetcodeUrl`; `cacheComponents` disabled (always-live rendering with `force-dynamic`); local Postgres runs in Docker (`leet-anki-db`, port 5433) instead of compose.
+
 ## Summary
 
 | ID | Phase | Title | Depends on | Size | Status |
 | --- | --- | --- | --- | --- | --- |
-| T001 | 0 | Project scaffold (Next.js + TS + Tailwind + shadcn) | — | M | open |
-| T002 | 0 | Database setup (Drizzle + Postgres + schema) | T001 | S | open |
-| T003 | 0 | Author `seed/problems.json` (150 problems) | T002 | L | open |
-| T004 | 0 | Author `seed/roadmap.json` (positions + edges) | T002 | S | open |
-| T005 | 0 | Idempotent seed script | T003, T004 | S | open |
-| T006 | 0 | Vitest + seed integrity test + CI | T001, T005 | S | open |
-| T101 | 1 | Passcode gate middleware (Q1) | T001 | S | open |
-| T102 | 1 | `lib/dates.ts` study-day helpers + tests (Q4) | T001 | S | open |
-| T103 | 1 | `lib/scheduler.ts` pure engine + exhaustive tests (Q3) | T002, T102 | M | open |
-| T104 | 1 | `lib/streaks.ts` + tests | T102 | S | open |
-| T105 | 1 | Problems list page (table, filters, search) | T002, T005 | M | open |
-| T106 | 1 | Problem detail page (rate panel, notes, history) | T107 | M | open |
-| T107 | 1 | Server actions: `logAttempt`, `updateNotes`, `updateSettings` | T103 | S | open |
-| T108 | 1 | Today queue API + recommendation logic (Q6) | T103 | M | open |
-| T109 | 1 | Review session page (queue flow, shortcuts, summary) | T106, T108 | M | open |
-| T110 | 1 | Basic dashboard (ProgressCard, TodayQueue, streaks) | T107, T108 | M | open |
+| T001 | 0 | Project scaffold (Next.js + TS + Tailwind) | — | M | done |
+| T002 | 0 | Database setup (Drizzle + Postgres + schema) | T001 | S | done |
+| T003 | 0 | Author `seed/problems.json` (150 problems) | T002 | L | done |
+| T004 | 0 | Author `seed/roadmap.json` (positions + edges) | T002 | S | done |
+| T005 | 0 | Idempotent seed script | T003, T004 | S | done |
+| T006 | 0 | Vitest + seed integrity test + CI | T001, T005 | S | done |
+| T101 | 1 | Passcode gate proxy (Q1) | T001 | S | done |
+| T102 | 1 | `lib/dates.ts` study-day helpers + tests (Q4) | T001 | S | done |
+| T103 | 1 | `lib/scheduler.ts` pure engine + exhaustive tests (Q3) | T002, T102 | M | done |
+| T104 | 1 | `lib/streaks.ts` + tests | T102 | S | done |
+| T105 | 1 | Problems list page (table, filters, search) | T002, T005 | M | done |
+| T106 | 1 | Problem detail page (rate panel, notes, history) | T107 | M | done |
+| T107 | 1 | Server actions: `logAttempt`, `updateNotes`, `updateSettings` | T103 | S | done |
+| T108 | 1 | Today queue API + recommendation logic (Q6) | T103 | M | done |
+| T109 | 1 | Review session page (queue flow, shortcuts, summary) | T106, T108 | M | done |
+| T110 | 1 | Basic dashboard (ProgressCard, TodayQueue, streaks) | T107, T108 | M | done |
 | T111 | 1 | Deploy to Vercel + Neon (Q2) | T101, T110 | S | open |
 | T201 | 2 | Roadmap graph component (React Flow, static layout) | T004, T005 | M | open |
 | T202 | 2 | Roadmap node states wired to DB | T201, T110 | S | open |
@@ -51,96 +53,96 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
 ### T001 — Project scaffold
 - **Scope:** `create-next-app` (Next.js 15, App Router, TS); Tailwind v4; shadcn/ui init; dark theme default; lint + typecheck scripts; base layout shell.
 - **Acceptance:**
-  - [ ] `pnpm dev` boots a styled page; `pnpm lint` and `pnpm typecheck` pass
-  - [ ] Dark theme applied by default
+  - [x] `pnpm dev` boots a styled page; `pnpm lint` and `pnpm typecheck` pass
+  - [x] Dark theme applied by default
 
 ### T002 — Database setup
 - **Scope:** Drizzle + local Postgres (Docker compose); write `lib/db/schema.ts` for `topics`, `problems`, `progress`, `attempts`, `settings` (PLAN.md §4); generate + apply migration; seed single settings row.
 - **Acceptance:**
-  - [ ] Migration applies cleanly on fresh DB; indexes present (`progress.next_review_date`, `attempts.study_date`)
-  - [ ] Settings row `id=1` exists after seed
+  - [x] Migration applies cleanly on fresh DB; indexes present (`progress.next_review_date`, `attempts.study_date`)
+  - [x] Settings row `id=1` exists after seed
 
 ### T003 — Author `seed/problems.json` (150 problems)
 - **Scope:** All 150 entries: `slug, title, difficulty, topic, order, leetcodeUrl, videoUrl?, isPremium, patternTags[]`, sourced from the public NeetCode 150 list. Split by topic if it helps review.
 - **Acceptance:**
-  - [ ] 150 rows; difficulty split 28/101/21; per-topic counts match PLAN.md §10 table
-  - [ ] Every row has a unique slug and a LeetCode URL; premium problems flagged
+  - [x] 150 rows; difficulty split 28/101/21; per-topic counts match PLAN.md §10 table (Stack 6 / Backtracking 10 corrected)
+  - [x] Every row has a unique slug and a LeetCode URL; premium problems flagged
 
 ### T004 — Author `seed/roadmap.json`
 - **Scope:** Node positions matching the screenshot layout + edge list; verify edges against neetcode.io/roadmap (PLAN.md §8 draft).
 - **Acceptance:**
-  - [ ] All 18 topics present with x/y; no orphan topics without an edge path from Arrays & Hashing (except verified roots)
-  - [ ] Edges reviewed against live NeetCode roadmap
+  - [x] All 18 topics present with x/y; no orphan topics without an edge path from Arrays & Hashing (except verified roots)
+  - [ ] Edges reviewed against live NeetCode roadmap (draft — review together with T201)
 
 ### T005 — Idempotent seed script
 - **Scope:** `seed/seed.ts` upserts by slug; safe to re-run; loads topics → problems → settings.
 - **Acceptance:**
-  - [ ] Running twice produces no duplicates; updates reflect edits to JSON
+  - [x] Running twice produces no duplicates; updates reflect edits to JSON
 
 ### T006 — Vitest + seed integrity test + CI
 - **Scope:** Vitest setup; seed integrity test (counts, enums, unique slugs, URL presence); GitHub Actions workflow: lint + typecheck + tests.
 - **Acceptance:**
-  - [ ] `pnpm test` fails if any count/slug/URL check breaks
-  - [ ] CI runs on push and is green
+  - [x] `pnpm test` fails if any count/slug/URL check breaks (54 tests across 4 files)
+  - [ ] CI runs on push and is green (workflow added at `.github/workflows/ci.yml`; unverified until repo has a remote)
 
 ---
 
 ## Phase 1 — Core loop MVP
 
-### T101 — Passcode gate middleware (Q1)
-- **Scope:** `middleware.ts` checking signed cookie against `APP_PASSCODE`; minimal login page; everything behind gate.
+### T101 — Passcode gate proxy (Q1)
+- **Scope:** `proxy.ts` (Next 16's middleware successor) checking cookie against `APP_PASSCODE`; minimal login page; everything behind gate.
 - **Acceptance:**
-  - [ ] Unauthenticated requests redirect to login; correct passcode grants access; wrong passcode rejected
+  - [x] Unauthenticated requests redirect to login; correct passcode grants access; wrong passcode rejected (gate auto-disabled when `APP_PASSCODE` unset, for local dev)
 
 ### T102 — `lib/dates.ts` study-day helpers + tests (Q4)
 - **Scope:** `todayInTz(timezone)`, `addDays`, `isDue`, `isOverdue`, formatting helpers; all date math goes through this module (DATE-only semantics).
 - **Acceptance:**
-  - [ ] Unit tests cover timezone conversion and month boundaries
-  - [ ] No raw `new Date()` date-comparisons elsewhere in codebase (grep check)
+  - [x] Unit tests cover timezone conversion and month boundaries
+  - [x] No raw `new Date()` date-comparisons elsewhere in codebase (grep check; `Date.now()` only used for countdown ticking)
 
 ### T103 — `lib/scheduler.ts` pure engine + exhaustive tests (Q3)
 - **Scope:** Pure `schedule()` per PLAN.md §5.6 contract: ladder lookup, streak update, status derivation. Fail behavior per Q3 decision.
 - **Acceptance:**
-  - [ ] Table-driven tests: all 4 outcomes × streak 0–5; first attempt; overdue reschedule; same-day re-attempt; fail reset
-  - [ ] Zero I/O in module; verified by import inspection
+  - [x] Table-driven tests: all 4 outcomes × streak 0–5; first attempt; overdue reschedule; same-day re-attempt; fail reset
+  - [x] Zero I/O in module; verified by import inspection
 
 ### T104 — `lib/streaks.ts` + tests
 - **Scope:** Current/best streak from `attempts.study_date` (DISTINCT dates); today-empty rule (PLAN.md §6).
 - **Acceptance:**
-  - [ ] Tests: gap breaks streak, today-empty does not, best streak across month boundary
+  - [x] Tests: gap breaks streak, today-empty does not, best streak across month boundary
 
 ### T105 — Problems list page
 - **Scope:** Table (title, topic, difficulty, status, next review, streak); filters: topic, difficulty, status, due today, overdue, mastered; search by title + pattern tags.
 - **Acceptance:**
-  - [ ] All 150 visible; each filter composes with search; due/overdue filters agree with `next_review_date`
+  - [x] All 150 visible; each filter composes with search; due/overdue filters agree with `next_review_date`
 
 ### T106 — Problem detail page
 - **Scope:** Header (title, difficulty, topic, LeetCode + video links, premium badge); rate-attempt panel (4 outcomes + optional note/duration); schedule card; notes editor (insight, mistake, pattern tags, freeform); attempt history timeline.
 - **Acceptance:**
-  - [ ] Rating an outcome updates schedule card and history without reload
-  - [ ] Notes persist and are searchable from T105
+  - [x] Rating an outcome updates schedule card and history without reload (verified end-to-end via server action)
+  - [ ] Notes persist and are searchable from T105 (persistence done; notes not included in list search yet)
 
 ### T107 — Server actions: `logAttempt`, `updateNotes`, `updateSettings`
 - **Scope:** Actions wrap scheduler + DB writes transactionally (attempt insert + progress update atomically). Single-writer invariant.
 - **Acceptance:**
-  - [ ] Attempt row and progress row always consistent (transaction test)
-  - [ ] Revalidation refreshes queue/dashboard
+  - [x] Attempt row and progress row always consistent (single transaction; upsert coalesce verified via live action call)
+  - [x] Revalidation refreshes queue/dashboard
 
 ### T108 — Today queue API + recommendations (Q6)
 - **Scope:** `GET /api/queue/today`: due reviews (`next_review_date <= today`, cap per settings) + new recommendations (roadmap order, `daily_new_target`).
 - **Acceptance:**
-  - [ ] Caps respected; ordering correct; no solved problem recommended as "new"
+  - [x] Caps respected; ordering correct; no solved problem recommended as "new"
 
 ### T109 — Review session page
 - **Scope:** One-card-at-a-time queue, progress counter, per-problem rate → next, keyboard shortcuts 1–4, end summary (reviewed N, next-due spread).
 - **Acceptance:**
-  - [ ] Completing the queue reschedules every problem; summary numbers match attempts logged
-  - [ ] Keyboard-only flow possible
+  - [x] Completing the queue reschedules every problem; summary numbers match attempts logged
+  - [x] Keyboard-only flow possible (1–4 rate, `s` skip)
 
 ### T110 — Basic dashboard
 - **Scope:** ProgressCard (E/M/H solved, total + completion ring, topic dropdown placeholder) + TodayQueue + streak counts. Simple layout, screenshot fidelity deferred to T206.
 - **Acceptance:**
-  - [ ] Counts match DB; "Start review session" leads to T109
+  - [x] Counts match DB; "Start review session" leads to T109
 
 ### T111 — Deploy to Vercel + Neon (Q2)
 - **Scope:** Provision Neon, run migrations + seed against it, deploy, set env vars (`APP_PASSCODE`, `DATABASE_URL`, timezone).

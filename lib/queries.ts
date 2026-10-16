@@ -1,0 +1,381 @@
+import { and, asc, count, desc, eq, isNull, sql } from 'drizzle-orm';
+import type { DateStr } from './dates';
+import { db } from './db/client';
+import {
+  attempts,
+  problems,
+  progress,
+  settings,
+  topics,
+  type Difficulty,
+  type Outcome,
+  type Status,
+} from './db/schema';
+import { computeStreaks } from './streaks';
+
+export interface AppSettings {
+  timezone: string;
+  dailyNewTarget: number;
+  dailyReviewCap: number;
+  theme: string;
+}
+
+export async function getSettings(): Promise<AppSettings> {
+  const [row] = await db.select().from(settings).where(eq(settings.id, 1));
+  return (
+    row ?? {
+      timezone: 'America/Los_Angeles',
+      dailyNewTarget: 2,
+      dailyReviewCap: 20,
+      theme: 'dark',
+    }
+  );
+}
+
+export interface ProblemListItem {
+  id: number;
+  slug: string;
+  title: string;
+  difficulty: Difficulty;
+  topicSlug: string;
+  topicName: string;
+  orderInTopic: number;
+  leetcodeUrl: string;
+  neetcodeUrl: string | null;
+  isPremium: boolean;
+  patternTags: string[];
+  status: Status;
+  nextReviewDate: DateStr | null;
+  successStreak: number;
+  totalAttempts: number;
+  lastOutcome: Outcome | null;
+  solvedAt: Date | null;
+  keyInsight: string | null;
+  commonMistake: string | null;
+  notes: string | null;
+}
+
+const problemSelection = {
+  id: problems.id,
+  slug: problems.slug,
+  title: problems.title,
+  difficulty: problems.difficulty,
+  topicSlug: topics.slug,
+  topicName: topics.name,
+  orderInTopic: problems.orderInTopic,
+  leetcodeUrl: problems.leetcodeUrl,
+  neetcodeUrl: problems.neetcodeUrl,
+  isPremium: problems.isPremium,
+  patternTags: problems.patternTags,
+  status: progress.status,
+  nextReviewDate: progress.nextReviewDate,
+  successStreak: progress.successStreak,
+  totalAttempts: progress.totalAttempts,
+  lastOutcome: progress.lastOutcome,
+  solvedAt: progress.solvedAt,
+  keyInsight: progress.keyInsight,
+  commonMistake: progress.commonMistake,
+  notes: progress.notes,
+};
+
+interface RawProblemRow {
+  id: number;
+  slug: string;
+  title: string;
+  difficulty: Difficulty;
+  topicSlug: string;
+  topicName: string;
+  orderInTopic: number;
+  leetcodeUrl: string;
+  neetcodeUrl: string | null;
+  isPremium: boolean;
+  patternTags: string[];
+  status: Status | null;
+  nextReviewDate: string | null;
+  successStreak: number | null;
+  totalAttempts: number | null;
+  lastOutcome: Outcome | null;
+  solvedAt: Date | null;
+  keyInsight: string | null;
+  commonMistake: string | null;
+  notes: string | null;
+}
+
+function mapProblemRow(row: RawProblemRow): ProblemListItem {
+  return {
+    id: row.id,
+    slug: row.slug,
+    title: row.title,
+    difficulty: row.difficulty,
+    topicSlug: row.topicSlug,
+    topicName: row.topicName,
+    orderInTopic: row.orderInTopic,
+    leetcodeUrl: row.leetcodeUrl,
+    neetcodeUrl: row.neetcodeUrl,
+    isPremium: row.isPremium,
+    patternTags: row.patternTags,
+    status: row.status ?? 'not_started',
+    nextReviewDate: row.nextReviewDate ?? null,
+    successStreak: row.successStreak ?? 0,
+    totalAttempts: row.totalAttempts ?? 0,
+    lastOutcome: row.lastOutcome ?? null,
+    solvedAt: row.solvedAt ?? null,
+    keyInsight: row.keyInsight ?? null,
+    commonMistake: row.commonMistake ?? null,
+    notes: row.notes ?? null,
+  };
+}
+
+export interface ProblemFilters {
+  topic?: string;
+  difficulty?: Difficulty;
+  status?: Status;
+  due?: 'today' | 'overdue';
+  q?: string;
+}
+
+export async function getProblemsWithProgress(
+  today: DateStr,
+  filters: ProblemFilters = {},
+): Promise<ProblemListItem[]> {
+  const conditions = [];
+  if (filters.topic) conditions.push(eq(topics.slug, filters.topic));
+  if (filters.difficulty) conditions.push(eq(problems.difficulty, filters.difficulty));
+  if (filters.status) {
+    conditions.push(sql`coalesce(${progress.status}, 'not_started') = ${filters.status}`);
+  }
+  if (filters.due === 'today') conditions.push(sql`${progress.nextReviewDate} <= ${today}::date`);
+  if (filters.due === 'overdue') conditions.push(sql`${progress.nextReviewDate} < ${today}::date`);
+  if (filters.q) {
+    const like = `%${filters.q}%`;
+    conditions.push(
+      sql`(${problems.title} ILIKE ${like} OR EXISTS (SELECT 1 FROM unnest(${problems.patternTags}) AS tag WHERE tag ILIKE ${like}))`,
+    );
+  }
+
+  const rows = await db
+    .select(problemSelection)
+    .from(problems)
+    .innerJoin(topics, eq(problems.topicId, topics.id))
+    .leftJoin(progress, eq(progress.problemId, problems.id))
+    .where(conditions.length > 0 ? and(...conditions) : undefined)
+    .orderBy(asc(topics.sortOrder), asc(problems.orderInTopic));
+
+  return rows.map(mapProblemRow);
+}
+
+export interface TopicSummary {
+  id: number;
+  slug: string;
+  name: string;
+  sortOrder: number;
+  total: number;
+  solved: number;
+  dueCount: number;
+  overdueCount: number;
+}
+
+export async function getTopicSummaries(today: DateStr): Promise<TopicSummary[]> {
+  const rows = await db
+    .select({
+      id: topics.id,
+      slug: topics.slug,
+      name: topics.name,
+      sortOrder: topics.sortOrder,
+      total: count(problems.id),
+      solved: sql<number>`count(case when ${progress.solvedAt} is not null then 1 end)::int`,
+      dueCount: sql<number>`count(case when ${progress.nextReviewDate} <= ${today}::date then 1 end)::int`,
+      overdueCount: sql<number>`count(case when ${progress.nextReviewDate} < ${today}::date then 1 end)::int`,
+    })
+    .from(topics)
+    .leftJoin(problems, eq(problems.topicId, topics.id))
+    .leftJoin(progress, eq(progress.problemId, problems.id))
+    .groupBy(topics.id)
+    .orderBy(asc(topics.sortOrder));
+
+  return rows.map((r) => ({ ...r, total: Number(r.total) }));
+}
+
+export interface QueueProblem {
+  problemId: number;
+  slug: string;
+  title: string;
+  difficulty: Difficulty;
+  topicSlug: string;
+  topicName: string;
+  leetcodeUrl: string;
+  neetcodeUrl: string | null;
+  isPremium: boolean;
+  patternTags: string[];
+  nextReviewDate: DateStr | null;
+  successStreak: number;
+}
+
+export interface TodayQueue {
+  reviews: QueueProblem[];
+  newProblems: QueueProblem[];
+  dueCount: number;
+}
+
+export async function getTodayQueue(
+  today: DateStr,
+  reviewCap: number,
+  newTarget: number,
+): Promise<TodayQueue> {
+  const reviewRows = await db
+    .select({
+      problemId: problems.id,
+      slug: problems.slug,
+      title: problems.title,
+      difficulty: problems.difficulty,
+      topicSlug: topics.slug,
+      topicName: topics.name,
+      leetcodeUrl: problems.leetcodeUrl,
+      neetcodeUrl: problems.neetcodeUrl,
+      isPremium: problems.isPremium,
+      patternTags: problems.patternTags,
+      nextReviewDate: progress.nextReviewDate,
+      successStreak: progress.successStreak,
+    })
+    .from(problems)
+    .innerJoin(topics, eq(problems.topicId, topics.id))
+    .innerJoin(progress, eq(progress.problemId, problems.id))
+    .where(sql`${progress.nextReviewDate} <= ${today}::date`)
+    .orderBy(asc(progress.nextReviewDate), asc(topics.sortOrder), asc(problems.orderInTopic))
+    .limit(reviewCap);
+
+  const newRows = await db
+    .select({
+      problemId: problems.id,
+      slug: problems.slug,
+      title: problems.title,
+      difficulty: problems.difficulty,
+      topicSlug: topics.slug,
+      topicName: topics.name,
+      leetcodeUrl: problems.leetcodeUrl,
+      neetcodeUrl: problems.neetcodeUrl,
+      isPremium: problems.isPremium,
+      patternTags: problems.patternTags,
+      nextReviewDate: progress.nextReviewDate,
+      successStreak: progress.successStreak,
+    })
+    .from(problems)
+    .innerJoin(topics, eq(problems.topicId, topics.id))
+    .leftJoin(progress, eq(progress.problemId, problems.id))
+    .where(isNull(progress.problemId))
+    .orderBy(asc(topics.sortOrder), asc(problems.orderInTopic))
+    .limit(newTarget);
+
+  const [due] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(progress)
+    .where(sql`${progress.nextReviewDate} <= ${today}::date`);
+
+  return {
+    reviews: reviewRows.map((r) => ({ ...r, nextReviewDate: r.nextReviewDate ?? null })),
+    newProblems: newRows.map((r) => ({
+      ...r,
+      nextReviewDate: null,
+      successStreak: r.successStreak ?? 0,
+    })),
+    dueCount: due.n,
+  };
+}
+
+export interface DashboardSummary {
+  totalProblems: number;
+  solved: { easy: number; medium: number; hard: number; total: number };
+  byStatus: { attempted: number; solved: number; mastered: number };
+  dueToday: number;
+  overdue: number;
+  totalAttempts: number;
+  currentStreak: number;
+  bestStreak: number;
+}
+
+export async function getDashboardSummary(today: DateStr): Promise<DashboardSummary> {
+  const [diffCounts] = await db
+    .select({
+      easy: sql<number>`count(case when ${problems.difficulty} = 'easy' and ${progress.solvedAt} is not null then 1 end)::int`,
+      medium: sql<number>`count(case when ${problems.difficulty} = 'medium' and ${progress.solvedAt} is not null then 1 end)::int`,
+      hard: sql<number>`count(case when ${problems.difficulty} = 'hard' and ${progress.solvedAt} is not null then 1 end)::int`,
+      totalProblems: count(problems.id),
+    })
+    .from(problems)
+    .leftJoin(progress, eq(progress.problemId, problems.id));
+
+  const [statusCounts] = await db
+    .select({
+      attempted: sql<number>`count(case when ${progress.status} = 'attempted' then 1 end)::int`,
+      solved: sql<number>`count(case when ${progress.status} = 'solved' then 1 end)::int`,
+      mastered: sql<number>`count(case when ${progress.status} = 'mastered' then 1 end)::int`,
+      dueToday: sql<number>`count(case when ${progress.nextReviewDate} <= ${today}::date then 1 end)::int`,
+      overdue: sql<number>`count(case when ${progress.nextReviewDate} < ${today}::date then 1 end)::int`,
+    })
+    .from(progress);
+
+  const dateRows = await db.selectDistinct({ d: attempts.studyDate }).from(attempts);
+  const streaks = computeStreaks(
+    dateRows.map((r) => r.d),
+    today,
+  );
+
+  const [attemptCount] = await db.select({ n: count() }).from(attempts);
+
+  return {
+    totalProblems: Number(diffCounts.totalProblems),
+    solved: {
+      easy: diffCounts.easy,
+      medium: diffCounts.medium,
+      hard: diffCounts.hard,
+      total: diffCounts.easy + diffCounts.medium + diffCounts.hard,
+    },
+    byStatus: statusCounts,
+    dueToday: statusCounts.dueToday,
+    overdue: statusCounts.overdue,
+    totalAttempts: Number(attemptCount.n),
+    currentStreak: streaks.current,
+    bestStreak: streaks.best,
+  };
+}
+
+export interface AttemptTimelineEntry {
+  id: number;
+  attemptedAt: Date;
+  studyDate: DateStr;
+  outcome: Outcome;
+  durationSeconds: number | null;
+  notes: string | null;
+}
+
+export interface ProblemDetail extends ProblemListItem {
+  topicId: number;
+  history: AttemptTimelineEntry[];
+}
+
+export async function getProblemDetail(slug: string): Promise<ProblemDetail | null> {
+  const [row] = await db
+    .select({ ...problemSelection, topicId: problems.topicId })
+    .from(problems)
+    .innerJoin(topics, eq(problems.topicId, topics.id))
+    .leftJoin(progress, eq(progress.problemId, problems.id))
+    .where(eq(problems.slug, slug));
+
+  if (!row) return null;
+
+  const history = await db
+    .select({
+      id: attempts.id,
+      attemptedAt: attempts.attemptedAt,
+      studyDate: attempts.studyDate,
+      outcome: attempts.outcome,
+      durationSeconds: attempts.durationSeconds,
+      notes: attempts.notes,
+    })
+    .from(attempts)
+    .where(eq(attempts.problemId, row.id))
+    .orderBy(desc(attempts.attemptedAt))
+    .limit(50);
+
+  return { ...mapProblemRow(row), topicId: row.topicId, history };
+}

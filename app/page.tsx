@@ -1,0 +1,189 @@
+import Link from 'next/link';
+import { DifficultyBadge } from '@/components/badges';
+import { Countdown } from '@/components/countdown';
+import { Card, CardTitle, EmptyState, Ring } from '@/components/ui';
+import {
+  formatDisplay,
+  msUntilNextMidnight,
+  relativeDayLabel,
+  todayInTz,
+} from '@/lib/dates';
+import { getDashboardSummary, getSettings, getTodayQueue } from '@/lib/queries';
+
+export const dynamic = 'force-dynamic';
+
+export default async function DashboardPage() {
+  const appSettings = await getSettings();
+  const today = todayInTz(appSettings.timezone);
+  const [summary, queue] = await Promise.all([
+    getDashboardSummary(today),
+    getTodayQueue(today, appSettings.dailyReviewCap, appSettings.dailyNewTarget),
+  ]);
+
+  const previewReviews = queue.reviews.slice(0, 6);
+  const remaining = queue.dueCount - previewReviews.length;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-white">Today</h1>
+          <p className="text-sm text-muted">
+            {formatDisplay(today)} · {appSettings.timezone}
+          </p>
+        </div>
+        <Card className="px-5 py-3">
+          <Countdown
+            initialMs={msUntilNextMidnight(appSettings.timezone)}
+            label="until the study day rolls over"
+          />
+        </Card>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="space-y-6 lg:col-span-2">
+          <Card>
+            <div className="mb-3 flex items-center justify-between">
+              <CardTitle className="mb-0">Due reviews</CardTitle>
+              <span className="text-sm text-muted">
+                {queue.dueCount} due
+                {summary.overdue > 0 ? ` · ${summary.overdue} overdue` : ''}
+              </span>
+            </div>
+            {previewReviews.length === 0 ? (
+              <EmptyState>Queue clear — nothing due today.</EmptyState>
+            ) : (
+              <ul className="divide-y divide-panel-border">
+                {previewReviews.map((p) => (
+                  <li key={p.problemId}>
+                    <Link
+                      href={`/problems/${p.slug}`}
+                      className="flex items-center gap-3 rounded-md px-2 py-2.5 hover:bg-white/[0.03]"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-sm font-medium text-slate-100">
+                          {p.title}
+                        </div>
+                        <div className="text-xs text-muted">{p.topicName}</div>
+                      </div>
+                      <DifficultyBadge difficulty={p.difficulty} />
+                      <span className="w-28 text-right text-xs whitespace-nowrap text-muted">
+                        {relativeDayLabel(p.nextReviewDate, today)}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {remaining > 0 && (
+              <p className="mt-2 text-xs text-muted">+ {remaining} more waiting in the session</p>
+            )}
+            <Link
+              href="/review"
+              className="mt-4 block rounded-lg bg-accent px-4 py-2 text-center text-sm font-medium text-white transition-colors hover:bg-[#7a6bf0]"
+            >
+              Start review session
+            </Link>
+          </Card>
+
+          <Card>
+            <CardTitle>Recommended new problems</CardTitle>
+            {queue.newProblems.length === 0 ? (
+              <EmptyState>All caught up — every problem has been attempted at least once.</EmptyState>
+            ) : (
+              <ul className="divide-y divide-panel-border">
+                {queue.newProblems.map((p) => (
+                  <li key={p.problemId}>
+                    <Link
+                      href={`/problems/${p.slug}`}
+                      className="flex items-center gap-3 rounded-md px-2 py-2.5 hover:bg-white/[0.03]"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-sm font-medium text-slate-100">
+                          {p.title}
+                        </div>
+                        <div className="text-xs text-muted">{p.topicName}</div>
+                      </div>
+                      <span className="rounded-full bg-accent/15 px-2 py-0.5 text-xs font-medium text-accent">
+                        New
+                      </span>
+                      <DifficultyBadge difficulty={p.difficulty} />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </div>
+
+        <div className="space-y-6">
+          <Card className="flex flex-col items-center">
+            <Ring value={summary.solved.total} max={summary.totalProblems} size={160}>
+              <span className="text-3xl font-semibold text-white">{summary.solved.total}</span>
+              <span className="text-xs text-muted">of {summary.totalProblems} solved</span>
+            </Ring>
+            <div className="mt-5 grid w-full grid-cols-3 gap-2 text-center">
+              <div>
+                <div className="text-lg font-semibold text-emerald-400">{summary.solved.easy}</div>
+                <div className="text-xs text-muted">Easy</div>
+              </div>
+              <div>
+                <div className="text-lg font-semibold text-amber-400">{summary.solved.medium}</div>
+                <div className="text-xs text-muted">Medium</div>
+              </div>
+              <div>
+                <div className="text-lg font-semibold text-rose-400">{summary.solved.hard}</div>
+                <div className="text-xs text-muted">Hard</div>
+              </div>
+            </div>
+          </Card>
+
+          <Card>
+            <CardTitle>Streak</CardTitle>
+            <div className="flex items-end justify-between gap-4">
+              <div>
+                <div className="text-4xl font-semibold text-white">
+                  {summary.currentStreak}
+                  <span className="ml-1 text-base font-normal text-muted">days</span>
+                </div>
+                <p className="mt-1 text-xs text-muted">Best: {summary.bestStreak} days</p>
+              </div>
+              <div className="text-right text-xs text-muted">
+                <div>{summary.totalAttempts} attempts logged</div>
+                <div>{summary.byStatus.mastered} mastered</div>
+              </div>
+            </div>
+          </Card>
+
+          <Card>
+            <CardTitle>At a glance</CardTitle>
+            <dl className="space-y-2 text-sm">
+              <div className="flex justify-between">
+                <dt className="text-muted">Due today</dt>
+                <dd className="tabular-nums">{summary.dueToday}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-muted">Overdue</dt>
+                <dd className={summary.overdue > 0 ? 'text-rose-400' : 'tabular-nums'}>
+                  {summary.overdue}
+                </dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-muted">In progress</dt>
+                <dd className="tabular-nums">{summary.byStatus.attempted}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-muted">Reviewing</dt>
+                <dd className="tabular-nums">{summary.byStatus.solved}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-muted">Mastered</dt>
+                <dd className="tabular-nums">{summary.byStatus.mastered}</dd>
+              </div>
+            </dl>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}

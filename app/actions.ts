@@ -1,0 +1,243 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { eq, sql } from 'drizzle-orm';
+import { db } from '@/lib/db/client';
+import { attempts, progress, settings, type Outcome, type Status } from '@/lib/db/schema';
+import { todayInTz } from '@/lib/dates';
+import { getSettings } from '@/lib/queries';
+import { schedule } from '@/lib/scheduler';
+
+const OUTCOMES: Outcome[] = ['independent', 'hints', 'solution', 'fail'];
+
+export type LogAttemptResult =
+  | {
+      ok: true;
+      outcome: Outcome;
+      nextReviewDate: string;
+      intervalDays: number;
+      successStreak: number;
+      status: Status;
+      mastered: boolean;
+    }
+  | { ok: false; error: string };
+
+export async function logAttempt(input: {
+  problemId: number;
+  outcome: Outcome;
+  note?: string;
+}): Promise<LogAttemptResult> {
+  if (!Number.isInteger(input.problemId) || input.problemId <= 0) {
+    return { ok: false, error: 'Invalid problem id' };
+  }
+  if (!OUTCOMES.includes(input.outcome)) {
+    return { ok: false, error: 'Invalid outcome' };
+  }
+
+  try {
+    const appSettings = await getSettings();
+    const today = todayInTz(appSettings.timezone);
+    const note = input.note?.trim() ? input.note.trim() : null;
+
+    const result = await db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select()
+        .from(progress)
+        .where(eq(progress.problemId, input.problemId));
+
+      const scheduled = schedule(
+        {
+          currentStreak: existing?.successStreak ?? 0,
+          hasSolvedIndependently: existing?.solvedAt != null,
+          totalAttempts: existing?.totalAttempts ?? 0,
+        },
+        input.outcome,
+        today,
+      );
+
+      const now = new Date();
+
+      await tx.insert(attempts).values({
+        problemId: input.problemId,
+        attemptedAt: now,
+        studyDate: today,
+        outcome: input.outcome,
+        notes: note,
+      });
+
+      await tx
+        .insert(progress)
+        .values({
+          problemId: input.problemId,
+          status: scheduled.status,
+          firstAttemptAt: now,
+          lastAttemptAt: now,
+          solvedAt: input.outcome === 'independent' ? now : null,
+          nextReviewDate: scheduled.nextReviewDate,
+          successStreak: scheduled.successStreak,
+          totalAttempts: 1,
+          lastOutcome: input.outcome,
+          updatedAt: now,
+        })
+        .onConflictDoUpdate({
+          target: progress.problemId,
+          set: {
+            status: scheduled.status,
+            firstAttemptAt: sql`coalesce(${progress.firstAttemptAt}, excluded.first_attempt_at)`,
+            lastAttemptAt: now,
+            solvedAt: sql`coalesce(${progress.solvedAt}, excluded.solved_at)`,
+            nextReviewDate: scheduled.nextReviewDate,
+            successStreak: scheduled.successStreak,
+            totalAttempts: sql`${progress.totalAttempts} + 1`,
+            lastOutcome: input.outcome,
+            updatedAt: now,
+          },
+        });
+
+      return scheduled;
+    });
+
+    revalidatePath('/', 'layout');
+
+    return {
+      ok: true,
+      outcome: input.outcome,
+      nextReviewDate: result.nextReviewDate,
+      intervalDays: result.intervalDays,
+      successStreak: result.successStreak,
+      status: result.status,
+      mastered: result.status === 'mastered',
+    };
+  } catch (error) {
+    console.error('logAttempt failed', error);
+    return { ok: false, error: 'Could not record the attempt. Try again.' };
+  }
+}
+
+export type SaveNotesResult = { ok: true } | { ok: false; error: string };
+
+export async function updateProblemNotes(input: {
+  problemId: number;
+  keyInsight: string;
+  commonMistake: string;
+  notes: string;
+}): Promise<SaveNotesResult> {
+  if (!Number.isInteger(input.problemId) || input.problemId <= 0) {
+    return { ok: false, error: 'Invalid problem id' };
+  }
+
+  const clean = (value: string) => {
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  };
+
+  try {
+    const now = new Date();
+    await db
+      .insert(progress)
+      .values({
+        problemId: input.problemId,
+        keyInsight: clean(input.keyInsight),
+        commonMistake: clean(input.commonMistake),
+        notes: clean(input.notes),
+        updatedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: progress.problemId,
+        set: {
+          keyInsight: clean(input.keyInsight),
+          commonMistake: clean(input.commonMistake),
+          notes: clean(input.notes),
+          updatedAt: now,
+        },
+      });
+
+    revalidatePath(`/problems`, 'layout');
+    return { ok: true };
+  } catch (error) {
+    console.error('updateProblemNotes failed', error);
+    return { ok: false, error: 'Could not save notes. Try again.' };
+  }
+}
+
+export type UpdateSettingsResult = { ok: true } | { ok: false; error: string };
+
+function isValidTimeZone(timeZone: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function updateSettings(formData: FormData): Promise<UpdateSettingsResult> {
+  const timezone = String(formData.get('timezone') ?? '').trim();
+  const dailyNewTarget = Number(formData.get('dailyNewTarget'));
+  const dailyReviewCap = Number(formData.get('dailyReviewCap'));
+
+  if (!isValidTimeZone(timezone)) {
+    return { ok: false, error: 'Invalid timezone. Use an IANA name like America/Los_Angeles.' };
+  }
+  if (
+    !Number.isInteger(dailyNewTarget) ||
+    dailyNewTarget < 0 ||
+    dailyNewTarget > 50 ||
+    !Number.isInteger(dailyReviewCap) ||
+    dailyReviewCap < 1 ||
+    dailyReviewCap > 200
+  ) {
+    return { ok: false, error: 'Targets out of range (new: 0–50, review cap: 1–200).' };
+  }
+
+  try {
+    await db
+      .insert(settings)
+      .values({ id: 1, timezone, dailyNewTarget, dailyReviewCap })
+      .onConflictDoUpdate({
+        target: settings.id,
+        set: { timezone, dailyNewTarget, dailyReviewCap },
+      });
+
+    revalidatePath('/', 'layout');
+    return { ok: true };
+  } catch (error) {
+    console.error('updateSettings failed', error);
+    return { ok: false, error: 'Could not save settings. Try again.' };
+  }
+}
+
+const PASS_COOKIE = 'leet_anki_pass';
+
+export type LoginResult = { ok: false; error: string } | undefined;
+
+export async function login(
+  _prev: LoginResult,
+  formData: FormData,
+): Promise<LoginResult> {
+  const passcode = process.env.APP_PASSCODE;
+  if (!passcode) redirect('/');
+
+  const input = String(formData.get('passcode') ?? '');
+  if (input !== passcode) {
+    return { ok: false, error: 'Wrong passcode.' };
+  }
+
+  const store = await cookies();
+  store.set(PASS_COOKIE, passcode, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    maxAge: 60 * 60 * 24 * 60,
+    path: '/',
+  });
+  redirect('/');
+}
+
+export async function logout(): Promise<void> {
+  const store = await cookies();
+  store.delete(PASS_COOKIE);
+  redirect('/login');
+}

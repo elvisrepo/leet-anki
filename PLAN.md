@@ -318,16 +318,16 @@ Mutations via **server actions** (App Router); reads via route handlers for clie
 
 ## 10. Seed data
 
-- **`seed/problems.json`** — 150 entries: `{ slug, title, difficulty, topic, order, leetcodeUrl, videoUrl?, isPremium, patternTags[] }`, authored from the public NeetCode 150 list.
+- **`seed/problems.json`** — 150 entries: `{ slug, title, difficulty, topic, order, leetcodeUrl, neetcodeUrl?, isPremium, patternTags[] }`, authored from the public NeetCode 150 list.
 - **`seed/roadmap.json`** — node positions + edges (screenshot layout).
 - **`seed/seed.ts`** — idempotent upserts by slug.
 - **Integrity test** asserts: 150 problems; difficulty split 28/101/21; per-topic counts sum to 150.
 
 | Topic | Count | | Topic | Count |
 | --- | --- | --- | --- | --- |
-| Arrays & Hashing | 9 | | Backtracking | 9 |
+| Arrays & Hashing | 9 | | Backtracking | 10 |
 | Two Pointers | 5 | | Graphs | 13 |
-| Stack | 7 | | Advanced Graphs | 6 |
+| Stack | 6 | | Advanced Graphs | 6 |
 | Binary Search | 7 | | 1-D Dynamic Programming | 12 |
 | Sliding Window | 6 | | 2-D Dynamic Programming | 11 |
 | Linked List | 11 | | Greedy | 8 |

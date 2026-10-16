@@ -1,0 +1,99 @@
+import {
+  boolean,
+  date,
+  index,
+  integer,
+  pgEnum,
+  pgTable,
+  serial,
+  text,
+  timestamp,
+  unique,
+} from 'drizzle-orm/pg-core';
+
+export const difficultyEnum = pgEnum('difficulty', ['easy', 'medium', 'hard']);
+export const outcomeEnum = pgEnum('outcome', ['independent', 'hints', 'solution', 'fail']);
+export const statusEnum = pgEnum('status', ['not_started', 'attempted', 'solved', 'mastered']);
+
+export type Difficulty = (typeof difficultyEnum.enumValues)[number];
+export type Outcome = (typeof outcomeEnum.enumValues)[number];
+export type Status = (typeof statusEnum.enumValues)[number];
+
+export const topics = pgTable('topics', {
+  id: serial('id').primaryKey(),
+  slug: text('slug').notNull().unique(),
+  name: text('name').notNull(),
+  sortOrder: integer('sort_order').notNull(),
+});
+
+export const problems = pgTable(
+  'problems',
+  {
+    id: serial('id').primaryKey(),
+    slug: text('slug').notNull().unique(),
+    title: text('title').notNull(),
+    difficulty: difficultyEnum('difficulty').notNull(),
+    topicId: integer('topic_id')
+      .notNull()
+      .references(() => topics.id, { onDelete: 'cascade' }),
+    orderInTopic: integer('order_in_topic').notNull(),
+    leetcodeUrl: text('leetcode_url').notNull(),
+    neetcodeUrl: text('neetcode_url'),
+    isPremium: boolean('is_premium').notNull().default(false),
+    patternTags: text('pattern_tags').array().notNull().default([]),
+  },
+  (t) => [unique('problems_topic_order_unique').on(t.topicId, t.orderInTopic)],
+);
+
+export const progress = pgTable(
+  'progress',
+  {
+    problemId: integer('problem_id')
+      .primaryKey()
+      .references(() => problems.id, { onDelete: 'cascade' }),
+    status: statusEnum('status').notNull().default('not_started'),
+    firstAttemptAt: timestamp('first_attempt_at', { withTimezone: true }),
+    lastAttemptAt: timestamp('last_attempt_at', { withTimezone: true }),
+    solvedAt: timestamp('solved_at', { withTimezone: true }),
+    nextReviewDate: date('next_review_date'),
+    successStreak: integer('success_streak').notNull().default(0),
+    totalAttempts: integer('total_attempts').notNull().default(0),
+    lastOutcome: outcomeEnum('last_outcome'),
+    keyInsight: text('key_insight'),
+    commonMistake: text('common_mistake'),
+    notes: text('notes'),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index('progress_next_review_date_idx').on(t.nextReviewDate)],
+);
+
+export const attempts = pgTable(
+  'attempts',
+  {
+    id: serial('id').primaryKey(),
+    problemId: integer('problem_id')
+      .notNull()
+      .references(() => problems.id, { onDelete: 'cascade' }),
+    attemptedAt: timestamp('attempted_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    studyDate: date('study_date').notNull(),
+    outcome: outcomeEnum('outcome').notNull(),
+    durationSeconds: integer('duration_seconds'),
+    notes: text('notes'),
+  },
+  (t) => [
+    index('attempts_problem_idx').on(t.problemId, t.attemptedAt),
+    index('attempts_study_date_idx').on(t.studyDate),
+  ],
+);
+
+export const settings = pgTable('settings', {
+  id: integer('id').primaryKey().default(1),
+  timezone: text('timezone').notNull().default('America/Los_Angeles'),
+  dailyNewTarget: integer('daily_new_target').notNull().default(2),
+  dailyReviewCap: integer('daily_review_cap').notNull().default(20),
+  theme: text('theme').notNull().default('dark'),
+});
