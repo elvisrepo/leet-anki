@@ -33,8 +33,8 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
 | T204 | 2 | Calendar widget (month grid, day states) | T104, T110 | M | done |
 | T205 | 2 | StreakPanel + countdown-to-midnight widget | T104 | S | done |
 | T206 | 2 | Dashboard layout finalization (match screenshot ≥1280px) | T201–T205 | M | done |
-| T301 | 3 | Interactive month calendar (navigation, data wiring) | T204 | M | open |
-| T302 | 3 | Streak & study-day hardening (edge-case tests) | T104, T301 | S | open |
+| T301 | 3 | Interactive month calendar (navigation, data wiring) | T204 | M | done |
+| T302 | 3 | Streak & study-day hardening (edge-case tests) | T104, T301 | S | done |
 | T303 | 3 | Analytics page (5 charts from `attempts`) | T110 | M | open |
 | T304 | 3 | Export / import JSON round-trip | T103 | S | open |
 | T401 | 4 | Reminders (email via Resend and/or PWA push) (Q5) | T111 | M | open |
@@ -190,12 +190,12 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
 ### T301 — Interactive month calendar
 - **Scope:** Month navigation, day drill-down (click day → attempts/due list), full data wiring for all states.
 - **Acceptance:**
-  - [ ] Navigate across 12 months without errors; day detail matches `attempts` rows
+  - [x] Navigate across 12 months without errors; day detail matches `attempts` rows
 
 ### T302 — Streak & study-day hardening
 - **Scope:** Integration tests for the nasty cases: month/year boundary, DST transition, missed day recovery, first-day-of-use.
 - **Acceptance:**
-  - [ ] All edge tests green with mocked clock
+  - [x] All edge tests green with mocked clock
 
 ### T303 — Analytics page
 - **Scope:** Solved over time (stacked by difficulty), reviews/week, per-topic completion %, overdue backlog, difficulty split.

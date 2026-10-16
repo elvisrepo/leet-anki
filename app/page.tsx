@@ -4,6 +4,7 @@ import { CalendarWidget } from '@/components/calendar';
 import { Countdown } from '@/components/countdown';
 import { RoadmapGraph } from '@/components/roadmap-graph';
 import { Card, CardTitle, EmptyState, Ring } from '@/components/ui';
+import { monthOf } from '@/lib/calendar';
 import {
   formatDisplay,
   msUntilNextMidnight,
@@ -11,7 +12,7 @@ import {
   todayInTz,
 } from '@/lib/dates';
 import {
-  getCalendarWidget,
+  getCalendarPayload,
   getDashboardSummary,
   getRoadmap,
   getSettings,
@@ -23,11 +24,12 @@ export const dynamic = 'force-dynamic';
 export default async function DashboardPage() {
   const appSettings = await getSettings();
   const today = todayInTz(appSettings.timezone);
+  const { year, month } = monthOf(today);
   const [summary, queue, roadmap, calendar] = await Promise.all([
     getDashboardSummary(today),
     getTodayQueue(today, appSettings.dailyReviewCap, appSettings.dailyNewTarget),
     getRoadmap(today),
-    getCalendarWidget(today),
+    getCalendarPayload(today, year, month),
   ]);
 
   const previewReviews = queue.reviews.slice(0, 6);
@@ -192,8 +194,7 @@ export default async function DashboardPage() {
           </Card>
 
           <Card>
-            <CardTitle>{calendar.label}</CardTitle>
-            <CalendarWidget month={calendar} />
+            <CalendarWidget initial={calendar} />
           </Card>
 
           <Card>
