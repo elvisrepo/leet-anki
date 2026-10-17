@@ -6,24 +6,68 @@ import { logout } from '@/app/actions';
 import { cn } from '@/lib/cn';
 
 const LINKS = [
-  { href: '/', label: 'Dashboard' },
-  { href: '/problems', label: 'Problems' },
-  { href: '/review', label: 'Review' },
-  { href: '/analytics', label: 'Analytics' },
-  { href: '/settings', label: 'Settings' },
+  { href: '/', label: 'Dashboard', icon: 'grid' },
+  { href: '/problems', label: 'Problems', icon: 'list' },
+  { href: '/review', label: 'Review', icon: 'rotate' },
+  { href: '/analytics', label: 'Analytics', icon: 'chart' },
+  { href: '/settings', label: 'Settings', icon: 'sliders' },
 ] as const;
+
+type IconName = (typeof LINKS)[number]['icon'];
+
+const ICON_PATHS: Record<IconName, React.ReactNode> = {
+  grid: (
+    <>
+      <rect x="3" y="3" width="7" height="7" rx="1.5" />
+      <rect x="14" y="3" width="7" height="7" rx="1.5" />
+      <rect x="3" y="14" width="7" height="7" rx="1.5" />
+      <rect x="14" y="14" width="7" height="7" rx="1.5" />
+    </>
+  ),
+  list: <path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" />,
+  rotate: <path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6" />,
+  chart: <path d="M3 3v18h18M18 17V9M13 17V5M8 17v-3" />,
+  sliders: (
+    <>
+      <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
+      <circle cx="16" cy="7" r="2" />
+      <circle cx="7" cy="17" r="2" />
+    </>
+  ),
+};
+
+function TabIcon({ name }: { name: IconName }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="h-5 w-5"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {ICON_PATHS[name]}
+    </svg>
+  );
+}
+
+function isActive(pathname: string, href: string) {
+  return href === '/' ? pathname === '/' : pathname.startsWith(href);
+}
 
 export function Nav({ gateOn }: { gateOn: boolean }) {
   const pathname = usePathname();
   return (
     <header className="border-b border-panel-border bg-[#0e1117]">
-      <nav className="mx-auto flex w-full max-w-7xl items-center gap-6 px-6 py-3 text-sm">
+      <nav className="mx-auto flex w-full max-w-7xl items-center gap-6 px-4 py-3 text-sm md:px-6">
         <Link href="/" className="text-base font-semibold tracking-tight text-white">
           leet<span className="text-accent">anki</span>
         </Link>
-        <div className="flex items-center gap-1">
+        <div className="hidden items-center gap-1 md:flex">
           {LINKS.map((link) => {
-            const active = link.href === '/' ? pathname === '/' : pathname.startsWith(link.href);
+            const active = isActive(pathname, link.href);
             return (
               <Link
                 key={link.href}
@@ -52,5 +96,35 @@ export function Nav({ gateOn }: { gateOn: boolean }) {
         )}
       </nav>
     </header>
+  );
+}
+
+export function TabBar() {
+  const pathname = usePathname();
+  return (
+    <nav
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-panel-border bg-[#0e1117]/95 backdrop-blur md:hidden"
+      style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+      aria-label="Primary"
+    >
+      <div className="grid grid-cols-5">
+        {LINKS.map((link) => {
+          const active = isActive(pathname, link.href);
+          return (
+            <Link
+              key={link.href}
+              href={link.href}
+              className={cn(
+                'flex flex-col items-center gap-0.5 py-2 text-[10px] font-medium transition-colors',
+                active ? 'text-accent' : 'text-muted',
+              )}
+            >
+              <TabIcon name={link.icon} />
+              {link.label}
+            </Link>
+          );
+        })}
+      </div>
+    </nav>
   );
 }

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
-import { Nav } from "@/components/nav";
+import { Nav, TabBar } from "@/components/nav";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -26,7 +26,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="flex min-h-full flex-col">
         <Nav gateOn={Boolean(process.env.APP_PASSCODE)} />
-        <main className="mx-auto w-full max-w-7xl flex-1 px-6 py-8">{children}</main>
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-6 pb-24 md:px-6 md:py-8">
+          {children}
+        </main>
+        <TabBar />
       </body>
     </html>
   );

@@ -58,14 +58,17 @@ interface LoggedResult {
 }
 
 export function ReviewSession({ items }: { items: ReviewItem[] }) {
+  // Snapshot the queue: server revalidations (which drop logged problems from
+  // the due list) must not shift the session under the user's feet.
+  const [queue] = useState(items);
   const [index, setIndex] = useState(0);
   const [note, setNote] = useState('');
   const [results, setResults] = useState<LoggedResult[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
-  const current = items[index];
-  const done = index >= items.length;
+  const current = queue[index];
+  const done = index >= queue.length;
 
   const log = (outcome: Outcome) => {
     if (!current) return;
@@ -128,7 +131,7 @@ export function ReviewSession({ items }: { items: ReviewItem[] }) {
       <Card className="mx-auto max-w-2xl">
         <h1 className="text-xl font-semibold text-white">Session complete</h1>
         <p className="mt-1 text-sm text-muted">
-          {results.length} logged · {items.length - results.length} skipped
+          {results.length} logged · {queue.length - results.length} skipped
         </p>
         {results.length > 0 && (
           <ul className="mt-4 divide-y divide-panel-border">
@@ -166,13 +169,13 @@ export function ReviewSession({ items }: { items: ReviewItem[] }) {
       <div className="flex items-center justify-between text-sm">
         <h1 className="font-semibold text-white">Review session</h1>
         <span className="text-muted">
-          {index + 1} / {items.length}
+          {index + 1} / {queue.length}
         </span>
       </div>
       <div className="h-1.5 overflow-hidden rounded-full bg-white/5">
         <div
           className="h-full rounded-full bg-accent transition-all"
-          style={{ width: `${(index / items.length) * 100}%` }}
+          style={{ width: `${(index / queue.length) * 100}%` }}
         />
       </div>
 
@@ -230,7 +233,7 @@ export function ReviewSession({ items }: { items: ReviewItem[] }) {
             >
               <span className="block text-sm font-semibold">
                 {meta.label}
-                <span className="ml-1.5 rounded bg-black/20 px-1 text-[10px] font-normal">
+                <span className="ml-1.5 hidden rounded bg-black/20 px-1 text-[10px] font-normal sm:inline">
                   {i + 1}
                 </span>
               </span>
@@ -243,9 +246,9 @@ export function ReviewSession({ items }: { items: ReviewItem[] }) {
 
         <div className="flex items-center justify-between">
           <Button type="button" variant="ghost" size="sm" onClick={skip} disabled={pending}>
-            Skip (s) — not scheduled
+            Skip<span className="hidden sm:inline"> (s)</span> — not scheduled
           </Button>
-          <span className="text-xs text-muted">keys 1–4 to rate</span>
+          <span className="hidden text-xs text-muted sm:inline">keys 1–4 to rate</span>
         </div>
       </Card>
     </div>

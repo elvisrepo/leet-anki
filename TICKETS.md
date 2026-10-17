@@ -38,7 +38,7 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
 | T303 | 3 | Analytics page (5 charts from `attempts`) | T110 | M | done |
 | T304 | 3 | Export / import JSON round-trip | T103 | S | done |
 | T401 | 4 | Reminders (email via Resend and/or PWA push) (Q5) | T111 | M | open |
-| T402 | 4 | Mobile responsive + tab navigation | T206 | S | open |
+| T402 | 4 | Mobile responsive + tab navigation | T206 | S | done |
 | T403 | 4 | Mock interview mode (random, timer, no hints) | T109 | M | open |
 | T404 | 4 | Pattern mastery scores + random review mode | T303 | S | open |
 | T405 | 4 | SM-2/FSRS scheduler behind feature flag | T103, T304 | L | open |
@@ -221,7 +221,9 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
 ### T402 — Mobile responsive + tabs
 - **Scope:** Breakpoint layout with tab nav (Dashboard / Problems / Reviews / Calendar); touch-friendly review session.
 - **Acceptance:**
-  - [ ] Usable at 375px width; review flow completable on phone
+  - [x] Usable at 375px width; review flow completable on phone
+  - As built: tabs use the 5 real routes (calendar lives on Dashboard); fixed bottom tab bar with icons shown below `md`; keyboard hints hidden on touch layouts; roadmap `minZoom` 0.25 so the graph fits small screens.
+  - Bug found & fixed during verification: the review session re-read server-refreshed `items` while its index advanced, silently skipping one due problem per rating. Session now snapshots the queue at mount.
 
 ### T403 — Mock interview mode
 - **Scope:** Random pick (still following roadmap order), visible timer, hints/solution disabled, post-session debrief.
