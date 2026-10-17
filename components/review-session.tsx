@@ -57,7 +57,13 @@ interface LoggedResult {
   intervalDays: number;
 }
 
-export function ReviewSession({ items }: { items: ReviewItem[] }) {
+export function ReviewSession({
+  items,
+  mode = 'due',
+}: {
+  items: ReviewItem[];
+  mode?: 'due' | 'random';
+}) {
   // Snapshot the queue: server revalidations (which drop logged problems from
   // the due list) must not shift the session under the user's feet.
   const [queue] = useState(items);
@@ -167,11 +173,18 @@ export function ReviewSession({ items }: { items: ReviewItem[] }) {
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       <div className="flex items-center justify-between text-sm">
-        <h1 className="font-semibold text-white">Review session</h1>
+        <h1 className="font-semibold text-white">
+          {mode === 'random' ? 'Random review' : 'Review session'}
+        </h1>
         <span className="text-muted">
           {index + 1} / {queue.length}
         </span>
       </div>
+      {mode === 'random' && (
+        <p className="text-xs text-muted">
+          Due dates ignored — your ratings still reschedule these normally.
+        </p>
+      )}
       <div className="h-1.5 overflow-hidden rounded-full bg-white/5">
         <div
           className="h-full rounded-full bg-accent transition-all"
@@ -183,7 +196,11 @@ export function ReviewSession({ items }: { items: ReviewItem[] }) {
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="text-muted">{current.topicName}</span>
           <DifficultyBadge difficulty={current.difficulty} />
-          <span className="text-muted">· due {current.dueLabel}</span>
+          {mode === 'random' ? (
+            <span className="text-muted">· random practice</span>
+          ) : (
+            <span className="text-muted">· due {current.dueLabel}</span>
+          )}
           {current.successStreak > 0 && (
             <span className="text-muted">· streak {current.successStreak}</span>
           )}

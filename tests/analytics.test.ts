@@ -3,8 +3,10 @@ import {
   cumulativeSolvedByDifficulty,
   mondayOf,
   overdueBacklogSeries,
+  patternMastery,
   weeklyReviews,
   type AnalyticsRow,
+  type PatternMasteryRow,
 } from '../lib/analytics';
 
 function row(
@@ -124,5 +126,62 @@ describe('overdueBacklogSeries', () => {
     expect(series).toHaveLength(7);
     expect(series[0].date).toBe('2026-10-10');
     expect(series.at(-1)?.date).toBe('2026-10-16');
+  });
+});
+
+describe('patternMastery', () => {
+  const row = (
+    patternTags: string[],
+    status: PatternMasteryRow['status'],
+    successStreak = 0,
+  ): PatternMasteryRow => ({ patternTags, status, successStreak });
+
+  it('returns nothing for no rows', () => {
+    expect(patternMastery([])).toEqual([]);
+  });
+
+  it('scores untouched and attempted problems at zero', () => {
+    const result = patternMastery([
+      row(['two-pointers'], 'not_started'),
+      row(['two-pointers'], 'attempted', 2),
+    ]);
+    expect(result).toEqual([{ tag: 'two-pointers', score: 0, mastered: 0, total: 2 }]);
+  });
+
+  it('ramps solved problems by success streak', () => {
+    const result = patternMastery([row(['sliding-window'], 'solved', 1)]);
+    expect(result[0].score).toBeCloseTo(1 / 3);
+  });
+
+  it('caps solved strength at streak 3 and marks mastered at 1', () => {
+    const result = patternMastery([
+      row(['hash-map'], 'solved', 5),
+      row(['hash-map'], 'mastered', 3),
+    ]);
+    expect(result[0].score).toBe(1);
+    expect(result[0].mastered).toBe(1);
+  });
+
+  it('counts multi-tag problems in each tag and averages per tag', () => {
+    const result = patternMastery([
+      row(['graph', 'bfs'], 'mastered', 3),
+      row(['graph'], 'not_started'),
+      row(['bfs'], 'solved', 3),
+    ]);
+    const graph = result.find((r) => r.tag === 'graph')!;
+    const bfs = result.find((r) => r.tag === 'bfs')!;
+    expect(graph.score).toBe(0.5);
+    expect(bfs.score).toBe(1);
+    expect(graph.total).toBe(2);
+    expect(bfs.total).toBe(2);
+  });
+
+  it('sorts by score descending, then tag', () => {
+    const result = patternMastery([
+      row(['low'], 'not_started'),
+      row(['high'], 'mastered', 3),
+      row(['mid'], 'solved', 3),
+    ]);
+    expect(result.map((r) => r.tag)).toEqual(['high', 'mid', 'low']);
   });
 });

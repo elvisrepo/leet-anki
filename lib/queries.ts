@@ -1,7 +1,7 @@
 import { and, asc, count, desc, eq, isNull, sql, type SQL } from 'drizzle-orm';
 import type { DateStr } from './dates';
 import { computeCalendarMonth, type CalendarDayAttempt, type CalendarPayload } from './calendar';
-import type { AnalyticsRow } from './analytics';
+import type { AnalyticsRow, PatternMasteryRow } from './analytics';
 import type { ExportPayload, ExportProgressRow } from './backup';
 import { db } from './db/client';
 import { classifyTopic, type RoadmapData } from './roadmap';
@@ -445,6 +445,49 @@ export async function getAnalyticsRows(): Promise<AnalyticsRow[]> {
     .from(attempts)
     .innerJoin(problems, eq(attempts.problemId, problems.id))
     .orderBy(asc(attempts.problemId), asc(attempts.studyDate), asc(attempts.attemptedAt));
+}
+
+export async function getPatternMasteryRows(): Promise<PatternMasteryRow[]> {
+  const rows = await db
+    .select({
+      patternTags: problems.patternTags,
+      status: progress.status,
+      successStreak: progress.successStreak,
+    })
+    .from(problems)
+    .leftJoin(progress, eq(progress.problemId, problems.id));
+
+  return rows.map((r) => ({
+    patternTags: r.patternTags,
+    status: r.status ?? 'not_started',
+    successStreak: r.successStreak ?? 0,
+  }));
+}
+
+/** Random practice over already-touched problems, ignoring due dates. */
+export async function getRandomQueue(count: number): Promise<QueueProblem[]> {
+  const rows = await db
+    .select({
+      problemId: problems.id,
+      slug: problems.slug,
+      title: problems.title,
+      difficulty: problems.difficulty,
+      topicSlug: topics.slug,
+      topicName: topics.name,
+      leetcodeUrl: problems.leetcodeUrl,
+      neetcodeUrl: problems.neetcodeUrl,
+      isPremium: problems.isPremium,
+      patternTags: problems.patternTags,
+      nextReviewDate: progress.nextReviewDate,
+      successStreak: progress.successStreak,
+    })
+    .from(problems)
+    .innerJoin(topics, eq(problems.topicId, topics.id))
+    .innerJoin(progress, eq(progress.problemId, problems.id))
+    .orderBy(sql`random()`)
+    .limit(count);
+
+  return rows.map((r) => ({ ...r, nextReviewDate: r.nextReviewDate ?? null }));
 }
 
 export async function getExportPayload(): Promise<ExportPayload> {

@@ -40,7 +40,7 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
 | T401 | 4 | Reminders (email via Resend and/or PWA push) (Q5) | T111 | M | open |
 | T402 | 4 | Mobile responsive + tab navigation | T206 | S | done |
 | T403 | 4 | Mock interview mode (random, timer, no hints) | T109 | M | done |
-| T404 | 4 | Pattern mastery scores + random review mode | T303 | S | open |
+| T404 | 4 | Pattern mastery scores + random review mode | T303 | S | done |
 | T405 | 4 | SM-2/FSRS scheduler behind feature flag | T103, T304 | L | open |
 
 **Critical path:** T001 → T002 → T003 → T005 → T102 → T103 → T107 → T110 → T206.
@@ -234,7 +234,8 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
 ### T404 — Pattern mastery + random review
 - **Scope:** Aggregate mastery score per `pattern_tags`; "random review" mode ignoring due dates.
 - **Acceptance:**
-  - [ ] Scores update from attempts; random review can't corrupt schedule (still logs proper outcomes)
+  - [x] Scores update from attempts; random review can't corrupt schedule (still logs proper outcomes)
+  - As built: mastery = per-tag average of problem strength (0 untouched/attempted, solved ramps with streak ÷3, mastered = 1), shown on Analytics with color-graded bars; random review = `/review?mode=random`, 8 random already-attempted problems, same `logAttempt` scheduling (verified: streak 0 + hints → +2d, matching the ladder).
 
 ### T405 — SM-2/FSRS scheduler behind flag
 - **Scope:** Alternative scheduler implementation + settings toggle; migration/backfill plan for existing `next_review_date`s.

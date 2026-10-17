@@ -1,27 +1,36 @@
-import { BacklogChart, ReviewsChart, SolvedChart } from '@/components/charts';
+import { BacklogChart, PatternMasteryBars, ReviewsChart, SolvedChart } from '@/components/charts';
 import { Card, CardTitle } from '@/components/ui';
 import {
   cumulativeSolvedByDifficulty,
   overdueBacklogSeries,
+  patternMastery,
   weeklyReviews,
 } from '@/lib/analytics';
 import { todayInTz } from '@/lib/dates';
-import { getAnalyticsRows, getDashboardSummary, getSettings, getTopicSummaries } from '@/lib/queries';
+import {
+  getAnalyticsRows,
+  getDashboardSummary,
+  getPatternMasteryRows,
+  getSettings,
+  getTopicSummaries,
+} from '@/lib/queries';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AnalyticsPage() {
   const appSettings = await getSettings();
   const today = todayInTz(appSettings.timezone);
-  const [rows, topics, summary] = await Promise.all([
+  const [rows, topics, summary, masteryRows] = await Promise.all([
     getAnalyticsRows(),
     getTopicSummaries(today),
     getDashboardSummary(today),
+    getPatternMasteryRows(),
   ]);
 
   const weeks = weeklyReviews(rows, today, 12);
   const solved = cumulativeSolvedByDifficulty(rows, today, 26);
   const backlog = overdueBacklogSeries(rows, today, 60);
+  const mastery = patternMastery(masteryRows);
 
   const { easy, medium, hard, total } = summary.solved;
   const pct = (n: number) => (total > 0 ? `${(n / total) * 100}%` : '0%');
@@ -113,6 +122,15 @@ export default async function AnalyticsPage() {
               );
             })}
           </div>
+        </Card>
+
+        <Card>
+          <CardTitle>Pattern mastery</CardTitle>
+          <p className="mb-4 -mt-2 text-xs text-muted">
+            Average review strength per pattern tag — solved problems ramp 0→100% as the success
+            streak reaches 3; mastered count is 100%.
+          </p>
+          <PatternMasteryBars items={mastery} />
         </Card>
       </div>
     </div>

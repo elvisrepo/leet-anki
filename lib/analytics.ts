@@ -27,6 +27,50 @@ export interface BacklogPoint {
   count: number;
 }
 
+export type MasteryStatus = 'not_started' | 'attempted' | 'solved' | 'mastered';
+
+export interface PatternMasteryRow {
+  patternTags: string[];
+  status: MasteryStatus;
+  successStreak: number;
+}
+
+export interface PatternMastery {
+  tag: string;
+  score: number;
+  mastered: number;
+  total: number;
+}
+
+/** Per-problem review strength: untouched/attempted 0, solved ramps with streak, mastered 1. */
+function problemStrength(status: MasteryStatus, successStreak: number): number {
+  if (status === 'mastered') return 1;
+  if (status !== 'solved') return 0;
+  return Math.min(Math.max(successStreak, 0), 3) / 3;
+}
+
+/**
+ * Average review strength per pattern tag across every problem carrying that tag,
+ * sorted strongest first.
+ */
+export function patternMastery(rows: PatternMasteryRow[]): PatternMastery[] {
+  const acc = new Map<string, { sum: number; mastered: number; total: number }>();
+  for (const row of rows) {
+    const strength = problemStrength(row.status, row.successStreak);
+    for (const tag of row.patternTags) {
+      const entry = acc.get(tag) ?? { sum: 0, mastered: 0, total: 0 };
+      entry.sum += strength;
+      entry.total += 1;
+      if (row.status === 'mastered') entry.mastered += 1;
+      acc.set(tag, entry);
+    }
+  }
+
+  return [...acc.entries()]
+    .map(([tag, { sum, mastered, total }]) => ({ tag, score: total > 0 ? sum / total : 0, mastered, total }))
+    .sort((a, b) => b.score - a.score || a.tag.localeCompare(b.tag));
+}
+
 function shortDate(date: DateStr): string {
   return format(parseISO(date), 'MMM d');
 }
