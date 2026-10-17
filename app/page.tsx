@@ -53,7 +53,7 @@ export default async function DashboardPage() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
+        <div className="min-w-0 space-y-6 lg:col-span-2">
           <Card>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
               <CardTitle className="mb-0">Roadmap</CardTitle>

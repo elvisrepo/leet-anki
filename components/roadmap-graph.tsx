@@ -197,7 +197,7 @@ export function RoadmapGraph({ roadmap }: { roadmap: RoadmapData }) {
         edgesFocusable={false}
         fitView
         fitViewOptions={{ padding: 0.12, maxZoom: 1 }}
-        minZoom={0.35}
+        minZoom={0.25}
         maxZoom={1.5}
         onNodeClick={onNodeClick}
         onPaneClick={onPaneClick}
