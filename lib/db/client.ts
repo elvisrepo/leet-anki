@@ -17,3 +17,5 @@ if (process.env.NODE_ENV !== 'production') {
 }
 
 export const db = drizzle(sql, { schema });
+
+export const closeDb = () => sql.end();

@@ -37,7 +37,7 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
 | T302 | 3 | Streak & study-day hardening (edge-case tests) | T104, T301 | S | done |
 | T303 | 3 | Analytics page (5 charts from `attempts`) | T110 | M | done |
 | T304 | 3 | Export / import JSON round-trip | T103 | S | done |
-| T401 | 4 | Reminders (email via Resend and/or PWA push) (Q5) | T111 | M | open |
+| T401 | 4 | Reminders (email via Resend and/or PWA push) (Q5) | T111 | M | done |
 | T402 | 4 | Mobile responsive + tab navigation | T206 | S | done |
 | T403 | 4 | Mock interview mode (random, timer, no hints) | T109 | M | done |
 | T404 | 4 | Pattern mastery scores + random review mode | T303 | S | done |
@@ -216,7 +216,9 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
 ### T401 — Reminders (Q5)
 - **Scope:** Daily digest of due reviews + streak warning (email via Resend and/or PWA push). Decide channel per Q5.
 - **Acceptance:**
-  - [ ] Reminder arrives at configured local time; includes due count + link
+  - [x] Reminder arrives at configured local time; includes due count + link
+  - Q5 decided: email via Resend (free tier, no PWA push). Digest = due count, new suggestions, overdue warning, streak line, button to `/review`.
+  - As built: `lib/reminder-email.ts` (pure builder) + `lib/reminders.ts` (send via Resend API + `reminder_log` table deduping to one send per study day); `pnpm remind [--force]` for local cron/systemd, `GET|POST /api/reminders/send [?force=1]` for deployed cron (`vercel.json` daily 16:00 UTC ≈ 18:00 Rome summer, 17:00 winter — adjust `schedule` for DST or a different hour); optional `CRON_SECRET` auth; env vars in `.env.example`. Verified with a real send (free-key restriction: recipient must be the Resend account email unless a domain is verified).
 
 ### T402 — Mobile responsive + tabs
 - **Scope:** Breakpoint layout with tab nav (Dashboard / Problems / Reviews / Calendar); touch-friendly review session.

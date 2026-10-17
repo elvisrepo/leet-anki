@@ -20,6 +20,14 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Reminders
+
+Daily email digest (due count, overdue warning, streak) via Resend:
+
+- Set `RESEND_API_KEY` and `REMINDER_TO_EMAIL` in `.env` (see `.env.example`).
+- Send manually: `pnpm remind` (add `--force` to resend the same day).
+- HTTP trigger: `GET|POST /api/reminders/send` (add `?force=1` to bypass the once-a-day dedupe). Send it at your preferred time with cron/systemd, or deploy and let Vercel Cron fire it — `vercel.json` schedules 16:00 UTC daily (~18:00 Europe/Rome in summer). Protect deployed calls with `CRON_SECRET`.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:
