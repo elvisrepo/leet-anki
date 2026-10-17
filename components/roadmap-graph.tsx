@@ -17,23 +17,20 @@ import '@xyflow/react/dist/style.css';
 import { cn } from '@/lib/cn';
 import { TOPIC_STATE_LABELS, type RoadmapData, type RoadmapNode, type TopicState } from '@/lib/roadmap';
 
-const NODE_WIDTH = 196;
-const NODE_HEIGHT = 48;
+const NODE_WIDTH = 208;
+const NODE_HEIGHT = 56;
 
-const STATE_STYLES: Record<TopicState, { border: string; bar: string; text: string }> = {
+const STATE_STYLES: Record<TopicState, { border: string; text: string }> = {
   not_started: {
-    border: 'border-slate-600/70 hover:border-slate-400/80',
-    bar: 'bg-slate-500',
+    border: 'border-[#6160a4]/50 hover:border-[#8b8ad0]',
     text: 'text-slate-400',
   },
   in_progress: {
-    border: 'border-sky-500/80 hover:border-sky-400',
-    bar: 'bg-sky-500',
+    border: 'border-sky-400/90 hover:border-sky-300',
     text: 'text-sky-300',
   },
   complete: {
-    border: 'border-emerald-500/80 hover:border-emerald-400',
-    bar: 'bg-emerald-500',
+    border: 'border-emerald-400/90 hover:border-emerald-300',
     text: 'text-emerald-300',
   },
 };
@@ -47,7 +44,7 @@ function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
   return (
     <div
       className={cn(
-        'w-49 rounded-lg border bg-panel px-3 py-2 shadow-lg transition-colors',
+        'relative flex h-14 w-52 items-center justify-center rounded-[10px] border bg-[#4b4a86] px-3 pb-3 text-center shadow-lg shadow-black/40 transition-all hover:brightness-110',
         style.border,
         selected && 'ring-2 ring-accent',
       )}
@@ -57,24 +54,19 @@ function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
         position={Position.Top}
         className="!h-1 !w-1 !border-0 !bg-transparent"
       />
-      <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-xs font-semibold text-slate-100">{data.label}</span>
-        {data.overdueCount > 0 && (
-          <span
-            title={`${data.overdueCount} overdue`}
-            className="shrink-0 rounded-full bg-orange-500/20 px-1.5 text-[10px] font-semibold text-orange-400"
-          >
-            {data.overdueCount}
-          </span>
-        )}
-      </div>
-      <div className="mt-1.5 flex items-center gap-2">
-        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
-          <div className={cn('h-full rounded-full', style.bar)} style={{ width: `${pct}%` }} />
-        </div>
-        <span className="text-[10px] whitespace-nowrap text-muted tabular-nums">
-          {data.solved}/{data.total}
+      <span className="line-clamp-2 text-sm leading-tight font-semibold text-white">
+        {data.label}
+      </span>
+      {data.overdueCount > 0 && (
+        <span
+          title={`${data.overdueCount} overdue`}
+          className="absolute -top-1.5 -right-1.5 rounded-full bg-orange-500 px-1.5 py-px text-[10px] font-bold text-white shadow"
+        >
+          {data.overdueCount}
         </span>
+      )}
+      <div className="absolute inset-x-3 bottom-2 h-[5px] overflow-hidden rounded-full bg-white/25">
+        <div className="h-full rounded-full bg-white" style={{ width: `${pct}%` }} />
       </div>
       <Handle
         type="source"
@@ -173,8 +165,8 @@ export function RoadmapGraph({ roadmap }: { roadmap: RoadmapData }) {
         id: `e${i}`,
         source: e.from,
         target: e.to,
-        type: 'smoothstep',
-        style: { stroke: '#2c3546', strokeWidth: 1.5 },
+        type: 'default',
+        style: { stroke: '#4d5470', strokeWidth: 2 },
       })),
     [roadmap.edges],
   );
@@ -186,7 +178,7 @@ export function RoadmapGraph({ roadmap }: { roadmap: RoadmapData }) {
   const onPaneClick = useCallback(() => setSelected(null), []);
 
   return (
-    <div className="relative h-[480px] overflow-hidden rounded-lg border border-panel-border bg-[#0d1017] md:h-[560px]">
+    <div className="relative h-[520px] overflow-hidden rounded-lg border border-panel-border bg-[#0d1017] md:h-[640px]">
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -196,13 +188,13 @@ export function RoadmapGraph({ roadmap }: { roadmap: RoadmapData }) {
         nodesConnectable={false}
         edgesFocusable={false}
         fitView
-        fitViewOptions={{ padding: 0.12, maxZoom: 1 }}
+        fitViewOptions={{ padding: 0.08, maxZoom: 1 }}
         minZoom={0.25}
         maxZoom={1.5}
         onNodeClick={onNodeClick}
         onPaneClick={onPaneClick}
       >
-        <Background color="#1c2330" gap={28} size={1.5} />
+        <Background color="#232c40" gap={26} size={1.6} />
         <Controls showInteractive={false} />
       </ReactFlow>
       {selected && <TopicPanel node={selected} onClose={() => setSelected(null)} />}

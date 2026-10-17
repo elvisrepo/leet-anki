@@ -1,46 +1,175 @@
 {
   "meta": {
     "note": "Node positions approximate the neetcode.io roadmap chart / dashboard reference screenshot. The graph is data-driven; tweak x/y and edges freely.",
-    "canvas": { "width": 1000, "height": 840 }
+    "canvas": {
+      "width": 1000,
+      "height": 840
+    }
   },
   "nodes": [
-    { "id": "arrays-hashing", "x": 500, "y": 40 },
-    { "id": "two-pointers", "x": 400, "y": 140 },
-    { "id": "stack", "x": 630, "y": 140 },
-    { "id": "binary-search", "x": 200, "y": 240 },
-    { "id": "sliding-window", "x": 420, "y": 240 },
-    { "id": "linked-list", "x": 650, "y": 240 },
-    { "id": "trees", "x": 430, "y": 340 },
-    { "id": "tries", "x": 170, "y": 440 },
-    { "id": "heap-priority-queue", "x": 360, "y": 440 },
-    { "id": "backtracking", "x": 600, "y": 440 },
-    { "id": "1d-dynamic-programming", "x": 820, "y": 440 },
-    { "id": "intervals", "x": 100, "y": 560 },
-    { "id": "greedy", "x": 240, "y": 560 },
-    { "id": "graphs", "x": 600, "y": 560 },
-    { "id": "bit-manipulation", "x": 830, "y": 560 },
-    { "id": "advanced-graphs", "x": 520, "y": 660 },
-    { "id": "2d-dynamic-programming", "x": 700, "y": 660 },
-    { "id": "math-geometry", "x": 620, "y": 760 }
+    {
+      "id": "arrays-hashing",
+      "x": 500,
+      "y": 40
+    },
+    {
+      "id": "two-pointers",
+      "x": 400,
+      "y": 140
+    },
+    {
+      "id": "stack",
+      "x": 630,
+      "y": 140
+    },
+    {
+      "id": "binary-search",
+      "x": 200,
+      "y": 240
+    },
+    {
+      "id": "sliding-window",
+      "x": 430,
+      "y": 240
+    },
+    {
+      "id": "linked-list",
+      "x": 660,
+      "y": 240
+    },
+    {
+      "id": "trees",
+      "x": 430,
+      "y": 340
+    },
+    {
+      "id": "tries",
+      "x": 120,
+      "y": 440
+    },
+    {
+      "id": "heap-priority-queue",
+      "x": 360,
+      "y": 440
+    },
+    {
+      "id": "backtracking",
+      "x": 600,
+      "y": 440
+    },
+    {
+      "id": "1d-dynamic-programming",
+      "x": 830,
+      "y": 440
+    },
+    {
+      "id": "intervals",
+      "x": 100,
+      "y": 560
+    },
+    {
+      "id": "greedy",
+      "x": 330,
+      "y": 560
+    },
+    {
+      "id": "graphs",
+      "x": 600,
+      "y": 560
+    },
+    {
+      "id": "bit-manipulation",
+      "x": 830,
+      "y": 560
+    },
+    {
+      "id": "advanced-graphs",
+      "x": 490,
+      "y": 660
+    },
+    {
+      "id": "2d-dynamic-programming",
+      "x": 720,
+      "y": 660
+    },
+    {
+      "id": "math-geometry",
+      "x": 620,
+      "y": 760
+    }
   ],
   "edges": [
-    { "from": "arrays-hashing", "to": "two-pointers" },
-    { "from": "arrays-hashing", "to": "stack" },
-    { "from": "two-pointers", "to": "binary-search" },
-    { "from": "two-pointers", "to": "sliding-window" },
-    { "from": "two-pointers", "to": "linked-list" },
-    { "from": "linked-list", "to": "trees" },
-    { "from": "trees", "to": "tries" },
-    { "from": "trees", "to": "heap-priority-queue" },
-    { "from": "trees", "to": "backtracking" },
-    { "from": "trees", "to": "1d-dynamic-programming" },
-    { "from": "heap-priority-queue", "to": "greedy" },
-    { "from": "heap-priority-queue", "to": "intervals" },
-    { "from": "backtracking", "to": "graphs" },
-    { "from": "graphs", "to": "advanced-graphs" },
-    { "from": "1d-dynamic-programming", "to": "2d-dynamic-programming" },
-    { "from": "1d-dynamic-programming", "to": "bit-manipulation" },
-    { "from": "2d-dynamic-programming", "to": "math-geometry" },
-    { "from": "bit-manipulation", "to": "math-geometry" }
+    {
+      "from": "arrays-hashing",
+      "to": "two-pointers"
+    },
+    {
+      "from": "arrays-hashing",
+      "to": "stack"
+    },
+    {
+      "from": "two-pointers",
+      "to": "binary-search"
+    },
+    {
+      "from": "two-pointers",
+      "to": "sliding-window"
+    },
+    {
+      "from": "two-pointers",
+      "to": "linked-list"
+    },
+    {
+      "from": "linked-list",
+      "to": "trees"
+    },
+    {
+      "from": "trees",
+      "to": "tries"
+    },
+    {
+      "from": "trees",
+      "to": "heap-priority-queue"
+    },
+    {
+      "from": "trees",
+      "to": "backtracking"
+    },
+    {
+      "from": "trees",
+      "to": "1d-dynamic-programming"
+    },
+    {
+      "from": "heap-priority-queue",
+      "to": "greedy"
+    },
+    {
+      "from": "heap-priority-queue",
+      "to": "intervals"
+    },
+    {
+      "from": "backtracking",
+      "to": "graphs"
+    },
+    {
+      "from": "graphs",
+      "to": "advanced-graphs"
+    },
+    {
+      "from": "1d-dynamic-programming",
+      "to": "2d-dynamic-programming"
+    },
+    {
+      "from": "1d-dynamic-programming",
+      "to": "bit-manipulation"
+    },
+    {
+      "from": "2d-dynamic-programming",
+      "to": "math-geometry"
+    },
+    {
+      "from": "bit-manipulation",
+      "to": "math-geometry"
+    }
   ]
 }
