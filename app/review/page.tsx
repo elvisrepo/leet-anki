@@ -42,12 +42,18 @@ export default async function ReviewPage() {
               ? 'Pick up a new problem from the dashboard instead.'
               : 'Come back tomorrow.'}
           </EmptyState>
-          <div className="flex justify-center">
+          <div className="flex flex-wrap justify-center gap-3">
             <Link
               href="/"
               className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-[#7a6bf0]"
             >
               Back to dashboard
+            </Link>
+            <Link
+              href="/interview"
+              className="rounded-lg border border-panel-border px-4 py-2 text-sm text-slate-200 hover:border-slate-500"
+            >
+              Run a mock interview
             </Link>
           </div>
         </Card>

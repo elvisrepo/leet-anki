@@ -22,7 +22,7 @@ export interface ReviewItem {
   successStreak: number;
 }
 
-const OUTCOME_META: { outcome: Outcome; label: string; hint: string; className: string }[] = [
+export const OUTCOME_META: { outcome: Outcome; label: string; hint: string; className: string }[] = [
   {
     outcome: 'independent',
     label: 'Solved it',
