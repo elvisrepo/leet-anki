@@ -84,7 +84,7 @@ export function InterviewSession({ problem }: { problem: InterviewProblem }) {
 
   if (phase === 'done' && debrief) {
     return (
-      <div className="mx-auto max-w-2xl space-y-4">
+      <div className="space-y-4">
         <h1 className="text-xl font-semibold text-white">Debrief</h1>
         <Card className="space-y-4">
           <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -151,7 +151,7 @@ export function InterviewSession({ problem }: { problem: InterviewProblem }) {
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-4">
+    <div className="space-y-4">
       <div className="flex items-center justify-between gap-4">
         <h1 className="font-semibold text-white">Mock interview</h1>
         <div className="text-right">

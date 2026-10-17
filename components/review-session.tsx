@@ -134,7 +134,7 @@ export function ReviewSession({
 
   if (done) {
     return (
-      <Card className="mx-auto max-w-2xl">
+      <Card>
         <h1 className="text-xl font-semibold text-white">Session complete</h1>
         <p className="mt-1 text-sm text-muted">
           {results.length} logged · {queue.length - results.length} skipped
@@ -171,7 +171,7 @@ export function ReviewSession({
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-4">
+    <div className="space-y-4">
       <div className="flex items-center justify-between text-sm">
         <h1 className="font-semibold text-white">
           {mode === 'random' ? 'Random review' : 'Review session'}
