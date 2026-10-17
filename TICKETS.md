@@ -39,7 +39,7 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
 | T304 | 3 | Export / import JSON round-trip | T103 | S | done |
 | T401 | 4 | Reminders (email via Resend and/or PWA push) (Q5) | T111 | M | open |
 | T402 | 4 | Mobile responsive + tab navigation | T206 | S | done |
-| T403 | 4 | Mock interview mode (random, timer, no hints) | T109 | M | open |
+| T403 | 4 | Mock interview mode (random, timer, no hints) | T109 | M | done |
 | T404 | 4 | Pattern mastery scores + random review mode | T303 | S | open |
 | T405 | 4 | SM-2/FSRS scheduler behind feature flag | T103, T304 | L | open |
 
@@ -228,7 +228,8 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
 ### T403 — Mock interview mode
 - **Scope:** Random pick (still following roadmap order), visible timer, hints/solution disabled, post-session debrief.
 - **Acceptance:**
-  - [ ] Session produces attempts with outcome rating as usual
+  - [x] Session produces attempts with outcome rating as usual
+  - As built: `/interview` picks randomly among the 5 nearest non-mastered problems in roadmap order; problem pinned in URL (`?p=slug`) so revalidations don't reroll it; `?x=slug` excludes it for "New problem"; count-up timer with 35:00 target (amber 35m, rose 45m), LeetCode/NeetCode links hidden until the attempt is finished and rated; elapsed time recorded in the attempt note (`mock 4:32`).
 
 ### T404 — Pattern mastery + random review
 - **Scope:** Aggregate mastery score per `pattern_tags`; "random review" mode ignoring due dates.

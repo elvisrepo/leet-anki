@@ -9,6 +9,7 @@ const LINKS = [
   { href: '/', label: 'Dashboard', icon: 'grid' },
   { href: '/problems', label: 'Problems', icon: 'list' },
   { href: '/review', label: 'Review', icon: 'rotate' },
+  { href: '/interview', label: 'Interview', icon: 'timer' },
   { href: '/analytics', label: 'Analytics', icon: 'chart' },
   { href: '/settings', label: 'Settings', icon: 'sliders' },
 ] as const;
@@ -26,6 +27,13 @@ const ICON_PATHS: Record<IconName, React.ReactNode> = {
   ),
   list: <path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" />,
   rotate: <path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6" />,
+  timer: (
+    <>
+      <path d="M10 2h4" />
+      <circle cx="12" cy="14" r="8" />
+      <path d="M12 10v4l2.5 2.5" />
+    </>
+  ),
   chart: <path d="M3 3v18h18M18 17V9M13 17V5M8 17v-3" />,
   sliders: (
     <>
@@ -107,7 +115,7 @@ export function TabBar() {
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       aria-label="Primary"
     >
-      <div className="grid grid-cols-5">
+      <div className="grid grid-cols-6">
         {LINKS.map((link) => {
           const active = isActive(pathname, link.href);
           return (
