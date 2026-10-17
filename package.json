@@ -13,7 +13,8 @@
     "db:migrate": "drizzle-kit migrate",
     "seed": "tsx seed/seed.ts",
     "simulate": "tsx scripts/simulate.ts",
-    "reset": "tsx scripts/reset.ts"
+    "reset": "tsx scripts/reset.ts",
+    "remind": "tsx scripts/remind.ts"
   },
   "dependencies": {
     "@xyflow/react": "^12.12.0",

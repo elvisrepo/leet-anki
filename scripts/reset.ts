@@ -18,12 +18,14 @@ async function main() {
 
   const [attemptsBefore] = await db.select({ n: count() }).from(schema.attempts);
   const [progressBefore] = await db.select({ n: count() }).from(schema.progress);
+  const [remindersBefore] = await db.select({ n: count() }).from(schema.reminderLog);
 
   await db.delete(schema.attempts);
   await db.delete(schema.progress);
+  await db.delete(schema.reminderLog);
 
   console.log(
-    `Cleared ${attemptsBefore.n} attempts and ${progressBefore.n} progress rows. Problems, topics and settings untouched.`,
+    `Cleared ${attemptsBefore.n} attempts, ${progressBefore.n} progress rows and ${remindersBefore.n} reminder log rows. Problems, topics and settings untouched.`,
   );
 
   await client.end();

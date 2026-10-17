@@ -102,3 +102,10 @@ export const settings = pgTable('settings', {
   theme: text('theme').notNull().default('dark'),
   scheduler: text('scheduler').notNull().default('ladder'),
 });
+
+export const reminderLog = pgTable('reminder_log', {
+  id: serial('id').primaryKey(),
+  studyDate: date('study_date').notNull().unique(),
+  sentAt: timestamp('sent_at', { withTimezone: true }).notNull().defaultNow(),
+  dueCount: integer('due_count').notNull(),
+});
