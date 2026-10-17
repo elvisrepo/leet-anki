@@ -24,6 +24,7 @@ export default async function SettingsPage() {
             timezone: appSettings.timezone,
             dailyNewTarget: appSettings.dailyNewTarget,
             dailyReviewCap: appSettings.dailyReviewCap,
+            scheduler: appSettings.scheduler,
           }}
         />
       </Card>

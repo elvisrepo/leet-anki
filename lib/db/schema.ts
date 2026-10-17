@@ -5,6 +5,7 @@ import {
   integer,
   pgEnum,
   pgTable,
+  real,
   serial,
   text,
   timestamp,
@@ -57,6 +58,9 @@ export const progress = pgTable(
     solvedAt: timestamp('solved_at', { withTimezone: true }),
     nextReviewDate: date('next_review_date'),
     successStreak: integer('success_streak').notNull().default(0),
+    easeFactor: real('ease_factor').notNull().default(2.5),
+    intervalDays: integer('interval_days').notNull().default(0),
+    repetitions: integer('repetitions').notNull().default(0),
     totalAttempts: integer('total_attempts').notNull().default(0),
     lastOutcome: outcomeEnum('last_outcome'),
     keyInsight: text('key_insight'),
@@ -96,4 +100,5 @@ export const settings = pgTable('settings', {
   dailyNewTarget: integer('daily_new_target').notNull().default(2),
   dailyReviewCap: integer('daily_review_cap').notNull().default(20),
   theme: text('theme').notNull().default('dark'),
+  scheduler: text('scheduler').notNull().default('ladder'),
 });

@@ -10,6 +10,7 @@ import { parseAndValidate, summarize } from '@/lib/backup';
 import { todayInTz } from '@/lib/dates';
 import { applyImportPayload, getSettings } from '@/lib/queries';
 import { schedule } from '@/lib/scheduler';
+import { sm2Schedule } from '@/lib/sm2';
 
 const OUTCOMES: Outcome[] = ['independent', 'hints', 'solution', 'fail'];
 
@@ -41,6 +42,7 @@ export async function logAttempt(input: {
     const appSettings = await getSettings();
     const today = todayInTz(appSettings.timezone);
     const note = input.note?.trim() ? input.note.trim() : null;
+    const useSm2 = appSettings.scheduler === 'sm2';
 
     const result = await db.transaction(async (tx) => {
       const [existing] = await tx
@@ -48,15 +50,34 @@ export async function logAttempt(input: {
         .from(progress)
         .where(eq(progress.problemId, input.problemId));
 
-      const scheduled = schedule(
-        {
-          currentStreak: existing?.successStreak ?? 0,
-          hasSolvedIndependently: existing?.solvedAt != null,
-          totalAttempts: existing?.totalAttempts ?? 0,
-        },
-        input.outcome,
-        today,
-      );
+      const nextStreak = input.outcome === 'fail' ? 0 : (existing?.successStreak ?? 0) + 1;
+
+      const sm2Result = useSm2
+        ? sm2Schedule(
+            {
+              state: {
+                easeFactor: existing?.easeFactor ?? 2.5,
+                intervalDays: existing?.intervalDays ?? 0,
+                repetitions: existing?.repetitions ?? 0,
+              },
+              hasSolvedIndependently: existing?.solvedAt != null,
+            },
+            input.outcome,
+            today,
+          )
+        : null;
+
+      const scheduled = sm2Result
+        ? { ...sm2Result, successStreak: nextStreak }
+        : schedule(
+            {
+              currentStreak: existing?.successStreak ?? 0,
+              hasSolvedIndependently: existing?.solvedAt != null,
+              totalAttempts: existing?.totalAttempts ?? 0,
+            },
+            input.outcome,
+            today,
+          );
 
       const now = new Date();
 
@@ -81,6 +102,11 @@ export async function logAttempt(input: {
           totalAttempts: 1,
           lastOutcome: input.outcome,
           updatedAt: now,
+          ...(sm2Result && {
+            easeFactor: sm2Result.easeFactor,
+            intervalDays: sm2Result.intervalDays,
+            repetitions: sm2Result.repetitions,
+          }),
         })
         .onConflictDoUpdate({
           target: progress.problemId,
@@ -94,6 +120,11 @@ export async function logAttempt(input: {
             totalAttempts: sql`${progress.totalAttempts} + 1`,
             lastOutcome: input.outcome,
             updatedAt: now,
+            ...(sm2Result && {
+              easeFactor: sm2Result.easeFactor,
+              intervalDays: sm2Result.intervalDays,
+              repetitions: sm2Result.repetitions,
+            }),
           },
         });
 
@@ -178,6 +209,8 @@ export async function updateSettings(formData: FormData): Promise<UpdateSettings
   const timezone = String(formData.get('timezone') ?? '').trim();
   const dailyNewTarget = Number(formData.get('dailyNewTarget'));
   const dailyReviewCap = Number(formData.get('dailyReviewCap'));
+  const schedulerRaw = String(formData.get('scheduler') ?? 'ladder');
+  const scheduler = schedulerRaw === 'sm2' ? 'sm2' : schedulerRaw === 'ladder' ? 'ladder' : null;
 
   if (!isValidTimeZone(timezone)) {
     return { ok: false, error: 'Invalid timezone. Use an IANA name like America/Los_Angeles.' };
@@ -192,14 +225,17 @@ export async function updateSettings(formData: FormData): Promise<UpdateSettings
   ) {
     return { ok: false, error: 'Targets out of range (new: 0–50, review cap: 1–200).' };
   }
+  if (scheduler === null) {
+    return { ok: false, error: 'Invalid scheduler choice.' };
+  }
 
   try {
     await db
       .insert(settings)
-      .values({ id: 1, timezone, dailyNewTarget, dailyReviewCap })
+      .values({ id: 1, timezone, dailyNewTarget, dailyReviewCap, scheduler })
       .onConflictDoUpdate({
         target: settings.id,
-        set: { timezone, dailyNewTarget, dailyReviewCap },
+        set: { timezone, dailyNewTarget, dailyReviewCap, scheduler },
       });
 
     revalidatePath('/', 'layout');

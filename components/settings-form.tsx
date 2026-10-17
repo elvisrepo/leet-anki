@@ -141,7 +141,12 @@ const TIMEZONE_GROUPS: { label: string; zones: { value: string; label: string }[
 export function SettingsForm({
   initial,
 }: {
-  initial: { timezone: string; dailyNewTarget: number; dailyReviewCap: number };
+  initial: {
+    timezone: string;
+    dailyNewTarget: number;
+    dailyReviewCap: number;
+    scheduler: 'ladder' | 'sm2';
+  };
 }) {
   const [state, formAction, pending] = useActionState<
     UpdateSettingsResult | undefined,
@@ -171,6 +176,19 @@ export function SettingsForm({
         </select>
         <span className="mt-1 block text-xs text-muted">
           Your study day rolls over at midnight in this timezone.
+        </span>
+      </label>
+
+      <label className="block">
+        <span className="mb-1 block text-sm font-medium text-slate-200">Scheduler</span>
+        <select name="scheduler" defaultValue={initial.scheduler} className={inputClass}>
+          <option value="ladder">Ladder (v1 default)</option>
+          <option value="sm2">SM-2 (ease factor)</option>
+        </select>
+        <span className="mt-1 block text-xs text-muted">
+          Ladder: interval ladders per outcome, indexed by success streak. SM-2: classic ease
+          factor that adapts per problem (verified fails reset to 1 day). Switching is safe —
+          existing review dates stay, and SM-2 state is backfilled from your streak history.
         </span>
       </label>
 
