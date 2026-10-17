@@ -178,7 +178,7 @@ export function RoadmapGraph({ roadmap }: { roadmap: RoadmapData }) {
   const onPaneClick = useCallback(() => setSelected(null), []);
 
   return (
-    <div className="relative h-[520px] overflow-hidden rounded-lg border border-panel-border bg-[#0d1017] md:h-[640px]">
+    <div className="relative h-[560px] overflow-hidden rounded-lg border border-panel-border bg-[#0d1017] md:h-[760px]">
       <ReactFlow
         nodes={nodes}
         edges={edges}
