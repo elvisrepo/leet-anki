@@ -31,7 +31,7 @@ export default async function InterviewPage({
 
   if (!problem) {
     return (
-      <div className="mx-auto max-w-2xl space-y-4">
+      <div className="space-y-4">
         <h1 className="text-xl font-semibold text-white">Mock interview</h1>
         <Card>
           <EmptyState>Nothing to practice — every problem is mastered.</EmptyState>

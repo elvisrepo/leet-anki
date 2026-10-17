@@ -41,7 +41,7 @@ export default async function ReviewPage({
 
   return (
     <div className="space-y-4">
-      <div className="mx-auto flex max-w-2xl justify-end">
+      <div className="flex justify-end">
         {random ? (
           <Link href="/review" className="text-xs text-muted hover:text-slate-200">
             ← Back to the due queue
@@ -58,7 +58,7 @@ export default async function ReviewPage({
       </div>
 
       {items.length === 0 ? (
-        <div className="mx-auto max-w-2xl space-y-4">
+        <div className="space-y-4">
           <h1 className="text-xl font-semibold text-white">Review session</h1>
           <Card>
             <EmptyState>

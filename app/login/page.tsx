@@ -11,7 +11,7 @@ export default function LoginPage() {
   if (!process.env.APP_PASSCODE) redirect('/');
 
   return (
-    <div className="mx-auto mt-16 max-w-sm">
+    <div className="mt-16">
       <Card>
         <h1 className="mb-1 text-lg font-semibold text-white">
           leet<span className="text-accent">anki</span>

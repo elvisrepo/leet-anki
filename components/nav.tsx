@@ -69,7 +69,7 @@ export function Nav({ gateOn }: { gateOn: boolean }) {
   const pathname = usePathname();
   return (
     <header className="border-b border-panel-border bg-[#0e1117]">
-      <nav className="mx-auto flex w-full max-w-7xl items-center gap-6 px-4 py-3 text-sm md:px-6">
+      <nav className="flex w-full items-center gap-6 px-4 py-3 text-sm md:px-6">
         <Link href="/" className="text-base font-semibold tracking-tight text-white">
           leet<span className="text-accent">anki</span>
         </Link>
