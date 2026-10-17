@@ -18,6 +18,37 @@ function axisLabels(first: string, last: string) {
   );
 }
 
+export function PatternMasteryBars({
+  items,
+}: {
+  items: { tag: string; score: number; mastered: number; total: number }[];
+}) {
+  if (items.length === 0) {
+    return <p className="py-6 text-center text-sm text-muted">No pattern tags seeded.</p>;
+  }
+  return (
+    <div className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
+      {items.map((item) => {
+        const pct = Math.round(item.score * 100);
+        const color = item.score >= 0.67 ? 'bg-emerald-500' : item.score >= 0.34 ? 'bg-amber-500' : 'bg-rose-500';
+        return (
+          <div key={item.tag}>
+            <div className="flex items-baseline justify-between gap-2 text-xs">
+              <span className="truncate text-slate-200">{item.tag}</span>
+              <span className="text-muted tabular-nums">
+                {pct}% · {item.mastered}/{item.total}
+              </span>
+            </div>
+            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/10">
+              <div className={`h-full rounded-full ${color}`} style={{ width: `${pct}%` }} />
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function SolvedChart({ points }: { points: SolvedPoint[] }) {
   const max = Math.max(1, ...points.map((p) => p.total));
   const x = (i: number) => PAD + (i / Math.max(1, points.length - 1)) * (W - 2 * PAD);
