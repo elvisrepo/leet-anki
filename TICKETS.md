@@ -41,7 +41,7 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
 | T402 | 4 | Mobile responsive + tab navigation | T206 | S | done |
 | T403 | 4 | Mock interview mode (random, timer, no hints) | T109 | M | done |
 | T404 | 4 | Pattern mastery scores + random review mode | T303 | S | done |
-| T405 | 4 | SM-2/FSRS scheduler behind feature flag | T103, T304 | L | open |
+| T405 | 4 | SM-2/FSRS scheduler behind feature flag | T103, T304 | L | done |
 
 **Critical path:** T001 → T002 → T003 → T005 → T102 → T103 → T107 → T110 → T206.
 **Phase 1 exit criterion:** app is usable daily even if everything in Phases 2–4 is skipped.
@@ -240,7 +240,9 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
 ### T405 — SM-2/FSRS scheduler behind flag
 - **Scope:** Alternative scheduler implementation + settings toggle; migration/backfill plan for existing `next_review_date`s.
 - **Acceptance:**
-  - [ ] Flag off = byte-identical v1 behavior; flag on = deterministic SM-2 with tests
+  - [x] Flag off = byte-identical v1 behavior; flag on = deterministic SM-2 with tests
+  - As built: SM-2 (not FSRS) in `lib/sm2.ts`, chosen via Settings → Scheduler; quality map independent=5/hints=3/solution=2/fail=0, ease floor 1.3, mastered at interval ≥ 21d; `success_streak` keeps updating in SM-2 mode so switching back to the ladder is seamless.
+  - Migration `0001_natural_shaman.sql` backfills SM-2 state from ladder data (interval = next review − last attempt, repetitions = min(streak, 3)); existing `next_review_date`s never change. Export/import carries `ease_factor`/`interval_days`/`repetitions` + the scheduler choice (older v1 backups import with defaults).
 
 ---
 

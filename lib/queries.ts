@@ -23,18 +23,21 @@ export interface AppSettings {
   dailyNewTarget: number;
   dailyReviewCap: number;
   theme: string;
+  scheduler: 'ladder' | 'sm2';
 }
 
 export async function getSettings(): Promise<AppSettings> {
   const [row] = await db.select().from(settings).where(eq(settings.id, 1));
-  return (
-    row ?? {
+  if (!row) {
+    return {
       timezone: 'America/Los_Angeles',
       dailyNewTarget: 2,
       dailyReviewCap: 20,
       theme: 'dark',
-    }
-  );
+      scheduler: 'ladder',
+    };
+  }
+  return { ...row, scheduler: row.scheduler === 'sm2' ? 'sm2' : 'ladder' };
 }
 
 export interface ProblemListItem {
@@ -503,6 +506,9 @@ export async function getExportPayload(): Promise<ExportPayload> {
       solvedAt: progress.solvedAt,
       firstAttemptAt: progress.firstAttemptAt,
       lastAttemptAt: progress.lastAttemptAt,
+      easeFactor: progress.easeFactor,
+      intervalDays: progress.intervalDays,
+      repetitions: progress.repetitions,
       keyInsight: progress.keyInsight,
       commonMistake: progress.commonMistake,
       notes: progress.notes,
@@ -529,6 +535,7 @@ export async function getExportPayload(): Promise<ExportPayload> {
     dailyNewTarget: 2,
     dailyReviewCap: 20,
     theme: 'dark',
+    scheduler: 'ladder',
   };
 
   return {
@@ -539,6 +546,7 @@ export async function getExportPayload(): Promise<ExportPayload> {
       dailyNewTarget: s.dailyNewTarget,
       dailyReviewCap: s.dailyReviewCap,
       theme: s.theme,
+      scheduler: s.scheduler === 'sm2' ? 'sm2' : 'ladder',
     },
     progress: progressRows.map((r) => ({
       problemSlug: r.slug,
@@ -553,6 +561,9 @@ export async function getExportPayload(): Promise<ExportPayload> {
       keyInsight: r.keyInsight ?? null,
       commonMistake: r.commonMistake ?? null,
       notes: r.notes ?? null,
+      easeFactor: r.easeFactor,
+      intervalDays: r.intervalDays,
+      repetitions: r.repetitions,
     })),
     attempts: attemptRows.map((r) => ({
       problemSlug: r.slug,
@@ -600,6 +611,9 @@ export async function applyImportPayload(payload: ExportPayload): Promise<Import
         keyInsight: row.keyInsight,
         commonMistake: row.commonMistake,
         notes: row.notes,
+        easeFactor: row.easeFactor ?? 2.5,
+        intervalDays: row.intervalDays ?? 0,
+        repetitions: row.repetitions ?? 0,
       });
     }
 

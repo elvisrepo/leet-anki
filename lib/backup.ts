@@ -11,6 +11,7 @@ export interface ExportSettings {
   dailyNewTarget: number;
   dailyReviewCap: number;
   theme: string;
+  scheduler?: 'ladder' | 'sm2';
 }
 
 export interface ExportProgressRow {
@@ -26,6 +27,9 @@ export interface ExportProgressRow {
   keyInsight: string | null;
   commonMistake: string | null;
   notes: string | null;
+  easeFactor?: number;
+  intervalDays?: number;
+  repetitions?: number;
 }
 
 export interface ExportAttemptRow {
@@ -93,6 +97,9 @@ export function validateExport(input: unknown): ValidationResult {
     if (typeof s.dailyNewTarget !== 'number' || s.dailyNewTarget < 0) push('settings.dailyNewTarget must be a number');
     if (typeof s.dailyReviewCap !== 'number' || s.dailyReviewCap < 0) push('settings.dailyReviewCap must be a number');
     if (typeof s.theme !== 'string') push('settings.theme must be a string');
+    if (s.scheduler !== undefined && s.scheduler !== 'ladder' && s.scheduler !== 'sm2') {
+      push('settings.scheduler must be "ladder" or "sm2"');
+    }
   }
 
   if (!Array.isArray(input.progress)) {
@@ -116,6 +123,15 @@ export function validateExport(input: unknown): ValidationResult {
       if (!isNullableString(row.keyInsight)) push(`progress[${i}].keyInsight must be null or string`);
       if (!isNullableString(row.commonMistake)) push(`progress[${i}].commonMistake must be null or string`);
       if (!isNullableString(row.notes)) push(`progress[${i}].notes must be null or string`);
+      if (row.easeFactor !== undefined && typeof row.easeFactor !== 'number') {
+        push(`progress[${i}].easeFactor must be a number`);
+      }
+      if (row.intervalDays !== undefined && typeof row.intervalDays !== 'number') {
+        push(`progress[${i}].intervalDays must be a number`);
+      }
+      if (row.repetitions !== undefined && typeof row.repetitions !== 'number') {
+        push(`progress[${i}].repetitions must be a number`);
+      }
     });
   }
 
