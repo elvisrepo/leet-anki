@@ -6,7 +6,9 @@ describe.skipIf(!hasDb)('journal db roundtrip', () => {
   it('creates, saves, loads, lists and deletes an entry', async () => {
     const { createJournalEntry, saveJournalEntry, getJournalEntry, listJournalEntries, deleteJournalEntry } =
       await import('../lib/queries');
-    const { newTextBlock, newBoardBlock } = await import('../lib/journal');
+    const { newTextBlock, newBoardBlock, newCodeBlock, newProblemBlock } = await import(
+      '../lib/journal'
+    );
 
     const id = await createJournalEntry({
       entryDate: '2026-01-02',
@@ -22,16 +24,20 @@ describe.skipIf(!hasDb)('journal db roundtrip', () => {
 
       const saved = await saveJournalEntry(id, {
         title: 'Updated',
-        blocks: [newBoardBlock()],
+        blocks: [newCodeBlock('python', 'print(1)'), newBoardBlock(), newProblemBlock(1)],
       });
       expect(saved).toBe(true);
 
       const updated = await getJournalEntry(id);
       expect(updated?.title).toBe('Updated');
-      expect(updated?.blocks[0]?.type).toBe('board');
+      expect(updated?.blocks.map((b) => b.type)).toEqual(['code', 'board', 'problem']);
+      expect(updated?.blocks[0]).toMatchObject({ language: 'python', code: 'print(1)' });
+      expect(updated?.blocks[2]).toMatchObject({ problemId: 1 });
 
       const listed = await listJournalEntries();
-      expect(listed.some((e) => e.id === id)).toBe(true);
+      const listedEntry = listed.find((e) => e.id === id);
+      expect(listedEntry).toBeTruthy();
+      expect(listedEntry?.preview).toBe('Code snippet');
     } finally {
       await deleteJournalEntry(id);
     }
@@ -57,5 +63,27 @@ describe.skipIf(!hasDb)('journal db roundtrip', () => {
     }
 
     expect(await getJournalAsset(id)).toBeNull();
+  });
+
+  it('loads problem cards for linked problems', async () => {
+    const { db } = await import('../lib/db/client');
+    const { problems } = await import('../lib/db/schema');
+    const { getProblemCards } = await import('../lib/queries');
+
+    const rows = await db.select({ id: problems.id }).from(problems).limit(2);
+    const ids = rows.map((row) => row.id);
+    const cards = await getProblemCards([...ids, ...ids, 0, -1]);
+
+    expect(cards).toHaveLength(ids.length);
+    const returned = new Set(cards.map((card) => card.id));
+    for (const id of ids) expect(returned.has(id)).toBe(true);
+    for (const card of cards) {
+      expect(card.slug).toBeTruthy();
+      expect(card.title).toBeTruthy();
+      expect(['easy', 'medium', 'hard']).toContain(card.difficulty);
+      expect(['not_started', 'attempted', 'solved', 'mastered']).toContain(card.status);
+    }
+    expect(await getProblemCards([])).toEqual([]);
+    expect(await getProblemCards([99_999_999])).toEqual([]);
   });
 });

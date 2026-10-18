@@ -27,13 +27,53 @@ export interface EmbedBlock {
   url: string;
 }
 
-export type JournalBlock = TextBlock | BoardBlock | ImageBlock | EmbedBlock;
+export interface CodeBlock {
+  id: string;
+  type: 'code';
+  language: string;
+  code: string;
+}
+
+export interface ProblemBlock {
+  id: string;
+  type: 'problem';
+  problemId: number;
+}
+
+export type JournalBlock = TextBlock | BoardBlock | ImageBlock | EmbedBlock | CodeBlock | ProblemBlock;
 
 export const MAX_BLOCKS = 200;
 export const MAX_IMAGE_BYTES = 5_000_000;
 export const MAX_ENTRY_BYTES = 10_000_000;
 export const MAX_TEXT_CHARS = 200_000;
 export const MAX_BOARD_BYTES = 4_000_000;
+export const MAX_CODE_CHARS = 50_000;
+export const MAX_LANGUAGE_CHARS = 24;
+
+export const CODE_LANGUAGES = [
+  'plaintext',
+  'javascript',
+  'typescript',
+  'jsx',
+  'tsx',
+  'python',
+  'java',
+  'cpp',
+  'c',
+  'csharp',
+  'go',
+  'rust',
+  'ruby',
+  'php',
+  'kotlin',
+  'swift',
+  'sql',
+  'bash',
+  'json',
+  'yaml',
+  'html',
+  'css',
+] as const;
 
 export const IMAGE_MIME_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif'];
 
@@ -55,6 +95,14 @@ export function newImageBlock(assetId: number): ImageBlock {
 
 export function newEmbedBlock(url: string): EmbedBlock {
   return { id: newId(), type: 'embed', url };
+}
+
+export function newCodeBlock(language = 'plaintext', code = ''): CodeBlock {
+  return { id: newId(), type: 'code', language, code };
+}
+
+export function newProblemBlock(problemId: number): ProblemBlock {
+  return { id: newId(), type: 'problem', problemId };
 }
 
 export interface EmbedInfo {
@@ -158,6 +206,26 @@ export function validateBlocks(input: unknown): BlocksValidation {
         blocks.push({ id: block.id, type: 'embed', url: block.url });
         break;
       }
+      case 'code': {
+        if (typeof block.language !== 'string' || block.language.length > MAX_LANGUAGE_CHARS) {
+          return { ok: false, error: `blocks[${i}].language must be a short string` };
+        }
+        if (typeof block.code !== 'string') {
+          return { ok: false, error: `blocks[${i}].code must be a string` };
+        }
+        if (block.code.length > MAX_CODE_CHARS) {
+          return { ok: false, error: `blocks[${i}].code is too long` };
+        }
+        blocks.push({ id: block.id, type: 'code', language: block.language, code: block.code });
+        break;
+      }
+      case 'problem': {
+        if (!Number.isInteger(block.problemId) || (block.problemId as number) <= 0) {
+          return { ok: false, error: `blocks[${i}].problemId must be a positive integer` };
+        }
+        blocks.push({ id: block.id, type: 'problem', problemId: block.problemId as number });
+        break;
+      }
       default:
         return { ok: false, error: `blocks[${i}].type is unknown` };
     }
@@ -201,5 +269,7 @@ export function entryPreview(blocks: JournalBlock[], maxChars = 120): string {
   if (first.type === 'board') return 'Drawing';
   if (first.type === 'image') return 'Image';
   if (first.type === 'embed') return 'Embedded video';
+  if (first.type === 'code') return 'Code snippet';
+  if (first.type === 'problem') return 'Linked problem';
   return '';
 }

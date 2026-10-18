@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
-import { JournalEditor } from '@/components/journal-editor';
-import { getJournalEntry } from '@/lib/queries';
+import { JournalEntryView } from '@/components/journal-entry-view';
+import type { ProblemBlock } from '@/lib/journal';
+import { getJournalEntry, getProblemCards } from '@/lib/queries';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,5 +17,10 @@ export default async function JournalEntryPage({
   const entry = await getJournalEntry(entryId);
   if (!entry) notFound();
 
-  return <JournalEditor entry={entry} />;
+  const problemIds = entry.blocks
+    .filter((block): block is ProblemBlock => block.type === 'problem')
+    .map((block) => block.problemId);
+  const cards = await getProblemCards(problemIds);
+
+  return <JournalEntryView entry={entry} cards={cards} />;
 }

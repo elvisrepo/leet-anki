@@ -305,7 +305,18 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
   - [x] "New entry + today's activity" and "Insert this day's activity" compose a text block from the day's attempts
   - As built: `getActivityDraftData` + `composeActivityDraft` produce `N problems: A (solved), B (with hints) and 2 more · 45 min logged · streak 4.`; empty days show "No attempts logged on this date yet."
 
-### T604 — Journal follow-ups (open)
+### T604 — Markdown, code & problem blocks + read mode
+- **Scope:** Make entries pleasant to read back: markdown rendering, syntax-highlighted code, linked problems, and a read/edit split.
+- **Acceptance:**
+  - [x] Text blocks render as GitHub-flavored markdown (headings, lists, bold, inline code, tables, links) in read mode
+  - [x] Code block type with language picker; highlighted with highlight.js
+  - [x] Python blocks are executable in the browser (Pyodide in a module worker, `▶ Run`, stdout/stderr/traceback, 12s kill for runaway loops)
+  - [x] Problem block: search problems inline and embed a linked problem card (difficulty + status, live from `getProblemCards`)
+  - [x] Entries with content open in read mode; Edit/Done toggles back and forth; autosave unchanged
+  - As built: `components/journal-entry-view.tsx` owns entry state + autosave (editor is now controlled), `components/journal-reader.tsx` renders markdown via `react-markdown` + `remark-gfm` + `rehype-highlight`, `components/journal-blocks.tsx` shares embed/problem views between editor and reader, `searchProblemsForLink` action (top 8), `getProblemCards` hydrates linked problems server-side. E2E covers markdown headings/bold/inline code, hljs spans, problem card slug vs DB, read↔edit toggle and reload persistence.
+  - As built (python runs): `public/pyodide-worker.js` (module worker — Pyodide ≥ v314 dropped classic workers; loads a pinned Pyodide from jsDelivr on first run) + `lib/python-runner.ts` (lazy singleton, one run at a time, terminate-on-timeout) + `components/python-run-panel.tsx` shown for `language === 'python'` blocks in both reader and editor. Verified end-to-end in headless Chrome: stdout capture, `ZeroDivisionError` traceback, `while True` killed at 12s, non-python blocks get no Run button, no page errors.
+
+### T605 — Journal follow-ups (open)
 - **Scope:** Journal lifecycle + integrations.
 - **Acceptance:**
   - [ ] Entries (and image assets) included in JSON export/backup + `pnpm reset` decision

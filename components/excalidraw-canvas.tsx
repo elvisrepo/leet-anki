@@ -26,9 +26,11 @@ const Excalidraw = dynamic(
 export function ExcalidrawCanvas({
   initialElements,
   onChange,
+  readOnly = false,
 }: {
   initialElements: unknown[];
-  onChange: (elements: readonly unknown[]) => void;
+  onChange?: (elements: readonly unknown[]) => void;
+  readOnly?: boolean;
 }) {
   const lastRef = useRef(JSON.stringify(initialElements));
   const interactedRef = useRef(false);
@@ -45,8 +47,10 @@ export function ExcalidrawCanvas({
     >
       <Excalidraw
         theme="dark"
+        viewModeEnabled={readOnly}
         initialData={{ elements: initialElements as never }}
         onChange={(elements) => {
+          if (readOnly || !onChange) return;
           const json = JSON.stringify(elements);
           if (json === lastRef.current) return;
           if (!interactedRef.current) return;

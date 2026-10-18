@@ -4,8 +4,10 @@ import {
   entryPreview,
   MAX_BLOCKS,
   newBoardBlock,
+  newCodeBlock,
   newEmbedBlock,
   newImageBlock,
+  newProblemBlock,
   newTextBlock,
   parseEmbed,
   validateBlocks,
@@ -18,15 +20,19 @@ describe('constructors', () => {
     const board = newBoardBlock();
     const image = newImageBlock(7);
     const embed = newEmbedBlock('https://youtu.be/dQw4w9WgXcQ');
+    const code = newCodeBlock('python', 'print(1)');
+    const problem = newProblemBlock(42);
 
     expect(text).toMatchObject({ type: 'text', text: 'hello' });
     expect(board).toMatchObject({ type: 'board', scene: null });
     expect(image).toMatchObject({ type: 'image', assetId: 7 });
     expect(embed).toMatchObject({ type: 'embed', url: 'https://youtu.be/dQw4w9WgXcQ' });
+    expect(code).toMatchObject({ type: 'code', language: 'python', code: 'print(1)' });
+    expect(problem).toMatchObject({ type: 'problem', problemId: 42 });
 
-    const ids = [text.id, board.id, image.id, embed.id];
-    expect(new Set(ids).size).toBe(4);
-    expect(text.text).toBe('hello');
+    const ids = [text.id, board.id, image.id, embed.id, code.id, problem.id];
+    expect(new Set(ids).size).toBe(6);
+    expect(newCodeBlock().language).toBe('plaintext');
   });
 });
 
@@ -75,9 +81,11 @@ describe('validateBlocks', () => {
   it('accepts a roundtrip of all block types', () => {
     const blocks: JournalBlock[] = [
       newTextBlock('notes'),
+      newCodeBlock('typescript', 'const x = 1;'),
       newBoardBlock(),
       newImageBlock(1),
       newEmbedBlock('https://youtu.be/dQw4w9WgXcQ'),
+      newProblemBlock(3),
     ];
     const result = validateBlocks(blocks);
     expect(result.ok).toBe(true);
@@ -100,6 +108,14 @@ describe('validateBlocks', () => {
     expect(validateBlocks([{ id: 'a', type: 'image', assetId: 0 }]).ok).toBe(false);
     expect(validateBlocks([{ id: 'a', type: 'image', assetId: 1.5 }]).ok).toBe(false);
     expect(validateBlocks([{ id: 'a', type: 'embed', url: 42 }]).ok).toBe(false);
+    expect(validateBlocks([{ id: 'a', type: 'code', language: 7, code: '' }]).ok).toBe(false);
+    expect(validateBlocks([{ id: 'a', type: 'code', language: 'x'.repeat(25), code: '' }]).ok).toBe(
+      false,
+    );
+    expect(validateBlocks([{ id: 'a', type: 'code', language: 'python', code: 5 }]).ok).toBe(false);
+    expect(validateBlocks([{ id: 'a', type: 'problem', problemId: 'two-sum' }]).ok).toBe(false);
+    expect(validateBlocks([{ id: 'a', type: 'problem', problemId: 0 }]).ok).toBe(false);
+    expect(validateBlocks([{ id: 'a', type: 'problem', problemId: 2.5 }]).ok).toBe(false);
   });
 
   it('enforces caps', () => {
@@ -111,6 +127,12 @@ describe('validateBlocks', () => {
 
     const longUrl = [{ id: 'a', type: 'embed', url: `https://x.co/${'a'.repeat(2100)}` }];
     expect(validateBlocks(longUrl).ok).toBe(false);
+
+    const longCode = [{ id: 'a', type: 'code', language: 'python', code: 'x'.repeat(50_001) }];
+    expect(validateBlocks(longCode).ok).toBe(false);
+    expect(
+      validateBlocks([{ id: 'a', type: 'code', language: 'x'.repeat(24), code: '' }]).ok,
+    ).toBe(true);
   });
 });
 
@@ -159,6 +181,8 @@ describe('entryPreview', () => {
     expect(entryPreview([newBoardBlock()])).toBe('Drawing');
     expect(entryPreview([newImageBlock(1)])).toBe('Image');
     expect(entryPreview([newEmbedBlock('https://youtu.be/x')])).toBe('Embedded video');
+    expect(entryPreview([newCodeBlock('python', 'print(1)')])).toBe('Code snippet');
+    expect(entryPreview([newProblemBlock(3)])).toBe('Linked problem');
     expect(entryPreview([])).toBe('');
   });
 });

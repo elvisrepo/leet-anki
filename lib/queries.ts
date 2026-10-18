@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, isNull, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import type { DateStr } from './dates';
 import { computeCalendarMonth, type CalendarDayAttempt, type CalendarPayload } from './calendar';
 import type { AnalyticsRow, PatternMasteryRow } from './analytics';
@@ -179,6 +179,31 @@ export async function getProblemsWithProgress(
     .orderBy(asc(topics.sortOrder), asc(problems.orderInTopic));
 
   return rows.map(mapProblemRow);
+}
+
+export interface ProblemCard {
+  id: number;
+  slug: string;
+  title: string;
+  difficulty: Difficulty;
+  status: Status;
+}
+
+export async function getProblemCards(ids: number[]): Promise<ProblemCard[]> {
+  const unique = [...new Set(ids)].filter((id) => Number.isInteger(id) && id > 0);
+  if (unique.length === 0) return [];
+  const rows = await db
+    .select({
+      id: problems.id,
+      slug: problems.slug,
+      title: problems.title,
+      difficulty: problems.difficulty,
+      status: progress.status,
+    })
+    .from(problems)
+    .leftJoin(progress, eq(progress.problemId, problems.id))
+    .where(inArray(problems.id, unique));
+  return rows.map((row) => ({ ...row, status: row.status ?? 'not_started' }));
 }
 
 export interface TopicSummary {

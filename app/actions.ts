@@ -21,9 +21,11 @@ import {
   createJournalEntry,
   deleteJournalEntry,
   getActivityDraftData,
+  getProblemsWithProgress,
   getSettings,
   saveDesignBoard,
   saveJournalEntry,
+  type ProblemCard,
 } from '@/lib/queries';
 import { schedule } from '@/lib/scheduler';
 import { sm2Schedule } from '@/lib/sm2';
@@ -368,6 +370,20 @@ export async function pullActivityDraft(entryDate: string): Promise<ActivityDraf
     console.error('pullActivityDraft failed', error);
     return { ok: false, error: 'Could not build the activity draft.' };
   }
+}
+
+export async function searchProblemsForLink(query: string): Promise<ProblemCard[]> {
+  const q = query.trim();
+  if (q.length < 2) return [];
+  const appSettings = await getSettings();
+  const rows = await getProblemsWithProgress(todayInTz(appSettings.timezone), { q });
+  return rows.slice(0, 8).map(({ id, slug, title, difficulty, status }) => ({
+    id,
+    slug,
+    title,
+    difficulty,
+    status,
+  }));
 }
 
 export type UploadAssetResult =
