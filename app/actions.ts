@@ -8,7 +8,7 @@ import { db } from '@/lib/db/client';
 import { attempts, progress, settings, type Outcome, type Status } from '@/lib/db/schema';
 import { parseAndValidate, summarize } from '@/lib/backup';
 import { todayInTz } from '@/lib/dates';
-import { applyImportPayload, getSettings } from '@/lib/queries';
+import { applyImportPayload, getSettings, saveDesignBoard } from '@/lib/queries';
 import { schedule } from '@/lib/scheduler';
 import { sm2Schedule } from '@/lib/sm2';
 
@@ -196,6 +196,32 @@ export async function updateProblemNotes(input: {
 
 export type UpdateSettingsResult = { ok: true } | { ok: false; error: string };
 
+export type SaveBoardResult = { ok: true } | { ok: false; error: string };
+
+export async function saveBoard(input: {
+  problemId: number;
+  scene: unknown;
+}): Promise<SaveBoardResult> {
+  if (!Number.isInteger(input.problemId) || input.problemId <= 0) {
+    return { ok: false, error: 'Invalid problem id' };
+  }
+  if (typeof input.scene !== 'object' || input.scene === null) {
+    return { ok: false, error: 'Invalid scene' };
+  }
+  const serialized = JSON.stringify(input.scene);
+  if (serialized.length > 4_000_000) {
+    return { ok: false, error: 'Board too large to save' };
+  }
+
+  try {
+    await saveDesignBoard(input.problemId, input.scene);
+    return { ok: true };
+  } catch (error) {
+    console.error('saveBoard failed', error);
+    return { ok: false, error: 'Could not save the board. Try again.' };
+  }
+}
+
 function isValidTimeZone(timeZone: string): boolean {
   try {
     new Intl.DateTimeFormat('en-US', { timeZone });
@@ -249,7 +275,7 @@ export async function updateSettings(formData: FormData): Promise<UpdateSettings
 const PASS_COOKIE = 'leet_anki_pass';
 
 export type PreviewImportResult =
-  | { ok: true; summary: { progress: number; attempts: number; settings: { timezone: string; dailyNewTarget: number; dailyReviewCap: number; theme: string } }; exportedAt: string }
+  | { ok: true; summary: { progress: number; attempts: number; boards?: number; settings: { timezone: string; dailyNewTarget: number; dailyReviewCap: number; theme: string } }; exportedAt: string }
   | { ok: false; errors: string[] };
 
 export async function previewImport(raw: string): Promise<PreviewImportResult> {
@@ -259,7 +285,7 @@ export async function previewImport(raw: string): Promise<PreviewImportResult> {
 }
 
 export type ApplyImportResult =
-  | { ok: true; progress: number; attempts: number; skippedSlugs: string[] }
+  | { ok: true; progress: number; attempts: number; boards?: number; skippedSlugs: string[] }
   | { ok: false; errors: string[] };
 
 export async function applyImport(raw: string): Promise<ApplyImportResult> {

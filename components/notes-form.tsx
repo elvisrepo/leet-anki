@@ -10,10 +10,29 @@ const textareaClass =
 export function NotesForm({
   problemId,
   initial,
+  design = false,
 }: {
   problemId: number;
   initial: { keyInsight: string; commonMistake: string; notes: string };
+  design?: boolean;
 }) {
+  const labels = design
+    ? {
+        keyInsight: 'Key decision',
+        keyInsightPlaceholder: 'The core design choice you would defend in the interview…',
+        commonMistake: 'What I missed',
+        commonMistakePlaceholder: 'Requirement, bottleneck, or tradeoff you forgot…',
+        notes: 'Design notes',
+        notesPlaceholder: 'Requirements, API, scale math, tradeoffs…',
+      }
+    : {
+        keyInsight: 'Key insight',
+        keyInsightPlaceholder: 'The one idea that unlocks this problem…',
+        commonMistake: 'Common mistake',
+        commonMistakePlaceholder: 'Where you went wrong last time…',
+        notes: 'Notes',
+        notesPlaceholder: 'Pseudocode, complexity, edge cases…',
+      };
   const [keyInsight, setKeyInsight] = useState(initial.keyInsight);
   const [commonMistake, setCommonMistake] = useState(initial.commonMistake);
   const [notes, setNotes] = useState(initial.notes);
@@ -31,32 +50,36 @@ export function NotesForm({
   return (
     <div className="space-y-4">
       <label className="block">
-        <span className="mb-1 block text-xs font-medium text-emerald-400">Key insight</span>
+        <span className="mb-1 block text-xs font-medium text-emerald-400">
+          {labels.keyInsight}
+        </span>
         <textarea
           rows={2}
           value={keyInsight}
           onChange={(e) => setKeyInsight(e.target.value)}
-          placeholder="The one idea that unlocks this problem…"
+          placeholder={labels.keyInsightPlaceholder}
           className={textareaClass}
         />
       </label>
       <label className="block">
-        <span className="mb-1 block text-xs font-medium text-rose-400">Common mistake</span>
+        <span className="mb-1 block text-xs font-medium text-rose-400">
+          {labels.commonMistake}
+        </span>
         <textarea
           rows={2}
           value={commonMistake}
           onChange={(e) => setCommonMistake(e.target.value)}
-          placeholder="Where you went wrong last time…"
+          placeholder={labels.commonMistakePlaceholder}
           className={textareaClass}
         />
       </label>
       <label className="block">
-        <span className="mb-1 block text-xs font-medium text-muted">Notes</span>
+        <span className="mb-1 block text-xs font-medium text-muted">{labels.notes}</span>
         <textarea
           rows={4}
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
-          placeholder="Pseudocode, complexity, edge cases…"
+          placeholder={labels.notesPlaceholder}
           className={textareaClass}
         />
       </label>

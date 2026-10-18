@@ -28,6 +28,12 @@ Daily email digest (due count, overdue warning, streak) via Resend:
 - Send manually: `pnpm remind` (add `--force` to resend the same day).
 - HTTP trigger: `GET|POST /api/reminders/send` (add `?force=1` to bypass the once-a-day dedupe). Send it at your preferred time with cron/systemd, or deploy and let Vercel Cron fire it — `vercel.json` schedules 16:00 UTC daily (~18:00 Europe/Rome in summer). Protect deployed calls with `CRON_SECRET`.
 
+## Backup & reset
+
+- **Export:** Settings → *Export JSON* (or `GET /api/export`). The payload includes settings, progress, attempts and system-design whiteboards (`designBoards`, one entry per board, keyed by problem slug like everything else). Board scenes are capped at 4MB each, matching the whiteboard autosave limit.
+- **Import:** Settings → *Import backup*. Import replaces progress, attempts and settings. `designBoards` is replaced too **when the backup contains the field**; backups exported before boards existed leave your current boards untouched.
+- **Reset:** `pnpm reset` clears attempts, progress and the reminder log (for cleaning up simulated data) and **preserves design boards**, problems, topics and settings.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

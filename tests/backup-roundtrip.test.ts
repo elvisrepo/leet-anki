@@ -38,4 +38,88 @@ describe.skipIf(!hasDb)('export → wipe → import round trip', () => {
       await applyImportPayload(first);
     }
   });
+
+  it('restores design boards when the backup contains them', async () => {
+    const { getExportPayload, applyImportPayload, saveDesignBoard, getProblemDetail } = await import(
+      '../lib/queries'
+    );
+    const { db } = await import('../lib/db/client');
+    const { designBoards, problems } = await import('../lib/db/schema');
+    const { eq } = await import('drizzle-orm');
+
+    const first = await getExportPayload();
+    const scene = {
+      type: 'excalidraw',
+      version: 2,
+      source: 'test',
+      elements: [{ id: 'rect-roundtrip', type: 'rectangle' }],
+    };
+
+    const [designProblem] = await db
+      .select({ id: problems.id, slug: problems.slug })
+      .from(problems)
+      .where(eq(problems.track, 'design'))
+      .limit(1);
+    expect(designProblem).toBeTruthy();
+
+    try {
+      await saveDesignBoard(designProblem.id, scene);
+
+      const withBoard = await getExportPayload();
+      expect(withBoard.designBoards).toHaveLength(1);
+      expect(withBoard.designBoards?.[0]?.problemSlug).toBe(designProblem.slug);
+      expect(withBoard.designBoards?.[0]?.scene).toEqual(scene);
+
+      await db.delete(designBoards);
+      const wiped = await getProblemDetail(designProblem.slug);
+      expect(wiped?.boardScene ?? null).toBeNull();
+
+      const result = await applyImportPayload(withBoard);
+      expect(result.boards).toBe(1);
+      expect(result.skippedSlugs).toEqual([]);
+
+      const restored = await getProblemDetail(designProblem.slug);
+      expect(restored?.boardScene).toEqual(scene);
+    } finally {
+      await db.delete(designBoards);
+      await applyImportPayload(first);
+    }
+  });
+
+  it('leaves existing boards untouched when the backup predates them', async () => {
+    const { getExportPayload, applyImportPayload, saveDesignBoard, getProblemDetail } = await import(
+      '../lib/queries'
+    );
+    const { db } = await import('../lib/db/client');
+    const { problems, designBoards } = await import('../lib/db/schema');
+    const { eq } = await import('drizzle-orm');
+
+    const first = await getExportPayload();
+    const legacy = { ...first };
+    delete (legacy as { designBoards?: unknown }).designBoards;
+
+    const [designProblem] = await db
+      .select({ id: problems.id, slug: problems.slug })
+      .from(problems)
+      .where(eq(problems.track, 'design'))
+      .limit(1);
+
+    try {
+      const scene = {
+        type: 'excalidraw',
+        version: 2,
+        elements: [{ id: 'rect-legacy', type: 'rectangle' }],
+      };
+      await saveDesignBoard(designProblem.id, scene);
+
+      const result = await applyImportPayload(legacy);
+      expect(result.boards).toBeUndefined();
+
+      const stillThere = await getProblemDetail(designProblem.slug);
+      expect(stillThere?.boardScene).toEqual(scene);
+    } finally {
+      await db.delete(designBoards);
+      await applyImportPayload(first);
+    }
+  });
 });

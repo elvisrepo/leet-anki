@@ -248,6 +248,43 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
 
 ---
 
+## Phase 5 — System design practice (branch `system-design`)
+
+### T501 — Design track + first question
+- **Scope:** Distinguish DSA vs system-design problems; seed one design question (URL shortener).
+- **Acceptance:**
+  - [x] Design problems live in the normal problems list under a `system-design` topic without breaking DSA invariants
+  - As built: `problems.track` (`'dsa' | 'design'`, migration `0003_bored_thunderbolt.sql`); seed topic `system-design` + "Design a URL Shortener" with tags (api-design, storage, caching, estimation); LeetCode/NeetCode links render only when a URL exists; seed tests rescoped to the DSA track + a well-formed check for design problems.
+
+### T502 — Excalidraw whiteboard with autosave
+- **Scope:** In-page whiteboard on design problems; persist the scene server-side.
+- **Acceptance:**
+  - [x] Drawing survives reload with no explicit save action
+  - As built: `@excalidraw/excalidraw` 0.18.1 via `next/dynamic` (`ssr: false`); `design_boards` table (`problem_id` PK FK cascade, `scene jsonb`, migration `0004_shallow_shape.sql`); `saveBoard` server action validates id/object/4MB and upserts; client debounces 1.5s on element changes, flushes on unmount, shows a save-status badge. Gotcha: dark theme inverts the canvas via CSS filter — do **not** set a dark `viewBackgroundColor` (double inversion renders a white board); the default inverts to `#121212`.
+  - Not in v1: board is excluded from JSON export/backup and from `pnpm reset` (see T504).
+
+### T503 — Guided practice session
+- **Scope:** A way to actually work through a design question, not just draw.
+- **Acceptance:**
+  - [x] Timed phase flow + interviewer follow-ups + rubric self-review produce a rated attempt
+  - As built: `lib/design.ts` (pure) = 5 phases 5/5/10/15/5 with prompts, 7-item rubric, `composeDesignNote`; `components/design-session.tsx` = start/pause timer, per-phase overrun highlighting, one-by-one follow-up reveal, rubric checkboxes, auto-composed note (`design 42:00 · phases 5/5 · rubric 5/7 · missed: …`) rated with the normal 4 outcomes. Verified e2e (draw → save → session → attempt row with composed note + correct ladder scheduling).
+
+### T504 — Board lifecycle follow-ups
+- **Scope:** Decide and implement board inclusion in export/import and reset.
+- **Acceptance:**
+  - [x] Export/import JSON either includes `design_boards` (size cap?) or documents the omission in the README
+  - [x] `pnpm reset` behavior for boards decided (clear vs preserve)
+  - Decision: include boards in the payload as an optional `designBoards` array (`problemSlug` + `scene` + `updatedAt`), validated with the same 4MB per-scene cap as autosave; import replaces boards only when the field is present, so pre-board backups leave current boards untouched. Reset preserves boards (it targets scheduling data). Both documented in the README "Backup & reset" section.
+  - As built: `lib/backup.ts` (types + validation + `summarize` boards), `getExportPayload`/`applyImportPayload` (delete-and-restore inside the import transaction, unknown slugs skipped), preview/apply results + Settings UI show the board count, `pnpm reset` prints kept-boards count. Covered by unit tests (validation, size cap, summary) and DB roundtrip tests (restore from backup, legacy backup leaves boards alone).
+
+### T505 — More system design questions
+- **Scope:** Grow beyond the single seeded question (fundamentals + case studies); optionally filter problems by track.
+- **Acceptance:**
+  - [ ] ≥10 design questions seeded with follow-ups, in the order they should be practiced
+  - [ ] Problems list can filter `track`
+
+---
+
 ## Blocked on decisions
 
 | Ticket | Question | Default assumed by this list |
@@ -257,4 +294,3 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
 | T103 | Q3 fail behavior | Full streak reset |
 | T108 | Q6 pace | 2 new/day, cap 20 reviews/day |
 | T111 | Q2 deploy timing | Deploy at end of Phase 1 |
-| T401 | Q5 reminder channel | None in v1 (P4 item) |

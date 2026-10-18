@@ -88,6 +88,60 @@ describe('validateExport', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.errors.length).toBeLessThanOrEqual(20);
   });
+
+  it('accepts design boards and only validates them when present', () => {
+    const withBoards = {
+      ...samplePayload(),
+      designBoards: [
+        {
+          problemSlug: 'design-url-shortener',
+          scene: { type: 'excalidraw', version: 2, elements: [{ id: 'rect-1' }] },
+          updatedAt: '2026-10-17T10:00:00.000Z',
+        },
+      ],
+    };
+    const result = validateExport(withBoards);
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(summarize(result.payload).boards).toBe(1);
+  });
+
+  it('rejects malformed design board rows', () => {
+    const base = samplePayload();
+    const badScene = {
+      ...base,
+      designBoards: [{ problemSlug: 'x', scene: 'nope', updatedAt: '2026-10-17T10:00:00.000Z' }],
+    };
+    const sceneResult = validateExport(badScene);
+    expect(sceneResult.ok).toBe(false);
+    if (!sceneResult.ok) expect(sceneResult.errors.join(' ')).toContain('scene must be an object');
+
+    const badDate = {
+      ...base,
+      designBoards: [{ problemSlug: 'x', scene: {}, updatedAt: 'yesterday' }],
+    };
+    const dateResult = validateExport(badDate);
+    expect(dateResult.ok).toBe(false);
+    if (!dateResult.ok) expect(dateResult.errors.join(' ')).toContain('updatedAt');
+
+    const notArray = { ...base, designBoards: 'x' };
+    expect(validateExport(notArray).ok).toBe(false);
+  });
+
+  it('rejects board scenes over the 4MB cap', () => {
+    const payload = {
+      ...samplePayload(),
+      designBoards: [
+        {
+          problemSlug: 'x',
+          scene: { blob: 'a'.repeat(4_000_001) },
+          updatedAt: '2026-10-17T10:00:00.000Z',
+        },
+      ],
+    };
+    const result = validateExport(payload);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.errors.join(' ')).toContain('4MB');
+  });
 });
 
 describe('parseAndValidate', () => {
@@ -108,7 +162,20 @@ describe('summarize', () => {
     expect(summary).toEqual({
       progress: 1,
       attempts: 1,
+      boards: undefined,
       settings: samplePayload().settings,
     });
+  });
+
+  it('reports boards as undefined for backups that predate them', () => {
+    expect(summarize(samplePayload()).boards).toBeUndefined();
+    const withBoards = {
+      ...samplePayload(),
+      designBoards: [
+        { problemSlug: 'a', scene: {}, updatedAt: '2026-10-17T10:00:00.000Z' },
+        { problemSlug: 'b', scene: {}, updatedAt: '2026-10-17T11:00:00.000Z' },
+      ],
+    };
+    expect(summarize(withBoards).boards).toBe(2);
   });
 });

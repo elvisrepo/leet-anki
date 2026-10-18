@@ -99,6 +99,11 @@
       "slug": "bit-manipulation",
       "name": "Bit Manipulation",
       "sortOrder": 18
+    },
+    {
+      "slug": "system-design",
+      "name": "System Design",
+      "sortOrder": 19
     }
   ],
   "problems": [
@@ -2180,6 +2185,31 @@
       "patternTags": [
         "bit-manipulation",
         "math"
+      ]
+    },
+    {
+      "slug": "design-url-shortener",
+      "title": "Design a URL Shortener",
+      "track": "design",
+      "difficulty": "medium",
+      "topic": "system-design",
+      "order": 1,
+      "leetcodeUrl": "",
+      "neetcodeUrl": "",
+      "isPremium": false,
+      "patternTags": [
+        "api-design",
+        "storage",
+        "caching",
+        "estimation"
+      ],
+      "followUps": [
+        "Reads are 100:1 versus writes \u2014 where do you cache, and what hit-rate do you need?",
+        "How do you generate short codes \u2014 hash, counter, or random? What breaks with each approach?",
+        "One celebrity link takes 1M hits/min \u2014 how does the design survive that hot key?",
+        "Expiring links: where does the TTL live and where does cleanup run?",
+        "Click analytics without slowing the redirect \u2014 where do events go?",
+        "Multi-region deployment: which writes can conflict, and how do you resolve them?"
       ]
     }
   ]

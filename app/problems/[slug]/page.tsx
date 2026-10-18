@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { DifficultyBadge, OutcomeBadge, PremiumBadge, StatusBadge } from '@/components/badges';
+import { DesignBoard } from '@/components/design-board';
+import { DesignSession } from '@/components/design-session';
 import { NotesForm } from '@/components/notes-form';
 import { RatePanel } from '@/components/rate-panel';
 import { Card, CardTitle, EmptyState } from '@/components/ui';
@@ -23,6 +25,7 @@ export default async function ProblemPage({
   if (!detail) notFound();
 
   const today = todayInTz(appSettings.timezone);
+  const isDesign = detail.track === 'design';
 
   return (
     <div className="space-y-6">
@@ -41,14 +44,16 @@ export default async function ProblemPage({
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <a
-            href={detail.leetcodeUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="rounded-lg border border-panel-border px-3 py-1.5 text-xs text-slate-200 transition-colors hover:border-slate-500"
-          >
-            LeetCode ↗
-          </a>
+          {detail.leetcodeUrl && (
+            <a
+              href={detail.leetcodeUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-lg border border-panel-border px-3 py-1.5 text-xs text-slate-200 transition-colors hover:border-slate-500"
+            >
+              LeetCode ↗
+            </a>
+          )}
           {detail.neetcodeUrl && (
             <a
               href={detail.neetcodeUrl}
@@ -62,16 +67,31 @@ export default async function ProblemPage({
         </div>
       </div>
 
+      {isDesign && (
+        <Card>
+          <CardTitle>Whiteboard</CardTitle>
+          <DesignBoard problemId={detail.id} initialScene={detail.boardScene} />
+          <p className="mt-2 text-xs text-muted">
+            Draw the architecture here while you work through the phases — the board autosaves.
+          </p>
+        </Card>
+      )}
+
       <div className="grid items-start gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           <Card>
-            <CardTitle>Log an attempt</CardTitle>
-            <RatePanel problemId={detail.id} />
+            <CardTitle>{isDesign ? 'Practice session' : 'Log an attempt'}</CardTitle>
+            {isDesign ? (
+              <DesignSession problemId={detail.id} followUps={detail.interviewPrompts} />
+            ) : (
+              <RatePanel problemId={detail.id} />
+            )}
           </Card>
 
           <Card>
             <CardTitle>Notes</CardTitle>
             <NotesForm
+              design={isDesign}
               problemId={detail.id}
               initial={{
                 keyInsight: detail.keyInsight ?? '',
