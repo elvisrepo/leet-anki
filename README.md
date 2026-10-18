@@ -37,13 +37,14 @@ A free-form log of what you did, under the **Journal** tab:
 - **Python code blocks are executable**: a `▶ Run` button runs them in your browser via [Pyodide](https://pyodide.org) (loaded from a CDN on first use — needs internet, then browser-cached). stdout/stderr/tracebacks appear under the block; runs are killed after 12s. Output is ephemeral and never saved to the entry.
 - Autosaves as you type or draw (1.5s debounce). Images can be uploaded or pasted anywhere on the editor page, are stored in Postgres (`journal_assets`) and served via `/api/assets/[id]` — 5MB per image, 10MB per entry, 4MB per drawing, 50k characters per code block.
 - "New entry + today's activity" (or "Insert this day's activity" in the editor) pre-fills a text block summarizing that day's attempts: outcomes, minutes logged and streak.
-- Journal entries are not yet part of JSON export/backup or `pnpm reset` (tracked in T605).
+- The list page has a **calendar**: days with entries are marked (entry counts in the tooltip) and clicking a day filters the list to it ("Show all" clears it). An empty past day offers New entry buttons dated that day; month switching is instant and offline (client-side over the fetched list).
+- Entries and their images are included in JSON export/import (with image bytes embedded as base64) and are preserved by `pnpm reset`.
 
 ## Backup & reset
 
-- **Export:** Settings → *Export JSON* (or `GET /api/export`). The payload includes settings, progress, attempts and system-design whiteboards (`designBoards`, one entry per board, keyed by problem slug like everything else). Board scenes are capped at 4MB each, matching the whiteboard autosave limit.
-- **Import:** Settings → *Import backup*. Import replaces progress, attempts and settings. `designBoards` is replaced too **when the backup contains the field**; backups exported before boards existed leave your current boards untouched.
-- **Reset:** `pnpm reset` clears attempts, progress and the reminder log (for cleaning up simulated data) and **preserves design boards**, problems, topics and settings.
+- **Export:** Settings → *Export JSON* (or `GET /api/export`). The payload includes settings, progress, attempts, system-design whiteboards (`designBoards`, one entry per board, keyed by problem slug like everything else) and journal entries (`journalEntries` + `journalAssets` with image bytes as base64; asset references are remapped on import). Board scenes are capped at 4MB each, matching the whiteboard autosave limit.
+- **Import:** Settings → *Import backup*. Import replaces progress, attempts and settings. `designBoards` and `journalEntries` are replaced too **when the backup contains those fields**; backups exported before they existed leave your current boards/journal untouched.
+- **Reset:** `pnpm reset` clears attempts, progress and the reminder log (for cleaning up simulated data) and **preserves design boards and journal entries**, problems, topics and settings.
 
 ## Learn More
 

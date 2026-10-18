@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   composeActivityDraft,
+  computeJournalMonth,
   entryPreview,
   MAX_BLOCKS,
+  monthKeyOf,
   newBoardBlock,
   newCodeBlock,
   newEmbedBlock,
@@ -10,6 +12,7 @@ import {
   newProblemBlock,
   newTextBlock,
   parseEmbed,
+  shiftMonthKey,
   validateBlocks,
   type JournalBlock,
 } from '../lib/journal';
@@ -184,5 +187,48 @@ describe('entryPreview', () => {
     expect(entryPreview([newCodeBlock('python', 'print(1)')])).toBe('Code snippet');
     expect(entryPreview([newProblemBlock(3)])).toBe('Linked problem');
     expect(entryPreview([])).toBe('');
+  });
+});
+
+describe('journal calendar', () => {
+  it('derives month keys and shifts across year boundaries', () => {
+    expect(monthKeyOf('2026-10-18')).toBe('2026-10');
+    expect(shiftMonthKey('2026-10', 1)).toBe('2026-11');
+    expect(shiftMonthKey('2026-12', 1)).toBe('2027-01');
+    expect(shiftMonthKey('2026-01', -1)).toBe('2025-12');
+  });
+
+  it('builds a Monday-first grid with counts and flags', () => {
+    const month = computeJournalMonth('2026-10', '2026-10-18', [
+      '2026-10-18',
+      '2026-10-18',
+      '2026-10-05',
+      '2026-09-30',
+    ]);
+    expect(month.label).toBe('October 2026');
+    expect(month.leadingBlanks).toBe(3);
+    expect(month.days).toHaveLength(31);
+
+    const fifth = month.days.find((d) => d.date === '2026-10-05')!;
+    expect(fifth.entryCount).toBe(1);
+    expect(fifth.isToday).toBe(false);
+    expect(fifth.isFuture).toBe(false);
+
+    const today = month.days.find((d) => d.date === '2026-10-18')!;
+    expect(today.entryCount).toBe(2);
+    expect(today.isToday).toBe(true);
+    expect(today.isFuture).toBe(false);
+
+    const tomorrow = month.days.find((d) => d.date === '2026-10-19')!;
+    expect(tomorrow.entryCount).toBe(0);
+    expect(tomorrow.isFuture).toBe(true);
+
+    expect(month.days[0]).toMatchObject({ date: '2026-10-01', dayOfMonth: 1, entryCount: 0 });
+  });
+
+  it('handles leap Februaries and neighboring-month dates', () => {
+    const month = computeJournalMonth('2028-02', '2028-02-10', ['2028-02-29', '2028-03-02']);
+    expect(month.days).toHaveLength(29);
+    expect(month.days.at(-1)).toMatchObject({ date: '2028-02-29', entryCount: 1 });
   });
 });

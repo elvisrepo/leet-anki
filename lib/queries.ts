@@ -574,6 +574,22 @@ export async function getExportPayload(): Promise<ExportPayload> {
     .innerJoin(problems, eq(designBoards.problemId, problems.id))
     .orderBy(asc(problems.slug));
 
+  const journalEntryRows = await db
+    .select({
+      entryDate: journalEntries.entryDate,
+      title: journalEntries.title,
+      blocks: journalEntries.blocks,
+      createdAt: journalEntries.createdAt,
+      updatedAt: journalEntries.updatedAt,
+    })
+    .from(journalEntries)
+    .orderBy(asc(journalEntries.entryDate), asc(journalEntries.id));
+
+  const journalAssetRows = await db
+    .select({ id: journalAssets.id, mimeType: journalAssets.mimeType, bytes: journalAssets.bytes })
+    .from(journalAssets)
+    .orderBy(asc(journalAssets.id));
+
   const s = settingsRow ?? {
     timezone: 'America/Los_Angeles',
     dailyNewTarget: 2,
@@ -622,6 +638,19 @@ export async function getExportPayload(): Promise<ExportPayload> {
       scene: r.scene as Record<string, unknown>,
       updatedAt: r.updatedAt.toISOString(),
     })),
+    journalEntries: journalEntryRows.map((r) => ({
+      entryDate: r.entryDate,
+      title: r.title ?? null,
+      blocks: r.blocks,
+      createdAt: r.createdAt.toISOString(),
+      updatedAt: r.updatedAt.toISOString(),
+    })),
+    journalAssets: Object.fromEntries(
+      journalAssetRows.map((r) => [
+        String(r.id),
+        { mimeType: r.mimeType, bytes: Buffer.from(r.bytes).toString('base64') },
+      ]),
+    ),
   };
 }
 
@@ -630,6 +659,8 @@ export interface ImportResult {
   attempts: number;
   /** Undefined when the backup has no designBoards field (existing boards untouched). */
   boards?: number;
+  /** Undefined when the backup has no journalEntries field (existing entries untouched). */
+  journalEntries?: number;
   skippedSlugs: string[];
 }
 
@@ -713,6 +744,35 @@ export async function applyImportPayload(payload: ExportPayload): Promise<Import
       }
     }
 
+    let journalCount = 0;
+    if (payload.journalEntries !== undefined) {
+      await tx.delete(journalEntries);
+      await tx.delete(journalAssets);
+      const assetIdMap = new Map<number, number>();
+      for (const [oldId, asset] of Object.entries(payload.journalAssets ?? {})) {
+        const [row] = await tx
+          .insert(journalAssets)
+          .values({ mimeType: asset.mimeType, bytes: Buffer.from(asset.bytes, 'base64') })
+          .returning({ id: journalAssets.id });
+        assetIdMap.set(Number(oldId), row.id);
+      }
+      for (const entry of payload.journalEntries) {
+        const blocks = entry.blocks.map((block) =>
+          block.type === 'image'
+            ? { ...block, assetId: assetIdMap.get(block.assetId) ?? block.assetId }
+            : block,
+        );
+        await tx.insert(journalEntries).values({
+          entryDate: entry.entryDate,
+          title: entry.title,
+          blocks,
+          createdAt: new Date(entry.createdAt),
+          updatedAt: new Date(entry.updatedAt),
+        });
+        journalCount++;
+      }
+    }
+
     await tx
       .insert(settings)
       .values({ id: 1, ...payload.settings })
@@ -722,6 +782,7 @@ export async function applyImportPayload(payload: ExportPayload): Promise<Import
       progress: progressValues.length,
       attempts: attemptValues.length,
       ...(payload.designBoards !== undefined ? { boards } : {}),
+      ...(payload.journalEntries !== undefined ? { journalEntries: journalCount } : {}),
       skippedSlugs: [...skipped],
     };
   });
@@ -924,16 +985,52 @@ export async function saveJournalEntry(
   id: number,
   input: { title: string | null; blocks: JournalBlock[] },
 ): Promise<boolean> {
+  const [existing] = await db
+    .select({ blocks: journalEntries.blocks })
+    .from(journalEntries)
+    .where(eq(journalEntries.id, id));
   const rows = await db
     .update(journalEntries)
     .set({ title: input.title, blocks: input.blocks, updatedAt: new Date() })
     .where(eq(journalEntries.id, id))
     .returning({ id: journalEntries.id });
+  if (rows.length > 0 && existing) {
+    const before = imageAssetIds(existing.blocks);
+    const after = imageAssetIds(input.blocks);
+    if ([...before].some((assetId) => !after.has(assetId))) await deleteOrphanJournalAssets();
+  }
   return rows.length > 0;
 }
 
 export async function deleteJournalEntry(id: number): Promise<void> {
-  await db.delete(journalEntries).where(eq(journalEntries.id, id));
+  const rows = await db
+    .delete(journalEntries)
+    .where(eq(journalEntries.id, id))
+    .returning({ id: journalEntries.id });
+  if (rows.length > 0) await deleteOrphanJournalAssets();
+}
+
+function imageAssetIds(blocks: JournalBlock[]): Set<number> {
+  const ids = new Set<number>();
+  for (const block of blocks) {
+    if (block.type === 'image') ids.add(block.assetId);
+  }
+  return ids;
+}
+
+/** Removes image assets that no journal entry references anymore (e.g. after a block or entry is deleted). */
+export async function deleteOrphanJournalAssets(): Promise<number> {
+  const result = (await db.execute(sql`
+    delete from journal_assets
+    where not exists (
+      select 1
+      from journal_entries
+      cross join lateral jsonb_array_elements(journal_entries.blocks) as b
+      where b->>'type' = 'image'
+        and (b->>'assetId')::int = journal_assets.id
+    )
+  `)) as unknown as { count?: number };
+  return Number(result.count ?? 0);
 }
 
 export async function createJournalAsset(mimeType: string, bytes: Buffer): Promise<number> {

@@ -86,4 +86,51 @@ describe.skipIf(!hasDb)('journal db roundtrip', () => {
     expect(await getProblemCards([])).toEqual([]);
     expect(await getProblemCards([99_999_999])).toEqual([]);
   });
+
+  it('cleans up orphaned image assets when blocks or entries are removed', async () => {
+    const {
+      createJournalEntry,
+      createJournalAsset,
+      saveJournalEntry,
+      deleteJournalEntry,
+      getJournalAsset,
+    } = await import('../lib/queries');
+    const { db } = await import('../lib/db/client');
+    const { journalAssets, journalEntries } = await import('../lib/db/schema');
+    const { eq } = await import('drizzle-orm');
+    const { newTextBlock, newImageBlock } = await import('../lib/journal');
+
+    const assetId = await createJournalAsset('image/png', Buffer.from([1, 2, 3]));
+    const entryId = await createJournalEntry({
+      entryDate: '2026-01-03',
+      title: 'orphan test',
+      blocks: [newTextBlock('x'), newImageBlock(assetId)],
+    });
+    let keepId: number | null = null;
+
+    try {
+      expect(await getJournalAsset(assetId)).toBeTruthy();
+
+      // removing the image block triggers an orphan sweep
+      const saved = await saveJournalEntry(entryId, {
+        title: 'orphan test',
+        blocks: [newTextBlock('x')],
+      });
+      expect(saved).toBe(true);
+      expect(await getJournalAsset(assetId)).toBeNull();
+
+      // a referenced asset survives; deleting its entry cleans it up
+      keepId = await createJournalAsset('image/png', Buffer.from([4, 5, 6]));
+      await saveJournalEntry(entryId, { title: 'orphan test', blocks: [newImageBlock(keepId)] });
+      expect(await getJournalAsset(keepId)).toBeTruthy();
+      await deleteJournalEntry(entryId);
+      expect(await getJournalAsset(keepId)).toBeNull();
+    } finally {
+      await db.delete(journalEntries).where(eq(journalEntries.id, entryId));
+      await db.delete(journalAssets).where(eq(journalAssets.id, assetId));
+      if (keepId !== null) {
+        await db.delete(journalAssets).where(eq(journalAssets.id, keepId));
+      }
+    }
+  });
 });

@@ -316,12 +316,26 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
   - As built: `components/journal-entry-view.tsx` owns entry state + autosave (editor is now controlled), `components/journal-reader.tsx` renders markdown via `react-markdown` + `remark-gfm` + `rehype-highlight`, `components/journal-blocks.tsx` shares embed/problem views between editor and reader, `searchProblemsForLink` action (top 8), `getProblemCards` hydrates linked problems server-side. E2E covers markdown headings/bold/inline code, hljs spans, problem card slug vs DB, read↔edit toggle and reload persistence.
   - As built (python runs): `public/pyodide-worker.js` (module worker — Pyodide ≥ v314 dropped classic workers; loads a pinned Pyodide from jsDelivr on first run) + `lib/python-runner.ts` (lazy singleton, one run at a time, terminate-on-timeout) + `components/python-run-panel.tsx` shown for `language === 'python'` blocks in both reader and editor. Verified end-to-end in headless Chrome: stdout capture, `ZeroDivisionError` traceback, `while True` killed at 12s, non-python blocks get no Run button, no page errors.
 
-### T605 — Journal follow-ups (open)
-- **Scope:** Journal lifecycle + integrations.
+### T605 — Journal in backup & lifecycle
+- **Scope:** Make journal data durable: export/import, reset policy, orphan cleanup.
 - **Acceptance:**
-  - [ ] Entries (and image assets) included in JSON export/backup + `pnpm reset` decision
+  - [x] Entries (with image bytes embedded as base64) included in JSON export/backup
+  - [x] `pnpm reset` decision: journal entries are preserved, like design boards
+  - [x] Orphaned image assets cleaned up when a block/entry is deleted
+  - As built: `ExportPayload.journalEntries` + `journalAssets` (optional fields, so older backups leave the journal untouched on import); `applyImportPayload` wipes+reinserts assets first and remaps `assetId` references in image blocks; `deleteOrphanJournalAssets` sweeps unreferenced assets on entry delete and when a save removes image blocks; validation cross-checks that every image block has its asset in the backup.
+
+### T606 — Journal integrations (open)
+- **Scope:** Journal touchpoints in the rest of the app.
+- **Acceptance:**
   - [ ] Dashboard quick-write box; reminder email links to today's entry
-  - [ ] Orphaned image assets cleaned up when a block/entry is deleted
+
+### T607 — Journal calendar
+- **Scope:** Browse and filter entries by date from the journal list page.
+- **Acceptance:**
+  - [x] Month grid on /journal with per-day entry markers; prev/next month + a "Today" reset button
+  - [x] Clicking a day filters the list to that day; "Show all" clears the filter
+  - [x] An empty past day offers New entry buttons (with/without that day's activity draft) dated that day
+  - As built: pure helpers `monthKeyOf` / `shiftMonthKey` / `computeJournalMonth` in `lib/journal.ts`, client component `components/journal-browser.tsx` (calendar card sticky next to the entry cards on wide screens, future days disabled). Month switching is client-side over the already-fetched entry list — no extra queries. `NewEntryButton` gained a `compact` variant. E2E: `check-journal-calendar.js` covers select → create dated entry → day filter → show all → delete → back to empty; canonical journal e2e also asserts today's cell gets marked.
 
 ---
 

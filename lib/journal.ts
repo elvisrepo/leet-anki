@@ -3,6 +3,8 @@
  * No I/O, safe to unit test.
  */
 
+import type { DateStr } from './dates';
+
 export interface TextBlock {
   id: string;
   type: 'text';
@@ -272,4 +274,66 @@ export function entryPreview(blocks: JournalBlock[], maxChars = 120): string {
   if (first.type === 'code') return 'Code snippet';
   if (first.type === 'problem') return 'Linked problem';
   return '';
+}
+
+export interface JournalCalendarDay {
+  date: DateStr;
+  dayOfMonth: number;
+  isToday: boolean;
+  isFuture: boolean;
+  entryCount: number;
+}
+
+export interface JournalCalendarMonth {
+  monthKey: string;
+  label: string;
+  days: JournalCalendarDay[];
+  leadingBlanks: number;
+}
+
+export function monthKeyOf(date: DateStr): string {
+  return date.slice(0, 7);
+}
+
+export function shiftMonthKey(monthKey: string, delta: number): string {
+  const [year, month] = monthKey.split('-').map(Number);
+  const d = new Date(Date.UTC(year, month - 1 + delta, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+/** Monday-first month grid with per-day entry counts (journal browsing, /journal page). */
+export function computeJournalMonth(
+  monthKey: string,
+  today: DateStr,
+  entryDates: DateStr[],
+): JournalCalendarMonth {
+  const [year, month] = monthKey.split('-').map(Number);
+  const dayCount = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const dow = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
+  const leadingBlanks = (dow + 6) % 7;
+
+  const counts = new Map<DateStr, number>();
+  for (const date of entryDates) {
+    if (date.startsWith(monthKey)) counts.set(date, (counts.get(date) ?? 0) + 1);
+  }
+
+  const days: JournalCalendarDay[] = [];
+  for (let day = 1; day <= dayCount; day += 1) {
+    const date = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    days.push({
+      date,
+      dayOfMonth: day,
+      isToday: date === today,
+      isFuture: date > today,
+      entryCount: counts.get(date) ?? 0,
+    });
+  }
+
+  const label = new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString('en-US', {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+
+  return { monthKey, label, days, leadingBlanks };
 }

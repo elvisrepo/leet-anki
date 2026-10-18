@@ -3,6 +3,8 @@
  * Pure validation + shaping — no I/O, safe to unit test.
  */
 
+import { IMAGE_MIME_TYPES, MAX_IMAGE_BYTES, validateBlocks, type JournalBlock } from './journal';
+
 export type ExportOutcome = 'independent' | 'hints' | 'solution' | 'fail';
 export type ExportStatus = 'attempted' | 'solved' | 'mastered';
 
@@ -47,6 +49,21 @@ export interface ExportBoardRow {
   updatedAt: string;
 }
 
+export interface ExportJournalEntryRow {
+  entryDate: string;
+  title: string | null;
+  /** Image blocks reference `journalAssets` by their original asset id. */
+  blocks: JournalBlock[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ExportJournalAssetRow {
+  mimeType: string;
+  /** Base64-encoded image bytes. */
+  bytes: string;
+}
+
 export interface ExportPayload {
   version: 1;
   exportedAt: string;
@@ -54,6 +71,9 @@ export interface ExportPayload {
   progress: ExportProgressRow[];
   attempts: ExportAttemptRow[];
   designBoards?: ExportBoardRow[];
+  journalEntries?: ExportJournalEntryRow[];
+  /** Keyed by original asset id (stringified); image blocks reference these keys. */
+  journalAssets?: Record<string, ExportJournalAssetRow>;
 }
 
 export interface ImportSummary {
@@ -61,12 +81,17 @@ export interface ImportSummary {
   attempts: number;
   /** Undefined when the backup predates design boards (import leaves existing boards untouched). */
   boards?: number;
+  /** Undefined when the backup predates journal export (import leaves entries untouched). */
+  journalEntries?: number;
   settings: ExportSettings;
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const OUTCOMES: readonly string[] = ['independent', 'hints', 'solution', 'fail'];
 const STATUSES: readonly string[] = ['attempted', 'solved', 'mastered'];
+const BASE64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
+/** base64 of a MAX_IMAGE_BYTES image, rounded up, plus padding slack */
+const MAX_ASSET_BASE64_CHARS = Math.ceil(MAX_IMAGE_BYTES / 3) * 4 + 4;
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -181,6 +206,66 @@ export function validateExport(input: unknown): ValidationResult {
     }
   }
 
+  if (input.journalAssets !== undefined) {
+    if (!isRecord(input.journalAssets)) {
+      push('journalAssets must be an object');
+    } else {
+      for (const [key, value] of Object.entries(input.journalAssets)) {
+        if (!/^\d+$/.test(key)) {
+          push(`journalAssets key "${key}" must be a numeric asset id`);
+          continue;
+        }
+        if (!isRecord(value)) {
+          push(`journalAssets[${key}] must be an object`);
+          continue;
+        }
+        if (typeof value.mimeType !== 'string' || !IMAGE_MIME_TYPES.includes(value.mimeType)) {
+          push(`journalAssets[${key}].mimeType is not a supported image type`);
+        }
+        if (
+          typeof value.bytes !== 'string' ||
+          value.bytes.length % 4 !== 0 ||
+          !BASE64_RE.test(value.bytes)
+        ) {
+          push(`journalAssets[${key}].bytes must be base64`);
+        } else if (value.bytes.length > MAX_ASSET_BASE64_CHARS) {
+          push(`journalAssets[${key}].bytes exceeds the 5MB image limit`);
+        }
+      }
+    }
+  }
+
+  if (input.journalEntries !== undefined) {
+    if (!Array.isArray(input.journalEntries)) {
+      push('journalEntries must be an array');
+    } else {
+      input.journalEntries.forEach((row: unknown, i: number) => {
+        if (!isRecord(row)) return push(`journalEntries[${i}] must be an object`);
+        if (!isIsoDate(row.entryDate)) push(`journalEntries[${i}].entryDate must be YYYY-MM-DD`);
+        if (!isNullableString(row.title)) push(`journalEntries[${i}].title must be null or string`);
+        if (!isIsoTimestamp(row.createdAt)) {
+          push(`journalEntries[${i}].createdAt must be an ISO timestamp`);
+        }
+        if (!isIsoTimestamp(row.updatedAt)) {
+          push(`journalEntries[${i}].updatedAt must be an ISO timestamp`);
+        }
+        const blocks = validateBlocks(row.blocks);
+        if (!blocks.ok) {
+          push(`journalEntries[${i}].blocks: ${blocks.error}`);
+          return;
+        }
+        for (const block of blocks.blocks) {
+          if (
+            block.type === 'image' &&
+            (!isRecord(input.journalAssets) || !isRecord(input.journalAssets[String(block.assetId)]))
+          ) {
+            push(`journalEntries[${i}] references missing image asset ${block.assetId}`);
+          }
+        }
+      });
+    }
+  }
+
   if (errors.length > 0) return { ok: false, errors };
   return { ok: true, payload: input as unknown as ExportPayload };
 }
@@ -200,6 +285,8 @@ export function summarize(payload: ExportPayload): ImportSummary {
     progress: payload.progress.length,
     attempts: payload.attempts.length,
     boards: payload.designBoards === undefined ? undefined : payload.designBoards.length,
+    journalEntries:
+      payload.journalEntries === undefined ? undefined : payload.journalEntries.length,
     settings: payload.settings,
   };
 }
