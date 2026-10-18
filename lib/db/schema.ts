@@ -1,5 +1,6 @@
 import {
   boolean,
+  customType,
   date,
   index,
   integer,
@@ -12,6 +13,7 @@ import {
   timestamp,
   unique,
 } from 'drizzle-orm/pg-core';
+import type { JournalBlock } from '../journal';
 
 export const difficultyEnum = pgEnum('difficulty', ['easy', 'medium', 'hard']);
 export const outcomeEnum = pgEnum('outcome', ['independent', 'hints', 'solution', 'fail']);
@@ -122,3 +124,29 @@ export const designBoards = pgTable('design_boards', {
 });
 
 export type Track = 'dsa' | 'design';
+
+export const journalEntries = pgTable(
+  'journal_entries',
+  {
+    id: serial('id').primaryKey(),
+    entryDate: date('entry_date').notNull(),
+    title: text('title'),
+    blocks: jsonb('blocks').$type<JournalBlock[]>().notNull().default([]),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('journal_entries_entry_date_idx').on(t.entryDate)],
+);
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType() {
+    return 'bytea';
+  },
+});
+
+export const journalAssets = pgTable('journal_assets', {
+  id: serial('id').primaryKey(),
+  mimeType: text('mime_type').notNull(),
+  bytes: bytea('bytes').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});

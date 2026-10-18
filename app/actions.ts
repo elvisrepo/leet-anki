@@ -8,7 +8,23 @@ import { db } from '@/lib/db/client';
 import { attempts, progress, settings, type Outcome, type Status } from '@/lib/db/schema';
 import { parseAndValidate, summarize } from '@/lib/backup';
 import { todayInTz } from '@/lib/dates';
-import { applyImportPayload, getSettings, saveDesignBoard } from '@/lib/queries';
+import {
+  composeActivityDraft,
+  IMAGE_MIME_TYPES,
+  MAX_IMAGE_BYTES,
+  newTextBlock,
+  validateBlocks,
+} from '@/lib/journal';
+import {
+  applyImportPayload,
+  createJournalAsset,
+  createJournalEntry,
+  deleteJournalEntry,
+  getActivityDraftData,
+  getSettings,
+  saveDesignBoard,
+  saveJournalEntry,
+} from '@/lib/queries';
 import { schedule } from '@/lib/scheduler';
 import { sm2Schedule } from '@/lib/sm2';
 
@@ -274,6 +290,110 @@ export async function updateSettings(formData: FormData): Promise<UpdateSettings
 
 const PASS_COOKIE = 'leet_anki_pass';
 
+export type CreateEntryResult = { ok: true; id: number } | { ok: false; error: string };
+
+export async function createEntry(input: {
+  entryDate: string;
+  title?: string;
+  draftFromActivity?: boolean;
+}): Promise<CreateEntryResult> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.entryDate)) {
+    return { ok: false, error: 'Invalid date' };
+  }
+  const title = input.title?.trim() ? input.title.trim().slice(0, 200) : null;
+
+  try {
+    const blocks = [];
+    if (input.draftFromActivity) {
+      const appSettings = await getSettings();
+      const draft = composeActivityDraft(
+        await getActivityDraftData(input.entryDate, todayInTz(appSettings.timezone)),
+      );
+      if (draft) blocks.push(newTextBlock(draft));
+    }
+    const id = await createJournalEntry({ entryDate: input.entryDate, title, blocks });
+    revalidatePath('/journal');
+    return { ok: true, id };
+  } catch (error) {
+    console.error('createEntry failed', error);
+    return { ok: false, error: 'Could not create the entry. Try again.' };
+  }
+}
+
+export type SaveEntryResult = { ok: true } | { ok: false; error: string };
+
+export async function saveEntry(input: {
+  id: number;
+  title: string | null;
+  blocks: unknown;
+}): Promise<SaveEntryResult> {
+  if (!Number.isInteger(input.id) || input.id <= 0) {
+    return { ok: false, error: 'Invalid entry id' };
+  }
+  const validated = validateBlocks(input.blocks);
+  if (!validated.ok) return { ok: false, error: validated.error };
+
+  const rawTitle = typeof input.title === 'string' ? input.title.trim() : '';
+  const title = rawTitle ? rawTitle.slice(0, 200) : null;
+
+  try {
+    const found = await saveJournalEntry(input.id, { title, blocks: validated.blocks });
+    if (!found) return { ok: false, error: 'Entry not found' };
+    return { ok: true };
+  } catch (error) {
+    console.error('saveEntry failed', error);
+    return { ok: false, error: 'Could not save the entry. Try again.' };
+  }
+}
+
+export async function deleteEntry(id: number): Promise<void> {
+  if (!Number.isInteger(id) || id <= 0) return;
+  await deleteJournalEntry(id);
+  revalidatePath('/journal');
+}
+
+export type ActivityDraftResult = { ok: true; draft: string } | { ok: false; error: string };
+
+export async function pullActivityDraft(entryDate: string): Promise<ActivityDraftResult> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(entryDate)) {
+    return { ok: false, error: 'Invalid date' };
+  }
+  try {
+    const appSettings = await getSettings();
+    const draft = composeActivityDraft(
+      await getActivityDraftData(entryDate, todayInTz(appSettings.timezone)),
+    );
+    return { ok: true, draft };
+  } catch (error) {
+    console.error('pullActivityDraft failed', error);
+    return { ok: false, error: 'Could not build the activity draft.' };
+  }
+}
+
+export type UploadAssetResult =
+  | { ok: true; assetId: number }
+  | { ok: false; error: string };
+
+export async function uploadJournalAsset(formData: FormData): Promise<UploadAssetResult> {
+  const file = formData.get('file');
+  if (!(file instanceof File)) return { ok: false, error: 'No file provided' };
+  if (!IMAGE_MIME_TYPES.includes(file.type)) {
+    return { ok: false, error: 'Unsupported image type (png, jpeg, webp, gif, avif)' };
+  }
+  if (file.size > MAX_IMAGE_BYTES) {
+    return { ok: false, error: 'Image is larger than 5MB' };
+  }
+
+  try {
+    const bytes = Buffer.from(await file.arrayBuffer());
+    const assetId = await createJournalAsset(file.type, bytes);
+    return { ok: true, assetId };
+  } catch (error) {
+    console.error('uploadJournalAsset failed', error);
+    return { ok: false, error: 'Could not upload the image. Try again.' };
+  }
+}
+
 export type PreviewImportResult =
   | { ok: true; summary: { progress: number; attempts: number; boards?: number; settings: { timezone: string; dailyNewTarget: number; dailyReviewCap: number; theme: string } }; exportedAt: string }
   | { ok: false; errors: string[] };
@@ -301,7 +421,6 @@ export async function applyImport(raw: string): Promise<ApplyImportResult> {
     return { ok: false, errors: ['Import failed while writing to the database.'] };
   }
 }
-
 export type LoginResult = { ok: false; error: string } | undefined;
 
 export async function login(

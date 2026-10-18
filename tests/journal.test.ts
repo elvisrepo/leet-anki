@@ -1,0 +1,164 @@
+import { describe, expect, it } from 'vitest';
+import {
+  composeActivityDraft,
+  entryPreview,
+  MAX_BLOCKS,
+  newBoardBlock,
+  newEmbedBlock,
+  newImageBlock,
+  newTextBlock,
+  parseEmbed,
+  validateBlocks,
+  type JournalBlock,
+} from '../lib/journal';
+
+describe('constructors', () => {
+  it('creates blocks with unique ids and correct types', () => {
+    const text = newTextBlock('hello');
+    const board = newBoardBlock();
+    const image = newImageBlock(7);
+    const embed = newEmbedBlock('https://youtu.be/dQw4w9WgXcQ');
+
+    expect(text).toMatchObject({ type: 'text', text: 'hello' });
+    expect(board).toMatchObject({ type: 'board', scene: null });
+    expect(image).toMatchObject({ type: 'image', assetId: 7 });
+    expect(embed).toMatchObject({ type: 'embed', url: 'https://youtu.be/dQw4w9WgXcQ' });
+
+    const ids = [text.id, board.id, image.id, embed.id];
+    expect(new Set(ids).size).toBe(4);
+    expect(text.text).toBe('hello');
+  });
+});
+
+describe('parseEmbed', () => {
+  it('parses YouTube URL shapes', () => {
+    expect(parseEmbed('https://youtu.be/dQw4w9WgXcQ')).toEqual({
+      kind: 'youtube',
+      embedUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ',
+    });
+    expect(parseEmbed('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=30s')).toEqual({
+      kind: 'youtube',
+      embedUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ',
+    });
+    expect(parseEmbed('https://m.youtube.com/watch?v=dQw4w9WgXcQ')).toEqual({
+      kind: 'youtube',
+      embedUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ',
+    });
+    expect(parseEmbed('https://youtube.com/shorts/dQw4w9WgXcQ')).toEqual({
+      kind: 'youtube',
+      embedUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ',
+    });
+    expect(parseEmbed('https://music.youtube.com/watch?v=dQw4w9WgXcQ')).toEqual({
+      kind: 'youtube',
+      embedUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ',
+    });
+  });
+
+  it('parses Vimeo URLs', () => {
+    expect(parseEmbed('https://vimeo.com/123456789')).toEqual({
+      kind: 'vimeo',
+      embedUrl: 'https://player.vimeo.com/video/123456789',
+    });
+  });
+
+  it('rejects unsupported or malformed URLs', () => {
+    expect(parseEmbed('not a url')).toBeNull();
+    expect(parseEmbed('ftp://youtu.be/dQw4w9WgXcQ')).toBeNull();
+    expect(parseEmbed('https://youtube.com/@somechannel')).toBeNull();
+    expect(parseEmbed('https://vimeo.com/notanid')).toBeNull();
+    expect(parseEmbed('https://example.com/video')).toBeNull();
+    expect(parseEmbed('https://youtu.be/')).toBeNull();
+  });
+});
+
+describe('validateBlocks', () => {
+  it('accepts a roundtrip of all block types', () => {
+    const blocks: JournalBlock[] = [
+      newTextBlock('notes'),
+      newBoardBlock(),
+      newImageBlock(1),
+      newEmbedBlock('https://youtu.be/dQw4w9WgXcQ'),
+    ];
+    const result = validateBlocks(blocks);
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.blocks).toEqual(blocks);
+  });
+
+  it('accepts a board with a scene and a null scene', () => {
+    expect(validateBlocks([{ id: 'a', type: 'board', scene: null }]).ok).toBe(true);
+    expect(
+      validateBlocks([{ id: 'a', type: 'board', scene: { elements: [], version: 2 } }]).ok,
+    ).toBe(true);
+  });
+
+  it('rejects malformed inputs', () => {
+    expect(validateBlocks('nope').ok).toBe(false);
+    expect(validateBlocks([{ id: 'a', type: 'diagram' }]).ok).toBe(false);
+    expect(validateBlocks([{ type: 'text', text: 'no id' }]).ok).toBe(false);
+    expect(validateBlocks([{ id: 'a', type: 'text', text: 5 }]).ok).toBe(false);
+    expect(validateBlocks([{ id: 'a', type: 'board', scene: [1, 2] }]).ok).toBe(false);
+    expect(validateBlocks([{ id: 'a', type: 'image', assetId: 0 }]).ok).toBe(false);
+    expect(validateBlocks([{ id: 'a', type: 'image', assetId: 1.5 }]).ok).toBe(false);
+    expect(validateBlocks([{ id: 'a', type: 'embed', url: 42 }]).ok).toBe(false);
+  });
+
+  it('enforces caps', () => {
+    const many = Array.from({ length: MAX_BLOCKS + 1 }, (_, i) => newTextBlock(`t${i}`));
+    expect(validateBlocks(many).ok).toBe(false);
+
+    const longText = [{ id: 'a', type: 'text', text: 'x'.repeat(200_001) }];
+    expect(validateBlocks(longText).ok).toBe(false);
+
+    const longUrl = [{ id: 'a', type: 'embed', url: `https://x.co/${'a'.repeat(2100)}` }];
+    expect(validateBlocks(longUrl).ok).toBe(false);
+  });
+});
+
+describe('composeActivityDraft', () => {
+  it('returns empty string without attempts', () => {
+    expect(composeActivityDraft({ attempts: [], totalMinutes: 0, successStreak: 0 })).toBe('');
+  });
+
+  it('composes a single-problem line', () => {
+    expect(
+      composeActivityDraft({
+        attempts: [{ title: 'Two Sum', outcome: 'independent' }],
+        totalMinutes: 42,
+        successStreak: 3,
+      }),
+    ).toBe('1 problem: Two Sum (solved) · 42 min logged · streak 3.');
+  });
+
+  it('truncates long lists and omits zero values', () => {
+    const attempts = Array.from({ length: 8 }, (_, i) => ({
+      title: `Problem ${i + 1}`,
+      outcome: 'hints',
+    }));
+    const line = composeActivityDraft({ attempts, totalMinutes: 0, successStreak: 1 });
+    expect(line).toContain('8 problems:');
+    expect(line).toContain('and 2 more');
+    expect(line).not.toContain('min logged');
+    expect(line).not.toContain('streak');
+  });
+});
+
+describe('entryPreview', () => {
+  it('prefers the first non-empty text block', () => {
+    const blocks = [newBoardBlock(), newTextBlock('  Line one\nline two  '), newTextBlock('x')];
+    expect(entryPreview(blocks)).toBe('Line one line two');
+  });
+
+  it('truncates with an ellipsis', () => {
+    const blocks = [newTextBlock('y'.repeat(300))];
+    const preview = entryPreview(blocks, 20);
+    expect(preview).toHaveLength(20);
+    expect(preview.endsWith('…')).toBe(true);
+  });
+
+  it('falls back to block-type labels', () => {
+    expect(entryPreview([newBoardBlock()])).toBe('Drawing');
+    expect(entryPreview([newImageBlock(1)])).toBe('Image');
+    expect(entryPreview([newEmbedBlock('https://youtu.be/x')])).toBe('Embedded video');
+    expect(entryPreview([])).toBe('');
+  });
+});

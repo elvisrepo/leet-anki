@@ -285,6 +285,35 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
 
 ---
 
+## Phase 6 — Journal (branch `journal`)
+
+### T601 — Journal data model + tab
+- **Scope:** Blog-like entries (date, optional title, ordered content blocks) under a new Journal tab.
+- **Acceptance:**
+  - [x] Entries persist and list under `/journal`, multiple per day allowed, date defaults to today
+  - As built: `journal_entries` (`entry_date`, `title`, `blocks jsonb`, timestamps) + `journal_assets` (image bytes as `bytea` in Postgres so they survive a future Vercel/Neon deploy), migration `0005_tired_moira_mactaggert.sql`; `lib/journal.ts` block model (pure, unit tested); nav tab next to Dashboard; list grouped with Today/Yesterday labels and a preview line.
+
+### T602 — Block editor
+- **Scope:** Compose an entry from text, drawings, images and videos.
+- **Acceptance:**
+  - [x] Text (auto-growing), Drawing (own Excalidraw scene per block), Image (upload or clipboard paste, ≤5MB), Video (YouTube/Vimeo URL → embed) with reorder/remove; whole-entry autosave with status chip; reload restores everything
+  - As built: `components/journal-editor.tsx` (debounced 1.5s autosave, flush on unmount), `app/api/assets/[id]` serves images with immutable caching, `parseEmbed` accepts youtube `watch?v=`/`youtu.be`/`shorts`/`embed` + vimeo, unsupported URLs fall back to a link card. Drawing reuses the shared `components/excalidraw-canvas.tsx` extracted from the design board (design board refactored onto it). Fix found in the process: Excalidraw emits a change on mount (empty or re-normalized elements) — the shared canvas now ignores changes until the user actually interacts, otherwise every reload autosaved an empty scene over the stored one (this also protected existing design boards retroactively).
+
+### T603 — Activity draft
+- **Scope:** Start an entry from what you actually did that day.
+- **Acceptance:**
+  - [x] "New entry + today's activity" and "Insert this day's activity" compose a text block from the day's attempts
+  - As built: `getActivityDraftData` + `composeActivityDraft` produce `N problems: A (solved), B (with hints) and 2 more · 45 min logged · streak 4.`; empty days show "No attempts logged on this date yet."
+
+### T604 — Journal follow-ups (open)
+- **Scope:** Journal lifecycle + integrations.
+- **Acceptance:**
+  - [ ] Entries (and image assets) included in JSON export/backup + `pnpm reset` decision
+  - [ ] Dashboard quick-write box; reminder email links to today's entry
+  - [ ] Orphaned image assets cleaned up when a block/entry is deleted
+
+---
+
 ## Blocked on decisions
 
 | Ticket | Question | Default assumed by this list |
