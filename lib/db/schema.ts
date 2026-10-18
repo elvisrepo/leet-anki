@@ -92,6 +92,7 @@ export const attempts = pgTable(
     outcome: outcomeEnum('outcome').notNull(),
     durationSeconds: integer('duration_seconds'),
     notes: text('notes'),
+    scene: jsonb('scene'),
   },
   (t) => [
     index('attempts_problem_idx').on(t.problemId, t.attemptedAt),
@@ -121,6 +122,15 @@ export const designBoards = pgTable('design_boards', {
     .references(() => problems.id, { onDelete: 'cascade' }),
   scene: jsonb('scene').notNull().default({}),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Cached LeetCode statement (sanitized HTML) for the solve workspace. */
+export const problemDescriptions = pgTable('problem_descriptions', {
+  problemId: integer('problem_id')
+    .primaryKey()
+    .references(() => problems.id, { onDelete: 'cascade' }),
+  html: text('html').notNull(),
+  fetchedAt: timestamp('fetched_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
 export type Track = 'dsa' | 'design';

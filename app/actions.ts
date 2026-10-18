@@ -21,12 +21,19 @@ import {
   createJournalEntry,
   deleteJournalEntry,
   getActivityDraftData,
+  getAttemptScene,
+  getProblemDescription,
+  getProblemLeetcodeUrl,
   getProblemsWithProgress,
   getSettings,
   saveDesignBoard,
   saveJournalEntry,
+  saveProblemDescription,
+  snapshotBoardForAttempt,
   type ProblemCard,
 } from '@/lib/queries';
+import { fetchLeetcodeDescription, titleSlugFromUrl } from '@/lib/leetcode';
+import { sceneHasElements } from '@/lib/design';
 import { schedule } from '@/lib/scheduler';
 import { sm2Schedule } from '@/lib/sm2';
 
@@ -48,6 +55,7 @@ export async function logAttempt(input: {
   problemId: number;
   outcome: Outcome;
   note?: string;
+  scene?: unknown;
 }): Promise<LogAttemptResult> {
   if (!Number.isInteger(input.problemId) || input.problemId <= 0) {
     return { ok: false, error: 'Invalid problem id' };
@@ -55,12 +63,26 @@ export async function logAttempt(input: {
   if (!OUTCOMES.includes(input.outcome)) {
     return { ok: false, error: 'Invalid outcome' };
   }
+  if (input.scene !== undefined) {
+    if (typeof input.scene !== 'object' || input.scene === null) {
+      return { ok: false, error: 'Invalid scene' };
+    }
+    if (JSON.stringify(input.scene).length > 4_000_000) {
+      return { ok: false, error: 'Board too large to save' };
+    }
+  }
 
   try {
     const appSettings = await getSettings();
     const today = todayInTz(appSettings.timezone);
     const note = input.note?.trim() ? input.note.trim() : null;
     const useSm2 = appSettings.scheduler === 'sm2';
+    const scene =
+      input.scene !== undefined
+        ? sceneHasElements(input.scene)
+          ? input.scene
+          : null
+        : await snapshotBoardForAttempt(input.problemId);
 
     const result = await db.transaction(async (tx) => {
       const [existing] = await tx
@@ -105,6 +127,7 @@ export async function logAttempt(input: {
         studyDate: today,
         outcome: input.outcome,
         notes: note,
+        scene,
       });
 
       await tx
@@ -237,6 +260,56 @@ export async function saveBoard(input: {
   } catch (error) {
     console.error('saveBoard failed', error);
     return { ok: false, error: 'Could not save the board. Try again.' };
+  }
+}
+
+export type AttemptSceneResult = { ok: true; scene: unknown } | { ok: false; error: string };
+
+/** Load the board sketch snapshot that was stored with an attempt. */
+export async function fetchAttemptScene(attemptId: number): Promise<AttemptSceneResult> {
+  if (!Number.isInteger(attemptId) || attemptId <= 0) {
+    return { ok: false, error: 'Invalid attempt' };
+  }
+  try {
+    const scene = await getAttemptScene(attemptId);
+    if (!scene) return { ok: false, error: 'No sketch saved for this attempt.' };
+    return { ok: true, scene };
+  } catch (error) {
+    console.error('fetchAttemptScene failed', error);
+    return { ok: false, error: 'Could not load the sketch. Try again.' };
+  }
+}
+
+export type EnsureDescriptionResult =
+  | { ok: true; html: string; fetchedAt: string }
+  | { ok: false; error: string };
+
+/** Load the LeetCode statement for the solve workspace, fetching + caching it on first use. */
+export async function ensureProblemDescription(input: {
+  problemId: number;
+  force?: boolean;
+}): Promise<EnsureDescriptionResult> {
+  if (!Number.isInteger(input.problemId) || input.problemId <= 0) {
+    return { ok: false, error: 'Invalid problem id' };
+  }
+  try {
+    if (!input.force) {
+      const cached = await getProblemDescription(input.problemId);
+      if (cached) return { ok: true, html: cached.html, fetchedAt: cached.fetchedAt };
+    }
+    const leetcodeUrl = await getProblemLeetcodeUrl(input.problemId);
+    if (!leetcodeUrl) return { ok: false, error: 'This problem has no LeetCode link.' };
+    const titleSlug = titleSlugFromUrl(leetcodeUrl);
+    if (!titleSlug) return { ok: false, error: 'Could not derive the LeetCode slug.' };
+
+    const fetched = await fetchLeetcodeDescription(titleSlug);
+    if (!fetched.ok) return fetched;
+
+    await saveProblemDescription(input.problemId, fetched.html);
+    return { ok: true, html: fetched.html, fetchedAt: new Date().toISOString() };
+  } catch (error) {
+    console.error('ensureProblemDescription failed', error);
+    return { ok: false, error: 'Could not load the description. Try again.' };
   }
 }
 

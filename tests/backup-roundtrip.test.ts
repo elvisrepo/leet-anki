@@ -48,6 +48,7 @@ describe.skipIf(!hasDb)('export → wipe → import round trip', () => {
     const { eq } = await import('drizzle-orm');
 
     const first = await getExportPayload();
+    const boardsBefore = first.designBoards ?? [];
     const scene = {
       type: 'excalidraw',
       version: 2,
@@ -61,21 +62,23 @@ describe.skipIf(!hasDb)('export → wipe → import round trip', () => {
       .where(eq(problems.track, 'design'))
       .limit(1);
     expect(designProblem).toBeTruthy();
+    const hadBoard = boardsBefore.some((b) => b.problemSlug === designProblem.slug);
 
     try {
       await saveDesignBoard(designProblem.id, scene);
 
       const withBoard = await getExportPayload();
-      expect(withBoard.designBoards).toHaveLength(1);
-      expect(withBoard.designBoards?.[0]?.problemSlug).toBe(designProblem.slug);
-      expect(withBoard.designBoards?.[0]?.scene).toEqual(scene);
+      const boards = withBoard.designBoards ?? [];
+      expect(boards).toHaveLength(boardsBefore.length + (hadBoard ? 0 : 1));
+      const savedBoard = boards.find((b) => b.problemSlug === designProblem.slug);
+      expect(savedBoard?.scene).toEqual(scene);
 
       await db.delete(designBoards);
       const wiped = await getProblemDetail(designProblem.slug);
       expect(wiped?.boardScene ?? null).toBeNull();
 
       const result = await applyImportPayload(withBoard);
-      expect(result.boards).toBe(1);
+      expect(result.boards).toBe(boards.length);
       expect(result.skippedSlugs).toEqual([]);
 
       const restored = await getProblemDetail(designProblem.slug);

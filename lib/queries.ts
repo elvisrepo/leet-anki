@@ -3,6 +3,7 @@ import type { DateStr } from './dates';
 import { computeCalendarMonth, type CalendarDayAttempt, type CalendarPayload } from './calendar';
 import type { AnalyticsRow, PatternMasteryRow } from './analytics';
 import type { ExportPayload, ExportProgressRow } from './backup';
+import { sceneHasElements } from './design';
 import { entryPreview, validateBlocks, type JournalBlock } from './journal';
 import { db } from './db/client';
 import { classifyTopic, type RoadmapData } from './roadmap';
@@ -12,6 +13,7 @@ import {
   designBoards,
   journalAssets,
   journalEntries,
+  problemDescriptions,
   problems,
   progress,
   settings,
@@ -851,6 +853,7 @@ export interface AttemptTimelineEntry {
   outcome: Outcome;
   durationSeconds: number | null;
   notes: string | null;
+  hasScene: boolean;
 }
 
 export interface ProblemDetail extends ProblemListItem {
@@ -883,6 +886,7 @@ export async function getProblemDetail(slug: string): Promise<ProblemDetail | nu
         outcome: attempts.outcome,
         durationSeconds: attempts.durationSeconds,
         notes: attempts.notes,
+        hasScene: sql<boolean>`${attempts.scene} is not null`,
       })
       .from(attempts)
       .where(eq(attempts.problemId, row.id))
@@ -911,6 +915,58 @@ export async function saveDesignBoard(problemId: number, scene: unknown): Promis
       target: designBoards.problemId,
       set: { scene, updatedAt: new Date() },
     });
+}
+
+/** The problem's saved board scene, or null when there is no board / it is empty. */
+export async function snapshotBoardForAttempt(problemId: number): Promise<unknown | null> {
+  const [row] = await db
+    .select({ scene: designBoards.scene })
+    .from(designBoards)
+    .where(eq(designBoards.problemId, problemId));
+  return sceneHasElements(row?.scene) ? row.scene : null;
+}
+
+/** The sketch snapshot attached to a single attempt, or null when it has none. */
+export async function getAttemptScene(attemptId: number): Promise<unknown | null> {
+  const [row] = await db
+    .select({ scene: attempts.scene })
+    .from(attempts)
+    .where(eq(attempts.id, attemptId));
+  return sceneHasElements(row?.scene) ? row.scene : null;
+}
+
+export interface CachedDescription {
+  html: string;
+  fetchedAt: string;
+}
+
+export async function getProblemDescription(problemId: number): Promise<CachedDescription | null> {
+  const rows = await db
+    .select({ html: problemDescriptions.html, fetchedAt: problemDescriptions.fetchedAt })
+    .from(problemDescriptions)
+    .where(eq(problemDescriptions.problemId, problemId))
+    .limit(1);
+  const row = rows[0];
+  return row ? { html: row.html, fetchedAt: row.fetchedAt.toISOString() } : null;
+}
+
+export async function saveProblemDescription(problemId: number, html: string): Promise<void> {
+  await db
+    .insert(problemDescriptions)
+    .values({ problemId, html })
+    .onConflictDoUpdate({
+      target: problemDescriptions.problemId,
+      set: { html, fetchedAt: new Date() },
+    });
+}
+
+export async function getProblemLeetcodeUrl(problemId: number): Promise<string | null> {
+  const rows = await db
+    .select({ leetcodeUrl: problems.leetcodeUrl })
+    .from(problems)
+    .where(eq(problems.id, problemId))
+    .limit(1);
+  return rows[0]?.leetcodeUrl ?? null;
 }
 
 export interface JournalEntryListItem {

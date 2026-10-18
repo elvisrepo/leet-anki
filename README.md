@@ -40,11 +40,23 @@ A free-form log of what you did, under the **Journal** tab:
 - The list page has a **calendar**: days with entries are marked (entry counts in the tooltip) and clicking a day filters the list to it ("Show all" clears it). An empty past day offers New entry buttons dated that day; month switching is instant and offline (client-side over the fetched list).
 - Entries and their images are included in JSON export/import (with image bytes embedded as base64) and are preserved by `pnpm reset`.
 
+## Solve workspace
+
+Coding problems have a **Solve** button (problem page → *Solve*) that opens a split-screen workspace:
+
+- Left pane: the problem statement, fetched once from LeetCode (unofficial GraphQL endpoint), sanitized (scripts/classes stripped) and cached in the `problem_descriptions` table. **Refresh** re-fetches; if LeetCode is unreachable the pane falls back to an *Open on LeetCode* link.
+- Right pane: an Excalidraw scratch board that autosaves per problem (same storage as system-design whiteboards), so your sketch is waiting on the next visit.
+- The divider is draggable and the ratio is remembered; the description can be collapsed to give the board the full width. *Log attempt* opens the outcome buttons in the workspace (keyboard shortcuts `1`–`4` work too).
+- Logging an attempt snapshots the current board into that attempt — attempt history on the problem page gets a *Sketch* button that opens the frozen copy read-only. The workspace itself keeps one working board (same sketch across attempts) with a *Clear board* button for a fresh start; cleared boards don't touch already-saved snapshots.
+- On narrow screens the panes become Description / Board tabs.
+
 ## Backup & reset
 
 - **Export:** Settings → *Export JSON* (or `GET /api/export`). The payload includes settings, progress, attempts, system-design whiteboards (`designBoards`, one entry per board, keyed by problem slug like everything else) and journal entries (`journalEntries` + `journalAssets` with image bytes as base64; asset references are remapped on import). Board scenes are capped at 4MB each, matching the whiteboard autosave limit.
 - **Import:** Settings → *Import backup*. Import replaces progress, attempts and settings. `designBoards` and `journalEntries` are replaced too **when the backup contains those fields**; backups exported before they existed leave your current boards/journal untouched.
-- **Reset:** `pnpm reset` clears attempts, progress and the reminder log (for cleaning up simulated data) and **preserves design boards and journal entries**, problems, topics and settings.
+- **Reset:** `pnpm reset` clears attempts, progress and the reminder log (for cleaning up simulated data) and **preserves design boards and journal entries**, problems, topics and settings. Attempt sketch snapshots live on the attempt rows, so reset clears those with their attempts; the working boards they came from stay.
+
+Note: attempt sketch snapshots are not part of the JSON export (only the working `designBoards` are) — they are review history, not backup material.
 
 ## Learn More
 
