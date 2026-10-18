@@ -1,0 +1,1 @@
+ALTER TABLE "problems" ADD COLUMN "track" text DEFAULT 'dsa' NOT NULL;

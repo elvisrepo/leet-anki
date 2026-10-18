@@ -26,6 +26,8 @@ interface SeedProblem {
   neetcodeUrl: string;
   isPremium: boolean;
   patternTags: string[];
+  track?: 'dsa' | 'design';
+  followUps?: string[];
 }
 
 interface SeedData {
@@ -63,6 +65,7 @@ async function main() {
     const values = {
       slug: p.slug,
       title: p.title,
+      track: p.track ?? 'dsa',
       difficulty: p.difficulty,
       topicId,
       orderInTopic: p.order,
@@ -70,6 +73,7 @@ async function main() {
       neetcodeUrl: p.neetcodeUrl,
       isPremium: p.isPremium,
       patternTags: p.patternTags,
+      interviewPrompts: p.followUps ?? [],
     };
     await db
       .insert(schema.problems)
@@ -78,6 +82,7 @@ async function main() {
         target: schema.problems.slug,
         set: {
           title: values.title,
+          track: values.track,
           difficulty: values.difficulty,
           topicId: values.topicId,
           orderInTopic: values.orderInTopic,
@@ -85,6 +90,7 @@ async function main() {
           neetcodeUrl: values.neetcodeUrl,
           isPremium: values.isPremium,
           patternTags: values.patternTags,
+          interviewPrompts: values.interviewPrompts,
         },
       });
     inserted++;

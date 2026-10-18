@@ -42,25 +42,34 @@ const PREMIUM_SLUGS = [
 describe('seed/problems.json', () => {
   const { topics, problems } = problemsData;
 
-  it('has 18 topics with unique slugs', () => {
-    expect(topics).toHaveLength(18);
-    expect(new Set(topics.map((t: { slug: string }) => t.slug)).size).toBe(18);
+  const dsaProblems = problems.filter(
+    (p: { track?: string }) => (p.track ?? 'dsa') === 'dsa',
+  );
+  const designProblems = problems.filter((p: { track?: string }) => p.track === 'design');
+
+  it('has unique topic slugs: 18 NeetCode 150 topics plus system-design', () => {
+    expect(topics).toHaveLength(19);
+    expect(new Set(topics.map((t: { slug: string }) => t.slug)).size).toBe(19);
+    const topicSlugs = new Set(topics.map((t: { slug: string }) => t.slug));
+    expect([...Object.keys(TOPIC_COUNTS)].every((s) => topicSlugs.has(s))).toBe(true);
+    expect(topicSlugs.has('system-design')).toBe(true);
   });
 
-  it('has exactly 150 problems with unique slugs', () => {
-    expect(problems).toHaveLength(150);
-    expect(new Set(problems.map((p: { slug: string }) => p.slug)).size).toBe(150);
+  it('has exactly 150 DSA problems with unique slugs across all tracks', () => {
+    expect(dsaProblems).toHaveLength(150);
+    expect(new Set(dsaProblems.map((p: { slug: string }) => p.slug)).size).toBe(150);
+    expect(new Set(problems.map((p: { slug: string }) => p.slug)).size).toBe(problems.length);
   });
 
-  it('matches the official difficulty split 28/101/21', () => {
+  it('matches the official difficulty split 28/101/21 for DSA', () => {
     const counts = { easy: 0, medium: 0, hard: 0 };
-    for (const p of problems) counts[p.difficulty as keyof typeof counts]++;
+    for (const p of dsaProblems) counts[p.difficulty as keyof typeof counts]++;
     expect(counts).toEqual({ easy: 28, medium: 101, hard: 21 });
   });
 
-  it('matches the official per-topic counts (sum = 150)', () => {
+  it('matches the official per-topic counts (sum = 150) for DSA', () => {
     const counts: Record<string, number> = {};
-    for (const p of problems) counts[p.topic] = (counts[p.topic] ?? 0) + 1;
+    for (const p of dsaProblems) counts[p.topic] = (counts[p.topic] ?? 0) + 1;
     expect(counts).toEqual(TOPIC_COUNTS);
     expect(Object.values(counts).reduce((a, b) => a + b, 0)).toBe(150);
   });
@@ -84,15 +93,15 @@ describe('seed/problems.json', () => {
     }
   });
 
-  it('has valid URLs for every problem', () => {
-    for (const p of problems) {
+  it('has valid NeetCode/LeetCode URLs for every DSA problem', () => {
+    for (const p of dsaProblems) {
       expect(p.leetcodeUrl).toMatch(/^https:\/\/leetcode\.com\/problems\/[a-z0-9-]+\/$/);
       expect(p.neetcodeUrl).toMatch(/^https:\/\/neetcode\.io\/problems\/[a-z0-9-]+\?list=neetcode150$/);
     }
   });
 
-  it('flags exactly the 7 premium problems', () => {
-    const premium = problems
+  it('flags exactly the 7 premium DSA problems', () => {
+    const premium = dsaProblems
       .filter((p: { isPremium: boolean }) => p.isPremium)
       .map((p: { slug: string }) => p.slug)
       .sort();
@@ -106,14 +115,27 @@ describe('seed/problems.json', () => {
       for (const tag of p.patternTags) expect(tag).toMatch(/^[a-z0-9-]+$/);
     }
   });
+
+  it('keeps design-track problems well formed', () => {
+    expect(designProblems.length).toBeGreaterThan(0);
+    for (const p of designProblems) {
+      expect(p.topic).toBe('system-design');
+      expect(p.isPremium).toBe(false);
+      expect(p.leetcodeUrl === '' || p.leetcodeUrl.startsWith('https://')).toBe(true);
+      expect(p.neetcodeUrl === '' || p.neetcodeUrl.startsWith('https://')).toBe(true);
+      expect(Array.isArray(p.followUps)).toBe(true);
+      expect(p.followUps.length).toBeGreaterThanOrEqual(3);
+      for (const q of p.followUps) expect(q.length).toBeGreaterThan(10);
+    }
+  });
 });
 
 describe('seed/roadmap.json', () => {
-  const topicSlugs = new Set(problemsData.topics.map((t: { slug: string }) => t.slug));
+  const dsaTopicSlugs = new Set(Object.keys(TOPIC_COUNTS));
   const nodeIds = roadmap.nodes.map((n: { id: string }) => n.id);
 
-  it('has a node for every topic and nothing else', () => {
-    expect(new Set(nodeIds)).toEqual(topicSlugs);
+  it('has a node for every DSA topic and nothing else', () => {
+    expect(new Set(nodeIds)).toEqual(dsaTopicSlugs);
   });
 
   it('has unique node ids and numeric positions', () => {

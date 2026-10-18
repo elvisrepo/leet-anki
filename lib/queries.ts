@@ -8,6 +8,7 @@ import { classifyTopic, type RoadmapData } from './roadmap';
 import roadmapJson from '../seed/roadmap.json';
 import {
   attempts,
+  designBoards,
   problems,
   progress,
   settings,
@@ -15,6 +16,7 @@ import {
   type Difficulty,
   type Outcome,
   type Status,
+  type Track,
 } from './db/schema';
 import { computeStreaks } from './streaks';
 
@@ -44,6 +46,7 @@ export interface ProblemListItem {
   id: number;
   slug: string;
   title: string;
+  track: Track;
   difficulty: Difficulty;
   topicSlug: string;
   topicName: string;
@@ -67,6 +70,7 @@ const problemSelection = {
   id: problems.id,
   slug: problems.slug,
   title: problems.title,
+  track: problems.track,
   difficulty: problems.difficulty,
   topicSlug: topics.slug,
   topicName: topics.name,
@@ -90,6 +94,7 @@ interface RawProblemRow {
   id: number;
   slug: string;
   title: string;
+  track: string;
   difficulty: Difficulty;
   topicSlug: string;
   topicName: string;
@@ -114,6 +119,7 @@ function mapProblemRow(row: RawProblemRow): ProblemListItem {
     id: row.id,
     slug: row.slug,
     title: row.title,
+    track: row.track === 'design' ? 'design' : 'dsa',
     difficulty: row.difficulty,
     topicSlug: row.topicSlug,
     topicName: row.topicName,
@@ -722,12 +728,18 @@ export interface AttemptTimelineEntry {
 
 export interface ProblemDetail extends ProblemListItem {
   topicId: number;
+  interviewPrompts: string[];
+  boardScene: unknown | null;
   history: AttemptTimelineEntry[];
 }
 
 export async function getProblemDetail(slug: string): Promise<ProblemDetail | null> {
   const [row] = await db
-    .select({ ...problemSelection, topicId: problems.topicId })
+    .select({
+      ...problemSelection,
+      topicId: problems.topicId,
+      interviewPrompts: problems.interviewPrompts,
+    })
     .from(problems)
     .innerJoin(topics, eq(problems.topicId, topics.id))
     .leftJoin(progress, eq(progress.problemId, problems.id))
@@ -735,19 +747,41 @@ export async function getProblemDetail(slug: string): Promise<ProblemDetail | nu
 
   if (!row) return null;
 
-  const history = await db
-    .select({
-      id: attempts.id,
-      attemptedAt: attempts.attemptedAt,
-      studyDate: attempts.studyDate,
-      outcome: attempts.outcome,
-      durationSeconds: attempts.durationSeconds,
-      notes: attempts.notes,
-    })
-    .from(attempts)
-    .where(eq(attempts.problemId, row.id))
-    .orderBy(desc(attempts.attemptedAt))
-    .limit(50);
+  const [history, boardRow] = await Promise.all([
+    db
+      .select({
+        id: attempts.id,
+        attemptedAt: attempts.attemptedAt,
+        studyDate: attempts.studyDate,
+        outcome: attempts.outcome,
+        durationSeconds: attempts.durationSeconds,
+        notes: attempts.notes,
+      })
+      .from(attempts)
+      .where(eq(attempts.problemId, row.id))
+      .orderBy(desc(attempts.attemptedAt))
+      .limit(50),
+    db
+      .select({ scene: designBoards.scene })
+      .from(designBoards)
+      .where(eq(designBoards.problemId, row.id)),
+  ]);
 
-  return { ...mapProblemRow(row), topicId: row.topicId, history };
+  return {
+    ...mapProblemRow(row),
+    topicId: row.topicId,
+    interviewPrompts: row.interviewPrompts,
+    boardScene: boardRow[0]?.scene ?? null,
+    history,
+  };
+}
+
+export async function saveDesignBoard(problemId: number, scene: unknown): Promise<void> {
+  await db
+    .insert(designBoards)
+    .values({ problemId, scene })
+    .onConflictDoUpdate({
+      target: designBoards.problemId,
+      set: { scene, updatedAt: new Date() },
+    });
 }

@@ -3,6 +3,7 @@ import {
   date,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   real,
@@ -33,6 +34,7 @@ export const problems = pgTable(
     id: serial('id').primaryKey(),
     slug: text('slug').notNull().unique(),
     title: text('title').notNull(),
+    track: text('track').notNull().default('dsa'),
     difficulty: difficultyEnum('difficulty').notNull(),
     topicId: integer('topic_id')
       .notNull()
@@ -42,6 +44,7 @@ export const problems = pgTable(
     neetcodeUrl: text('neetcode_url'),
     isPremium: boolean('is_premium').notNull().default(false),
     patternTags: text('pattern_tags').array().notNull().default([]),
+    interviewPrompts: text('interview_prompts').array().notNull().default([]),
   },
   (t) => [unique('problems_topic_order_unique').on(t.topicId, t.orderInTopic)],
 );
@@ -109,3 +112,13 @@ export const reminderLog = pgTable('reminder_log', {
   sentAt: timestamp('sent_at', { withTimezone: true }).notNull().defaultNow(),
   dueCount: integer('due_count').notNull(),
 });
+
+export const designBoards = pgTable('design_boards', {
+  problemId: integer('problem_id')
+    .primaryKey()
+    .references(() => problems.id, { onDelete: 'cascade' }),
+  scene: jsonb('scene').notNull().default({}),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type Track = 'dsa' | 'design';
