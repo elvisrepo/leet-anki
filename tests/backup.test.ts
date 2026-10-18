@@ -144,6 +144,94 @@ describe('validateExport', () => {
   });
 });
 
+describe('journal entries in backups', () => {
+  const withJournal = () => ({
+    ...samplePayload(),
+    journalEntries: [
+      {
+        entryDate: '2026-10-18',
+        title: 'Two Sum notes',
+        blocks: [
+          { id: 't1', type: 'text', text: 'hello' },
+          { id: 'i1', type: 'image', assetId: 3 },
+        ],
+        createdAt: '2026-10-18T08:00:00.000Z',
+        updatedAt: '2026-10-18T09:00:00.000Z',
+      },
+    ],
+    journalAssets: {
+      '3': { mimeType: 'image/png', bytes: Buffer.from('png-bytes').toString('base64') },
+    },
+  });
+
+  it('accepts journal entries with embedded images and summarizes them', () => {
+    const result = validateExport(withJournal());
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(summarize(result.payload).journalEntries).toBe(1);
+  });
+
+  it('reports journalEntries as undefined for older backups', () => {
+    const summary = summarize(samplePayload());
+    expect(summary.journalEntries).toBeUndefined();
+    expect(summary.boards).toBeUndefined();
+  });
+
+  it('rejects malformed journal rows', () => {
+    const base = withJournal();
+    const badDate = {
+      ...base,
+      journalEntries: [{ ...base.journalEntries[0], entryDate: 'yesterday' }],
+    };
+    expect(validateExport(badDate).ok).toBe(false);
+
+    const badBlocks = { ...base, journalEntries: [{ ...base.journalEntries[0], blocks: 'x' }] };
+    const blocksResult = validateExport(badBlocks);
+    expect(blocksResult.ok).toBe(false);
+    if (!blocksResult.ok) expect(blocksResult.errors.join(' ')).toContain('blocks');
+
+    const badTitle = { ...base, journalEntries: [{ ...base.journalEntries[0], title: 5 }] };
+    expect(validateExport(badTitle).ok).toBe(false);
+
+    const notArray = { ...base, journalEntries: 'x' };
+    expect(validateExport(notArray).ok).toBe(false);
+  });
+
+  it('rejects image blocks whose asset is missing from the backup', () => {
+    const base = withJournal();
+    const result = validateExport({ ...base, journalAssets: {} });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.errors.join(' ')).toContain('missing image asset 3');
+  });
+
+  it('rejects invalid assets', () => {
+    const base = withJournal();
+    expect(
+      validateExport({
+        ...base,
+        journalAssets: { '3': { mimeType: 'text/plain', bytes: 'aGk=' } },
+      }).ok,
+    ).toBe(false);
+    expect(
+      validateExport({
+        ...base,
+        journalAssets: { '3': { mimeType: 'image/png', bytes: 'not base64!!' } },
+      }).ok,
+    ).toBe(false);
+    expect(
+      validateExport({
+        ...base,
+        journalAssets: { '3': { mimeType: 'image/png', bytes: 'abc' } },
+      }).ok,
+    ).toBe(false);
+    expect(
+      validateExport({
+        ...base,
+        journalAssets: { notanid: { mimeType: 'image/png', bytes: 'aGk=' } },
+      }).ok,
+    ).toBe(false);
+  });
+});
+
 describe('parseAndValidate', () => {
   it('handles invalid JSON', () => {
     const result = parseAndValidate('{oops');

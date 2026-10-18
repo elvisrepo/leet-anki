@@ -6,7 +6,7 @@ import { redirect } from 'next/navigation';
 import { eq, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/client';
 import { attempts, progress, settings, type Outcome, type Status } from '@/lib/db/schema';
-import { parseAndValidate, summarize } from '@/lib/backup';
+import { parseAndValidate, summarize, type ImportSummary } from '@/lib/backup';
 import { todayInTz } from '@/lib/dates';
 import {
   composeActivityDraft,
@@ -411,7 +411,7 @@ export async function uploadJournalAsset(formData: FormData): Promise<UploadAsse
 }
 
 export type PreviewImportResult =
-  | { ok: true; summary: { progress: number; attempts: number; boards?: number; settings: { timezone: string; dailyNewTarget: number; dailyReviewCap: number; theme: string } }; exportedAt: string }
+  | { ok: true; summary: ImportSummary; exportedAt: string }
   | { ok: false; errors: string[] };
 
 export async function previewImport(raw: string): Promise<PreviewImportResult> {
@@ -421,7 +421,7 @@ export async function previewImport(raw: string): Promise<PreviewImportResult> {
 }
 
 export type ApplyImportResult =
-  | { ok: true; progress: number; attempts: number; boards?: number; skippedSlugs: string[] }
+  | { ok: true; progress: number; attempts: number; boards?: number; journalEntries?: number; skippedSlugs: string[] }
   | { ok: false; errors: string[] };
 
 export async function applyImport(raw: string): Promise<ApplyImportResult> {

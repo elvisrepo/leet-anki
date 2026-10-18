@@ -122,4 +122,61 @@ describe.skipIf(!hasDb)('export → wipe → import round trip', () => {
       await applyImportPayload(first);
     }
   });
+
+  it('round-trips journal entries and image assets with remapped asset ids', async () => {
+    const {
+      getExportPayload,
+      applyImportPayload,
+      createJournalEntry,
+      createJournalAsset,
+      getJournalEntry,
+      listJournalEntries,
+      getJournalAsset,
+    } = await import('../lib/queries');
+    const { newTextBlock, newImageBlock } = await import('../lib/journal');
+    const { db } = await import('../lib/db/client');
+    const { journalEntries, journalAssets } = await import('../lib/db/schema');
+
+    const first = await getExportPayload();
+    const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0x10]);
+    const assetId = await createJournalAsset('image/png', bytes);
+    await createJournalEntry({
+      entryDate: '2026-10-18',
+      title: 'backup roundtrip test',
+      blocks: [newTextBlock('hello backup'), newImageBlock(assetId)],
+    });
+
+    try {
+      const withJournal = await getExportPayload();
+      expect(withJournal.journalEntries?.some((e) => e.title === 'backup roundtrip test')).toBe(
+        true,
+      );
+      expect(withJournal.journalAssets?.[String(assetId)]?.mimeType).toBe('image/png');
+
+      await db.delete(journalEntries);
+      await db.delete(journalAssets);
+
+      const result = await applyImportPayload(withJournal);
+      expect(result.journalEntries).toBe(withJournal.journalEntries?.length);
+
+      const imported = (await listJournalEntries()).find(
+        (e) => e.title === 'backup roundtrip test',
+      );
+      expect(imported).toBeTruthy();
+      const full = await getJournalEntry(imported!.id);
+      expect(full?.blocks[0]).toMatchObject({ type: 'text', text: 'hello backup' });
+      const imageBlock = full!.blocks[1];
+      expect(imageBlock.type).toBe('image');
+      if (imageBlock.type === 'image') {
+        expect(imageBlock.assetId).not.toBe(assetId);
+        const asset = await getJournalAsset(imageBlock.assetId);
+        expect(asset?.mimeType).toBe('image/png');
+        expect(Buffer.from(asset!.bytes).equals(bytes)).toBe(true);
+      }
+    } finally {
+      await db.delete(journalEntries);
+      await db.delete(journalAssets);
+      await applyImportPayload(first);
+    }
+  });
 });
