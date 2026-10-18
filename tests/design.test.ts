@@ -4,6 +4,7 @@ import {
   DESIGN_PHASES,
   DESIGN_RUBRIC,
   formatClock,
+  sceneHasElements,
 } from '../lib/design';
 
 describe('formatClock', () => {
@@ -58,5 +59,19 @@ describe('composeDesignNote', () => {
     });
     expect(note).not.toContain('missed');
     expect(note).toContain('rubric 7/7');
+  });
+});
+
+describe('sceneHasElements', () => {
+  it('accepts an excalidraw scene with at least one element', () => {
+    expect(sceneHasElements({ type: 'excalidraw', elements: [{ id: 'a' }] })).toBe(true);
+  });
+
+  it('rejects empty, missing or malformed scenes', () => {
+    expect(sceneHasElements({ type: 'excalidraw', elements: [] })).toBe(false);
+    expect(sceneHasElements({})).toBe(false);
+    expect(sceneHasElements(null)).toBe(false);
+    expect(sceneHasElements('scene')).toBe(false);
+    expect(sceneHasElements({ elements: 'nope' })).toBe(false);
   });
 });

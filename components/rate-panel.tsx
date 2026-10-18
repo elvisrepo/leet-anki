@@ -33,7 +33,13 @@ const OUTCOME_META: { outcome: Outcome; label: string; hint: string; className: 
   },
 ];
 
-export function RatePanel({ problemId }: { problemId: number }) {
+export function RatePanel({
+  problemId,
+  getScene,
+}: {
+  problemId: number;
+  getScene?: () => unknown;
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [note, setNote] = useState('');
@@ -41,7 +47,8 @@ export function RatePanel({ problemId }: { problemId: number }) {
 
   const log = (outcome: Outcome) => {
     startTransition(async () => {
-      const res = await logAttempt({ problemId, outcome, note });
+      const scene = getScene?.();
+      const res = await logAttempt({ problemId, outcome, note, scene });
       setResult(res);
       if (res.ok) {
         setNote('');

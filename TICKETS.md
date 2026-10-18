@@ -337,7 +337,27 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
   - [x] An empty past day offers New entry buttons (with/without that day's activity draft) dated that day
   - As built: pure helpers `monthKeyOf` / `shiftMonthKey` / `computeJournalMonth` in `lib/journal.ts`, client component `components/journal-browser.tsx` (calendar card sticky next to the entry cards on wide screens, future days disabled). Month switching is client-side over the already-fetched entry list — no extra queries. `NewEntryButton` gained a `compact` variant. E2E: `check-journal-calendar.js` covers select → create dated entry → day filter → show all → delete → back to empty; canonical journal e2e also asserts today's cell gets marked.
 
+### T608 — Solve workspace (split screen)
+- **Scope:** Read the statement and sketch the approach side by side while solving.
+- **Acceptance:**
+  - [x] `Solve` button on coding problems opens `/problems/<slug>/solve`
+  - [x] Left pane: LeetCode statement fetched on first open (unofficial GraphQL), sanitized and cached in `problem_descriptions`; Refresh re-fetches; graceful fallback link when unreachable
+  - [x] Right pane: per-problem Excalidraw scratch board with the usual autosave (shares `design_boards` storage with system-design whiteboards)
+  - [x] Draggable divider with remembered ratio, collapsible description, `Log attempt` (RatePanel) in-place, mobile Description/Board tabs
+  - As built: `lib/leetcode.ts` (`titleSlugFromUrl`, `extractDescription`, `sanitizeDescriptionHtml` via `sanitize-html`, `fetchLeetcodeDescription` with 15s abort), `ensureProblemDescription` action (returns cached html unless `force`), `components/solve-workspace.tsx` (pointer-capture divider, ratio in `localStorage`), `.problem-description` scoped CSS in `globals.css`. E2E `check-solve-workspace.js`: Solve link → description renders sanitized (3 `<pre>`, no scripts/classes) → Refresh re-fetches → draw + autosave + DB scene → divider drag persists across reload → collapse/expand → log attempt updates attempts/progress → mobile tabs; DB state restored afterwards.
+
+### T609 — Attempt sketches (board snapshots per attempt)
+- **Scope:** Keep the board as it looked for every logged attempt, not just the latest working board.
+- **Acceptance:**
+  - [x] Logging an attempt snapshots the current board into the attempt (`attempts.scene`, jsonb)
+  - [x] Workspace logging uses the live canvas scene; logging elsewhere falls back to the saved board
+  - [x] Empty boards store no snapshot; overlarge scenes rejected (same 4MB cap as boards)
+  - [x] Attempt history shows a *Sketch* button that opens the frozen copy read-only in a modal
+  - [x] *Clear board* in the workspace wipes the working scene without touching saved snapshots
+  - As built: `sceneHasElements` in `lib/design.ts`; `snapshotBoardForAttempt` + `getAttemptScene` in `lib/queries.ts`; optional `scene` on `logAttempt`; `getScene` prop on `RatePanel`; `onSceneChange`/`clearSignal` on `DesignBoard` (clear saves an empty scene and remounts the canvas, pending autosave cancelled); `components/attempt-sketch.tsx` (lazy fetch, read-only `ExcalidrawCanvas`, Esc/backdrop close); migration `0007`. Tests: `design.test.ts` (sceneHasElements), `attempt-scene-db.test.ts` (snapshot/read-back/empty). E2E extended: attempt keeps a 1-element snapshot, history modal opens it, clear empties the working scene while the snapshot survives.
+
 ---
+
 
 ## Blocked on decisions
 

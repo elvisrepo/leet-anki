@@ -59,6 +59,12 @@ export function formatClock(totalSeconds: number): string {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
+export function sceneHasElements(scene: unknown): boolean {
+  if (typeof scene !== 'object' || scene === null) return false;
+  const elements = (scene as { elements?: unknown }).elements;
+  return Array.isArray(elements) && elements.length > 0;
+}
+
 export function composeDesignNote(input: {
   elapsedSeconds: number;
   phasesCompleted: number;

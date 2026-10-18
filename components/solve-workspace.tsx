@@ -1,0 +1,304 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import Link from 'next/link';
+import { ensureProblemDescription } from '@/app/actions';
+import { DifficultyBadge } from '@/components/badges';
+import { DesignBoard } from '@/components/design-board';
+import { RatePanel } from '@/components/rate-panel';
+import { cn } from '@/lib/cn';
+import type { Difficulty } from '@/lib/db/schema';
+
+const SPLIT_STORAGE_KEY = 'leetanki:solve-split';
+const DEFAULT_RATIO = 0.45;
+const MIN_RATIO = 0.2;
+const MAX_RATIO = 0.7;
+
+function subscribeToStorage(callback: () => void) {
+  window.addEventListener('storage', callback);
+  return () => window.removeEventListener('storage', callback);
+}
+
+function readStoredRatio(): string | null {
+  return window.localStorage.getItem(SPLIT_STORAGE_KEY);
+}
+
+function parseStoredRatio(raw: string | null): number | null {
+  const value = Number(raw);
+  return Number.isFinite(value) && value >= MIN_RATIO && value <= MAX_RATIO ? value : null;
+}
+
+interface DescriptionState {
+  status: 'loading' | 'ready' | 'error';
+  html: string;
+  error: string;
+}
+
+export function SolveWorkspace({
+  problemId,
+  slug,
+  title,
+  difficulty,
+  topicName,
+  leetcodeUrl,
+  initialScene,
+  initialDescription,
+}: {
+  problemId: number;
+  slug: string;
+  title: string;
+  difficulty: Difficulty;
+  topicName: string;
+  leetcodeUrl: string;
+  initialScene: unknown;
+  initialDescription: { html: string; fetchedAt: string } | null;
+}) {
+  const [desc, setDesc] = useState<DescriptionState>(() =>
+    initialDescription
+      ? { status: 'ready', html: initialDescription.html, error: '' }
+      : { status: 'loading', html: '', error: '' },
+  );
+  const storedRatio = useSyncExternalStore(subscribeToStorage, readStoredRatio, () => null);
+  const [draggedRatio, setDraggedRatio] = useState<number | null>(null);
+  const ratio = draggedRatio ?? parseStoredRatio(storedRatio) ?? DEFAULT_RATIO;
+  const [dragging, setDragging] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileView, setMobileView] = useState<'description' | 'board'>('description');
+  const [showLog, setShowLog] = useState(false);
+  const [clearSignal, setClearSignal] = useState(0);
+  const splitRef = useRef<HTMLDivElement | null>(null);
+  const fetchedOnce = useRef(false);
+  const latestSceneRef = useRef<unknown>(null);
+
+  const load = useCallback(
+    async (force: boolean) => {
+      setDesc({ status: 'loading', html: '', error: '' });
+      const res = await ensureProblemDescription({ problemId, force });
+      if (res.ok) {
+        setDesc({ status: 'ready', html: res.html, error: '' });
+      } else {
+        setDesc({ status: 'error', html: '', error: res.error });
+      }
+    },
+    [problemId],
+  );
+
+  useEffect(() => {
+    if (!initialDescription && !fetchedOnce.current) {
+      fetchedOnce.current = true;
+      void load(false);
+    }
+  }, [initialDescription, load]);
+
+  const onDividerPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setDragging(true);
+  };
+
+  const onDividerPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragging || !splitRef.current) return;
+    const rect = splitRef.current.getBoundingClientRect();
+    const next = Math.min(MAX_RATIO, Math.max(MIN_RATIO, (event.clientX - rect.left) / rect.width));
+    setDraggedRatio(next);
+  };
+
+  const onDividerPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    setDragging(false);
+    event.currentTarget.releasePointerCapture(event.pointerId);
+    window.localStorage.setItem(SPLIT_STORAGE_KEY, String(ratio));
+  };
+
+  return (
+    <div className="flex h-[calc(100dvh-11.5rem)] min-h-[480px] flex-col gap-3 md:h-[calc(100dvh-7.5rem)]">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <Link
+          href={`/problems/${slug}`}
+          className="rounded-lg border border-panel-border px-2.5 py-1.5 text-xs text-muted transition-colors hover:border-slate-500 hover:text-slate-200"
+        >
+          ← Problem
+        </Link>
+        <h1 className="text-lg font-semibold tracking-tight text-white">{title}</h1>
+        <DifficultyBadge difficulty={difficulty} />
+        <span className="text-xs text-muted">{topicName}</span>
+
+        <div className="ml-auto flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowLog((v) => !v)}
+            aria-expanded={showLog}
+            className={cn(
+              'cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium transition-colors',
+              showLog ? 'bg-accent text-white' : 'bg-accent/90 text-white hover:bg-accent',
+            )}
+          >
+            {showLog ? 'Hide log' : 'Log attempt'}
+          </button>
+          <a
+            href={leetcodeUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="rounded-lg border border-panel-border px-3 py-1.5 text-xs text-slate-200 transition-colors hover:border-slate-500"
+          >
+            LeetCode ↗
+          </a>
+        </div>
+      </div>
+
+      {showLog && (
+        <div className="rounded-xl border border-panel-border bg-panel p-4">
+          <RatePanel
+            problemId={problemId}
+            getScene={() => latestSceneRef.current ?? undefined}
+          />
+        </div>
+      )}
+
+      <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row lg:gap-0">
+        <div className="flex items-center gap-1 lg:hidden" role="tablist" aria-label="Workspace panes">
+          {(['description', 'board'] as const).map((view) => (
+            <button
+              key={view}
+              type="button"
+              role="tab"
+              aria-selected={mobileView === view}
+              onClick={() => setMobileView(view)}
+              className={cn(
+                'cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium capitalize transition-colors',
+                mobileView === view
+                  ? 'bg-accent/20 text-accent'
+                  : 'text-muted hover:text-slate-200',
+              )}
+            >
+              {view}
+            </button>
+          ))}
+        </div>
+
+        <div ref={splitRef} className="flex min-h-0 flex-1 flex-col lg:flex-row">
+          <section
+            aria-label="Problem description"
+            style={{ width: collapsed ? undefined : `${ratio * 100}%` }}
+            className={cn(
+              'flex min-h-0 flex-col overflow-hidden rounded-xl border border-panel-border bg-panel',
+              collapsed && 'lg:hidden',
+              mobileView === 'board' && 'max-lg:hidden',
+              !collapsed && 'lg:mr-3',
+            )}
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-panel-border px-4 py-2">
+              <span className="text-xs font-semibold tracking-wide text-muted uppercase">
+                Description
+              </span>
+              <span className="flex items-center gap-2 text-[11px] text-muted">
+                {desc.status === 'ready' && (
+                  <button
+                    type="button"
+                    onClick={() => void load(true)}
+                    className="cursor-pointer rounded border border-panel-border px-1.5 py-0.5 transition-colors hover:border-slate-500 hover:text-slate-200"
+                  >
+                    Refresh
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setCollapsed(true)}
+                  aria-label="Collapse description"
+                  className="hidden cursor-pointer rounded border border-panel-border px-1.5 py-0.5 transition-colors hover:border-slate-500 hover:text-slate-200 lg:inline-block"
+                >
+                  Collapse ‹
+                </button>
+              </span>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+              {desc.status === 'loading' && (
+                <p className="text-sm text-muted">Loading description from LeetCode…</p>
+              )}
+              {desc.status === 'error' && (
+                <div className="space-y-3">
+                  <p className="text-sm text-rose-300">{desc.error}</p>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void load(true)}
+                      className="cursor-pointer rounded-lg bg-accent/90 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-accent"
+                    >
+                      Retry
+                    </button>
+                    <a
+                      href={leetcodeUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="rounded-lg border border-panel-border px-3 py-1.5 text-xs text-slate-200 transition-colors hover:border-slate-500"
+                    >
+                      Open on LeetCode ↗
+                    </a>
+                  </div>
+                </div>
+              )}
+              {desc.status === 'ready' && (
+                <div
+                  className="problem-description"
+                  dangerouslySetInnerHTML={{ __html: desc.html }}
+                />
+              )}
+            </div>
+          </section>
+
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            onPointerDown={onDividerPointerDown}
+            onPointerMove={onDividerPointerMove}
+            onPointerUp={onDividerPointerUp}
+            className={cn(
+              'hidden w-1.5 shrink-0 cursor-col-resize rounded-full transition-colors lg:block',
+              dragging ? 'bg-accent/70' : 'bg-panel-border hover:bg-accent/40',
+              collapsed && 'lg:hidden',
+            )}
+          />
+
+          <section
+            aria-label="Scratch board"
+            className={cn(
+              'flex min-h-0 flex-1 flex-col',
+              mobileView === 'description' && 'max-lg:hidden',
+            )}
+          >
+            <div className="mb-2 flex items-center gap-2">
+              {collapsed && (
+                <button
+                  type="button"
+                  onClick={() => setCollapsed(false)}
+                  className="hidden cursor-pointer rounded-lg border border-panel-border px-2.5 py-1 text-xs text-muted transition-colors hover:border-slate-500 hover:text-slate-200 lg:block"
+                >
+                  Show description ›
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  if (window.confirm('Clear the board? The current sketch will be erased.')) {
+                    setClearSignal((n) => n + 1);
+                  }
+                }}
+                className="ml-auto cursor-pointer rounded-lg border border-panel-border px-2.5 py-1 text-xs text-muted transition-colors hover:border-rose-500/60 hover:text-rose-300"
+              >
+                Clear board
+              </button>
+            </div>
+            <DesignBoard
+              problemId={problemId}
+              initialScene={initialScene}
+              className="h-full min-h-0"
+              clearSignal={clearSignal}
+              onSceneChange={(scene) => {
+                latestSceneRef.current = scene;
+              }}
+            />
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}

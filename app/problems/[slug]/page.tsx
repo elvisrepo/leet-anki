@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { DifficultyBadge, OutcomeBadge, PremiumBadge, StatusBadge } from '@/components/badges';
+import { AttemptSketch } from '@/components/attempt-sketch';
 import { DesignBoard } from '@/components/design-board';
 import { DesignSession } from '@/components/design-session';
 import { NotesForm } from '@/components/notes-form';
@@ -44,6 +45,14 @@ export default async function ProblemPage({
           </div>
         </div>
         <div className="flex items-center gap-2">
+          {!isDesign && detail.leetcodeUrl && (
+            <Link
+              href={`/problems/${slug}/solve`}
+              className="rounded-lg bg-accent/90 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-accent"
+            >
+              Solve
+            </Link>
+          )}
           {detail.leetcodeUrl && (
             <a
               href={detail.leetcodeUrl}
@@ -116,6 +125,9 @@ export default async function ProblemPage({
                     {attempt.notes && (
                       <span className="min-w-0 flex-1 text-sm text-slate-300">{attempt.notes}</span>
                     )}
+                    <span className="ml-auto shrink-0">
+                      {attempt.hasScene && <AttemptSketch attemptId={attempt.id} />}
+                    </span>
                   </li>
                 ))}
               </ul>
