@@ -1,14 +1,17 @@
-import { and, asc, count, desc, eq, isNull, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import type { DateStr } from './dates';
 import { computeCalendarMonth, type CalendarDayAttempt, type CalendarPayload } from './calendar';
 import type { AnalyticsRow, PatternMasteryRow } from './analytics';
 import type { ExportPayload, ExportProgressRow } from './backup';
+import { entryPreview, validateBlocks, type JournalBlock } from './journal';
 import { db } from './db/client';
 import { classifyTopic, type RoadmapData } from './roadmap';
 import roadmapJson from '../seed/roadmap.json';
 import {
   attempts,
   designBoards,
+  journalAssets,
+  journalEntries,
   problems,
   progress,
   settings,
@@ -176,6 +179,31 @@ export async function getProblemsWithProgress(
     .orderBy(asc(topics.sortOrder), asc(problems.orderInTopic));
 
   return rows.map(mapProblemRow);
+}
+
+export interface ProblemCard {
+  id: number;
+  slug: string;
+  title: string;
+  difficulty: Difficulty;
+  status: Status;
+}
+
+export async function getProblemCards(ids: number[]): Promise<ProblemCard[]> {
+  const unique = [...new Set(ids)].filter((id) => Number.isInteger(id) && id > 0);
+  if (unique.length === 0) return [];
+  const rows = await db
+    .select({
+      id: problems.id,
+      slug: problems.slug,
+      title: problems.title,
+      difficulty: problems.difficulty,
+      status: progress.status,
+    })
+    .from(problems)
+    .leftJoin(progress, eq(progress.problemId, problems.id))
+    .where(inArray(problems.id, unique));
+  return rows.map((row) => ({ ...row, status: row.status ?? 'not_started' }));
 }
 
 export interface TopicSummary {
@@ -822,4 +850,140 @@ export async function saveDesignBoard(problemId: number, scene: unknown): Promis
       target: designBoards.problemId,
       set: { scene, updatedAt: new Date() },
     });
+}
+
+export interface JournalEntryListItem {
+  id: number;
+  entryDate: string;
+  title: string | null;
+  preview: string;
+  blockCount: number;
+  updatedAt: string;
+}
+
+export async function listJournalEntries(): Promise<JournalEntryListItem[]> {
+  const rows = await db
+    .select({
+      id: journalEntries.id,
+      entryDate: journalEntries.entryDate,
+      title: journalEntries.title,
+      blocks: journalEntries.blocks,
+      updatedAt: journalEntries.updatedAt,
+    })
+    .from(journalEntries)
+    .orderBy(desc(journalEntries.entryDate), desc(journalEntries.id));
+
+  return rows.map((r) => ({
+    id: r.id,
+    entryDate: r.entryDate,
+    title: r.title,
+    preview: entryPreview(r.blocks),
+    blockCount: r.blocks.length,
+    updatedAt: r.updatedAt.toISOString(),
+  }));
+}
+
+export interface JournalEntry {
+  id: number;
+  entryDate: string;
+  title: string | null;
+  blocks: JournalBlock[];
+  updatedAt: string;
+}
+
+export async function getJournalEntry(id: number): Promise<JournalEntry | null> {
+  const [row] = await db.select().from(journalEntries).where(eq(journalEntries.id, id));
+  if (!row) return null;
+  const validated = validateBlocks(row.blocks);
+  return {
+    id: row.id,
+    entryDate: row.entryDate,
+    title: row.title,
+    blocks: validated.ok ? validated.blocks : [],
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+export async function createJournalEntry(input: {
+  entryDate: string;
+  title?: string | null;
+  blocks: JournalBlock[];
+}): Promise<number> {
+  const [row] = await db
+    .insert(journalEntries)
+    .values({
+      entryDate: input.entryDate,
+      title: input.title ?? null,
+      blocks: input.blocks,
+    })
+    .returning({ id: journalEntries.id });
+  return row.id;
+}
+
+export async function saveJournalEntry(
+  id: number,
+  input: { title: string | null; blocks: JournalBlock[] },
+): Promise<boolean> {
+  const rows = await db
+    .update(journalEntries)
+    .set({ title: input.title, blocks: input.blocks, updatedAt: new Date() })
+    .where(eq(journalEntries.id, id))
+    .returning({ id: journalEntries.id });
+  return rows.length > 0;
+}
+
+export async function deleteJournalEntry(id: number): Promise<void> {
+  await db.delete(journalEntries).where(eq(journalEntries.id, id));
+}
+
+export async function createJournalAsset(mimeType: string, bytes: Buffer): Promise<number> {
+  const [row] = await db
+    .insert(journalAssets)
+    .values({ mimeType, bytes })
+    .returning({ id: journalAssets.id });
+  return row.id;
+}
+
+export async function getJournalAsset(
+  id: number,
+): Promise<{ mimeType: string; bytes: Buffer } | null> {
+  const [row] = await db
+    .select({ mimeType: journalAssets.mimeType, bytes: journalAssets.bytes })
+    .from(journalAssets)
+    .where(eq(journalAssets.id, id));
+  return row ?? null;
+}
+
+export interface ActivityDraftData {
+  attempts: { title: string; outcome: string }[];
+  totalMinutes: number;
+  successStreak: number;
+}
+
+export async function getActivityDraftData(studyDate: DateStr, today: DateStr): Promise<ActivityDraftData> {
+  const attemptRows = await db
+    .select({
+      title: problems.title,
+      outcome: attempts.outcome,
+      attemptedAt: attempts.attemptedAt,
+      durationSeconds: attempts.durationSeconds,
+    })
+    .from(attempts)
+    .innerJoin(problems, eq(attempts.problemId, problems.id))
+    .where(eq(attempts.studyDate, studyDate))
+    .orderBy(asc(attempts.attemptedAt), asc(attempts.id));
+
+  const dateRows = await db.selectDistinct({ d: attempts.studyDate }).from(attempts);
+  const streaks = computeStreaks(
+    dateRows.map((r) => r.d),
+    today,
+  );
+
+  const totalSeconds = attemptRows.reduce((sum, r) => sum + (r.durationSeconds ?? 0), 0);
+
+  return {
+    attempts: attemptRows.map((r) => ({ title: r.title, outcome: r.outcome })),
+    totalMinutes: Math.round(totalSeconds / 60),
+    successStreak: streaks.current,
+  };
 }

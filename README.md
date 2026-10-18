@@ -28,6 +28,17 @@ Daily email digest (due count, overdue warning, streak) via Resend:
 - Send manually: `pnpm remind` (add `--force` to resend the same day).
 - HTTP trigger: `GET|POST /api/reminders/send` (add `?force=1` to bypass the once-a-day dedupe). Send it at your preferred time with cron/systemd, or deploy and let Vercel Cron fire it — `vercel.json` schedules 16:00 UTC daily (~18:00 Europe/Rome in summer). Protect deployed calls with `CRON_SECRET`.
 
+## Journal
+
+A free-form log of what you did, under the **Journal** tab:
+
+- Entries are dated (multiple per day allowed) with an optional title and an ordered stack of **text**, **code**, **drawing** (Excalidraw), **image**, **video** (YouTube/Vimeo) and **problem** blocks, with reorder/remove controls.
+- Entries with content open in a **read view** (Edit/Done toggles): text blocks render as GitHub-flavored markdown (headings, lists, bold, inline code, tables, links), code blocks are syntax-highlighted (highlight.js) with a language picker in the editor, and problem blocks show a live difficulty/status card linking to the problem page (`+ Problem` searches inline).
+- **Python code blocks are executable**: a `▶ Run` button runs them in your browser via [Pyodide](https://pyodide.org) (loaded from a CDN on first use — needs internet, then browser-cached). stdout/stderr/tracebacks appear under the block; runs are killed after 12s. Output is ephemeral and never saved to the entry.
+- Autosaves as you type or draw (1.5s debounce). Images can be uploaded or pasted anywhere on the editor page, are stored in Postgres (`journal_assets`) and served via `/api/assets/[id]` — 5MB per image, 10MB per entry, 4MB per drawing, 50k characters per code block.
+- "New entry + today's activity" (or "Insert this day's activity" in the editor) pre-fills a text block summarizing that day's attempts: outcomes, minutes logged and streak.
+- Journal entries are not yet part of JSON export/backup or `pnpm reset` (tracked in T605).
+
 ## Backup & reset
 
 - **Export:** Settings → *Export JSON* (or `GET /api/export`). The payload includes settings, progress, attempts and system-design whiteboards (`designBoards`, one entry per board, keyed by problem slug like everything else). Board scenes are capped at 4MB each, matching the whiteboard autosave limit.

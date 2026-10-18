@@ -7,6 +7,7 @@ import { cn } from '@/lib/cn';
 
 const LINKS = [
   { href: '/', label: 'Dashboard', icon: 'grid' },
+  { href: '/journal', label: 'Journal', icon: 'book' },
   { href: '/problems', label: 'Problems', icon: 'list' },
   { href: '/review', label: 'Review', icon: 'rotate' },
   { href: '/interview', label: 'Interview', icon: 'timer' },
@@ -26,6 +27,12 @@ const ICON_PATHS: Record<IconName, React.ReactNode> = {
     </>
   ),
   list: <path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" />,
+  book: (
+    <>
+      <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4a2 2 0 0 0-2-2H6.5A2.5 2.5 0 0 0 4 4.5v15Z" />
+      <path d="M20 17v5H6.5a2.5 2.5 0 0 1 0-5" />
+    </>
+  ),
   rotate: <path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6" />,
   timer: (
     <>

@@ -1,21 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import dynamic from 'next/dynamic';
 import { saveBoard } from '@/app/actions';
-import '@excalidraw/excalidraw/index.css';
-
-const Excalidraw = dynamic(
-  () => import('@excalidraw/excalidraw').then((mod) => mod.Excalidraw),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="flex h-full items-center justify-center text-sm text-muted">
-        Loading board…
-      </div>
-    ),
-  },
-);
+import { ExcalidrawCanvas } from '@/components/excalidraw-canvas';
 
 export function DesignBoard({
   problemId,
@@ -26,9 +13,6 @@ export function DesignBoard({
 }) {
   const [status, setStatus] = useState<'idle' | 'dirty' | 'saving' | 'saved' | 'error'>('idle');
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastSavedRef = useRef<string>(
-    JSON.stringify((initialScene as { elements?: unknown } | null)?.elements ?? []),
-  );
   const pendingRef = useRef<unknown | null>(null);
 
   const flush = () => {
@@ -53,15 +37,9 @@ export function DesignBoard({
 
   return (
     <div className="relative h-[560px] overflow-hidden rounded-lg border border-panel-border">
-      <Excalidraw
-        theme="dark"
-        initialData={{
-          elements: initialElements as never,
-        }}
+      <ExcalidrawCanvas
+        initialElements={initialElements as unknown[]}
         onChange={(elements) => {
-          const json = JSON.stringify(elements);
-          if (json === lastSavedRef.current) return;
-          lastSavedRef.current = json;
           pendingRef.current = {
             type: 'excalidraw',
             version: 2,

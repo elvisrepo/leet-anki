@@ -1,0 +1,275 @@
+/**
+ * Journal model (rich entries made of blocks) — pure types + helpers.
+ * No I/O, safe to unit test.
+ */
+
+export interface TextBlock {
+  id: string;
+  type: 'text';
+  text: string;
+}
+
+export interface BoardBlock {
+  id: string;
+  type: 'board';
+  scene: unknown;
+}
+
+export interface ImageBlock {
+  id: string;
+  type: 'image';
+  assetId: number;
+}
+
+export interface EmbedBlock {
+  id: string;
+  type: 'embed';
+  url: string;
+}
+
+export interface CodeBlock {
+  id: string;
+  type: 'code';
+  language: string;
+  code: string;
+}
+
+export interface ProblemBlock {
+  id: string;
+  type: 'problem';
+  problemId: number;
+}
+
+export type JournalBlock = TextBlock | BoardBlock | ImageBlock | EmbedBlock | CodeBlock | ProblemBlock;
+
+export const MAX_BLOCKS = 200;
+export const MAX_IMAGE_BYTES = 5_000_000;
+export const MAX_ENTRY_BYTES = 10_000_000;
+export const MAX_TEXT_CHARS = 200_000;
+export const MAX_BOARD_BYTES = 4_000_000;
+export const MAX_CODE_CHARS = 50_000;
+export const MAX_LANGUAGE_CHARS = 24;
+
+export const CODE_LANGUAGES = [
+  'plaintext',
+  'javascript',
+  'typescript',
+  'jsx',
+  'tsx',
+  'python',
+  'java',
+  'cpp',
+  'c',
+  'csharp',
+  'go',
+  'rust',
+  'ruby',
+  'php',
+  'kotlin',
+  'swift',
+  'sql',
+  'bash',
+  'json',
+  'yaml',
+  'html',
+  'css',
+] as const;
+
+export const IMAGE_MIME_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif'];
+
+function newId(): string {
+  return crypto.randomUUID();
+}
+
+export function newTextBlock(text = ''): TextBlock {
+  return { id: newId(), type: 'text', text };
+}
+
+export function newBoardBlock(): BoardBlock {
+  return { id: newId(), type: 'board', scene: null };
+}
+
+export function newImageBlock(assetId: number): ImageBlock {
+  return { id: newId(), type: 'image', assetId };
+}
+
+export function newEmbedBlock(url: string): EmbedBlock {
+  return { id: newId(), type: 'embed', url };
+}
+
+export function newCodeBlock(language = 'plaintext', code = ''): CodeBlock {
+  return { id: newId(), type: 'code', language, code };
+}
+
+export function newProblemBlock(problemId: number): ProblemBlock {
+  return { id: newId(), type: 'problem', problemId };
+}
+
+export interface EmbedInfo {
+  kind: 'youtube' | 'vimeo';
+  embedUrl: string;
+}
+
+const YOUTUBE_ID = /^[A-Za-z0-9_-]{6,20}$/;
+const VIMEO_ID = /^\d{5,12}$/;
+
+export function parseEmbed(rawUrl: string): EmbedInfo | null {
+  let url: URL;
+  try {
+    url = new URL(rawUrl.trim());
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+
+  const host = url.hostname.replace(/^www\./, '').replace(/^m\./, '');
+
+  if (host === 'youtu.be') {
+    const id = url.pathname.slice(1).split('/')[0];
+    return id && YOUTUBE_ID.test(id)
+      ? { kind: 'youtube', embedUrl: `https://www.youtube.com/embed/${id}` }
+      : null;
+  }
+  if (host === 'youtube.com' || host === 'music.youtube.com') {
+    const v = url.searchParams.get('v');
+    if (v && YOUTUBE_ID.test(v)) {
+      return { kind: 'youtube', embedUrl: `https://www.youtube.com/embed/${v}` };
+    }
+    const parts = url.pathname.split('/').filter(Boolean);
+    if ((parts[0] === 'shorts' || parts[0] === 'embed') && parts[1] && YOUTUBE_ID.test(parts[1])) {
+      return { kind: 'youtube', embedUrl: `https://www.youtube.com/embed/${parts[1]}` };
+    }
+    return null;
+  }
+  if (host === 'vimeo.com') {
+    const id = url.pathname.split('/').filter(Boolean)[0];
+    return id && VIMEO_ID.test(id)
+      ? { kind: 'vimeo', embedUrl: `https://player.vimeo.com/video/${id}` }
+      : null;
+  }
+  return null;
+}
+
+export type BlocksValidation = { ok: true; blocks: JournalBlock[] } | { ok: false; error: string };
+
+export function validateBlocks(input: unknown): BlocksValidation {
+  if (!Array.isArray(input)) return { ok: false, error: 'Blocks must be an array' };
+  if (input.length > MAX_BLOCKS) return { ok: false, error: `Too many blocks (max ${MAX_BLOCKS})` };
+  if (JSON.stringify(input).length > MAX_ENTRY_BYTES) {
+    return { ok: false, error: 'Entry is too large to save' };
+  }
+
+  const blocks: JournalBlock[] = [];
+  for (const [i, raw] of input.entries()) {
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+      return { ok: false, error: `blocks[${i}] must be an object` };
+    }
+    const block = raw as Record<string, unknown>;
+    if (typeof block.id !== 'string' || block.id.length === 0 || block.id.length > 64) {
+      return { ok: false, error: `blocks[${i}].id must be a short string` };
+    }
+    switch (block.type) {
+      case 'text': {
+        if (typeof block.text !== 'string') {
+          return { ok: false, error: `blocks[${i}].text must be a string` };
+        }
+        if (block.text.length > MAX_TEXT_CHARS) {
+          return { ok: false, error: `blocks[${i}].text is too long` };
+        }
+        blocks.push({ id: block.id, type: 'text', text: block.text });
+        break;
+      }
+      case 'board': {
+        if (
+          block.scene !== null &&
+          (typeof block.scene !== 'object' || Array.isArray(block.scene))
+        ) {
+          return { ok: false, error: `blocks[${i}].scene must be an object` };
+        }
+        if (block.scene !== null && JSON.stringify(block.scene).length > MAX_BOARD_BYTES) {
+          return { ok: false, error: `blocks[${i}].scene exceeds the 4MB board limit` };
+        }
+        blocks.push({ id: block.id, type: 'board', scene: block.scene });
+        break;
+      }
+      case 'image': {
+        if (!Number.isInteger(block.assetId) || (block.assetId as number) <= 0) {
+          return { ok: false, error: `blocks[${i}].assetId must be a positive integer` };
+        }
+        blocks.push({ id: block.id, type: 'image', assetId: block.assetId as number });
+        break;
+      }
+      case 'embed': {
+        if (typeof block.url !== 'string' || block.url.length > 2048) {
+          return { ok: false, error: `blocks[${i}].url must be a string` };
+        }
+        blocks.push({ id: block.id, type: 'embed', url: block.url });
+        break;
+      }
+      case 'code': {
+        if (typeof block.language !== 'string' || block.language.length > MAX_LANGUAGE_CHARS) {
+          return { ok: false, error: `blocks[${i}].language must be a short string` };
+        }
+        if (typeof block.code !== 'string') {
+          return { ok: false, error: `blocks[${i}].code must be a string` };
+        }
+        if (block.code.length > MAX_CODE_CHARS) {
+          return { ok: false, error: `blocks[${i}].code is too long` };
+        }
+        blocks.push({ id: block.id, type: 'code', language: block.language, code: block.code });
+        break;
+      }
+      case 'problem': {
+        if (!Number.isInteger(block.problemId) || (block.problemId as number) <= 0) {
+          return { ok: false, error: `blocks[${i}].problemId must be a positive integer` };
+        }
+        blocks.push({ id: block.id, type: 'problem', problemId: block.problemId as number });
+        break;
+      }
+      default:
+        return { ok: false, error: `blocks[${i}].type is unknown` };
+    }
+  }
+  return { ok: true, blocks };
+}
+
+const OUTCOME_LABELS: Record<string, string> = {
+  independent: 'solved',
+  hints: 'with hints',
+  solution: 'saw solution',
+  fail: 'failed',
+};
+
+export function composeActivityDraft(input: {
+  attempts: { title: string; outcome: string }[];
+  totalMinutes: number;
+  successStreak: number;
+}): string {
+  if (input.attempts.length === 0) return '';
+  const shown = input.attempts
+    .slice(0, 6)
+    .map((a) => `${a.title} (${OUTCOME_LABELS[a.outcome] ?? a.outcome})`);
+  const extra = input.attempts.length - shown.length;
+  const list = extra > 0 ? `${shown.join(', ')} and ${extra} more` : shown.join(', ');
+  const time = input.totalMinutes > 0 ? ` · ${input.totalMinutes} min logged` : '';
+  const streak = input.successStreak > 1 ? ` · streak ${input.successStreak}` : '';
+  const noun = input.attempts.length === 1 ? 'problem' : 'problems';
+  return `${input.attempts.length} ${noun}: ${list}${time}${streak}.`;
+}
+
+export function entryPreview(blocks: JournalBlock[], maxChars = 120): string {
+  for (const block of blocks) {
+    if (block.type === 'text' && block.text.trim()) {
+      const flat = block.text.trim().replace(/\s+/g, ' ');
+      return flat.length > maxChars ? `${flat.slice(0, maxChars - 1)}…` : flat;
+    }
+  }
+  const first = blocks[0];
+  if (!first) return '';
+  if (first.type === 'board') return 'Drawing';
+  if (first.type === 'image') return 'Image';
+  if (first.type === 'embed') return 'Embedded video';
+  if (first.type === 'code') return 'Code snippet';
+  if (first.type === 'problem') return 'Linked problem';
+  return '';
+}
