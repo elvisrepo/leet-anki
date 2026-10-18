@@ -40,6 +40,7 @@ export function ImportExport() {
       if (applied.ok) {
         setResult(
           `Imported ${applied.progress} progress rows and ${applied.attempts} attempts` +
+            (applied.boards !== undefined ? ` and ${applied.boards} design boards` : '') +
             (applied.skippedSlugs.length > 0
               ? ` · skipped ${applied.skippedSlugs.length} unknown problem(s)`
               : ''),
@@ -60,7 +61,8 @@ export function ImportExport() {
           <Button variant="secondary">Export JSON</Button>
         </a>
         <span className="text-xs text-muted">
-          Progress, attempts and settings — keyed by problem slug, portable across databases.
+          Progress, attempts, settings and design boards — keyed by problem slug, portable across
+          databases.
         </span>
       </div>
 
@@ -81,10 +83,15 @@ export function ImportExport() {
             <div className="mt-1 text-muted">
               Exported {new Date(state.preview.exportedAt).toLocaleString()} ·{' '}
               {state.preview.summary.progress} progress rows · {state.preview.summary.attempts}{' '}
-              attempts · timezone {state.preview.summary.settings.timezone}
+              attempts ·{' '}
+              {state.preview.summary.boards !== undefined
+                ? `${state.preview.summary.boards} design boards · `
+                : ''}
+              timezone {state.preview.summary.settings.timezone}
             </div>
             <p className="mt-2 text-amber-300">
-              Import replaces all current progress and attempts (settings included).
+              Import replaces all current progress and attempts (settings included)
+              {state.preview.summary.boards !== undefined ? ', and design boards' : ''}.
             </p>
             <div className="mt-3 flex items-center gap-3">
               <Button size="sm" onClick={confirmImport} disabled={pending}>

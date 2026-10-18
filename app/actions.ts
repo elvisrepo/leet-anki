@@ -275,7 +275,7 @@ export async function updateSettings(formData: FormData): Promise<UpdateSettings
 const PASS_COOKIE = 'leet_anki_pass';
 
 export type PreviewImportResult =
-  | { ok: true; summary: { progress: number; attempts: number; settings: { timezone: string; dailyNewTarget: number; dailyReviewCap: number; theme: string } }; exportedAt: string }
+  | { ok: true; summary: { progress: number; attempts: number; boards?: number; settings: { timezone: string; dailyNewTarget: number; dailyReviewCap: number; theme: string } }; exportedAt: string }
   | { ok: false; errors: string[] };
 
 export async function previewImport(raw: string): Promise<PreviewImportResult> {
@@ -285,7 +285,7 @@ export async function previewImport(raw: string): Promise<PreviewImportResult> {
 }
 
 export type ApplyImportResult =
-  | { ok: true; progress: number; attempts: number; skippedSlugs: string[] }
+  | { ok: true; progress: number; attempts: number; boards?: number; skippedSlugs: string[] }
   | { ok: false; errors: string[] };
 
 export async function applyImport(raw: string): Promise<ApplyImportResult> {

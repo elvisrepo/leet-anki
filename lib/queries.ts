@@ -536,6 +536,16 @@ export async function getExportPayload(): Promise<ExportPayload> {
     .innerJoin(problems, eq(attempts.problemId, problems.id))
     .orderBy(asc(problems.slug), asc(attempts.attemptedAt), asc(attempts.id));
 
+  const boardRows = await db
+    .select({
+      slug: problems.slug,
+      scene: designBoards.scene,
+      updatedAt: designBoards.updatedAt,
+    })
+    .from(designBoards)
+    .innerJoin(problems, eq(designBoards.problemId, problems.id))
+    .orderBy(asc(problems.slug));
+
   const s = settingsRow ?? {
     timezone: 'America/Los_Angeles',
     dailyNewTarget: 2,
@@ -579,12 +589,19 @@ export async function getExportPayload(): Promise<ExportPayload> {
       durationSeconds: r.durationSeconds ?? null,
       notes: r.notes ?? null,
     })),
+    designBoards: boardRows.map((r) => ({
+      problemSlug: r.slug,
+      scene: r.scene as Record<string, unknown>,
+      updatedAt: r.updatedAt.toISOString(),
+    })),
   };
 }
 
 export interface ImportResult {
   progress: number;
   attempts: number;
+  /** Undefined when the backup has no designBoards field (existing boards untouched). */
+  boards?: number;
   skippedSlugs: string[];
 }
 
@@ -648,6 +665,26 @@ export async function applyImportPayload(payload: ExportPayload): Promise<Import
       await tx.insert(attempts).values(attemptValues.slice(i, i + CHUNK));
     }
 
+    let boards = 0;
+    if (payload.designBoards !== undefined) {
+      await tx.delete(designBoards);
+      for (const row of payload.designBoards) {
+        const problemId = idBySlug.get(row.problemSlug);
+        if (!problemId) {
+          skipped.add(row.problemSlug);
+          continue;
+        }
+        await tx
+          .insert(designBoards)
+          .values({ problemId, scene: row.scene, updatedAt: new Date(row.updatedAt) })
+          .onConflictDoUpdate({
+            target: designBoards.problemId,
+            set: { scene: row.scene, updatedAt: new Date(row.updatedAt) },
+          });
+        boards++;
+      }
+    }
+
     await tx
       .insert(settings)
       .values({ id: 1, ...payload.settings })
@@ -656,6 +693,7 @@ export async function applyImportPayload(payload: ExportPayload): Promise<Import
     return {
       progress: progressValues.length,
       attempts: attemptValues.length,
+      ...(payload.designBoards !== undefined ? { boards } : {}),
       skippedSlugs: [...skipped],
     };
   });

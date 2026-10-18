@@ -41,17 +41,26 @@ export interface ExportAttemptRow {
   notes: string | null;
 }
 
+export interface ExportBoardRow {
+  problemSlug: string;
+  scene: Record<string, unknown>;
+  updatedAt: string;
+}
+
 export interface ExportPayload {
   version: 1;
   exportedAt: string;
   settings: ExportSettings;
   progress: ExportProgressRow[];
   attempts: ExportAttemptRow[];
+  designBoards?: ExportBoardRow[];
 }
 
 export interface ImportSummary {
   progress: number;
   attempts: number;
+  /** Undefined when the backup predates design boards (import leaves existing boards untouched). */
+  boards?: number;
   settings: ExportSettings;
 }
 
@@ -151,6 +160,27 @@ export function validateExport(input: unknown): ValidationResult {
     });
   }
 
+  if (input.designBoards !== undefined) {
+    if (!Array.isArray(input.designBoards)) {
+      push('designBoards must be an array');
+    } else {
+      input.designBoards.forEach((row: unknown, i: number) => {
+        if (!isRecord(row)) return push(`designBoards[${i}] must be an object`);
+        if (typeof row.problemSlug !== 'string') {
+          push(`designBoards[${i}].problemSlug must be a string`);
+        }
+        if (!isRecord(row.scene)) {
+          push(`designBoards[${i}].scene must be an object`);
+        } else if (JSON.stringify(row.scene).length > 4_000_000) {
+          push(`designBoards[${i}].scene exceeds the 4MB board limit`);
+        }
+        if (!isIsoTimestamp(row.updatedAt)) {
+          push(`designBoards[${i}].updatedAt must be an ISO timestamp`);
+        }
+      });
+    }
+  }
+
   if (errors.length > 0) return { ok: false, errors };
   return { ok: true, payload: input as unknown as ExportPayload };
 }
@@ -169,6 +199,7 @@ export function summarize(payload: ExportPayload): ImportSummary {
   return {
     progress: payload.progress.length,
     attempts: payload.attempts.length,
+    boards: payload.designBoards === undefined ? undefined : payload.designBoards.length,
     settings: payload.settings,
   };
 }
