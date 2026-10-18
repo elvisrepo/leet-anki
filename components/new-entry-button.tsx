@@ -4,8 +4,9 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { createEntry } from '@/app/actions';
 import { Button } from '@/components/ui';
+import { cn } from '@/lib/cn';
 
-export function NewEntryButton({ today }: { today: string }) {
+export function NewEntryButton({ today, compact = false }: { today: string; compact?: boolean }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -23,10 +24,10 @@ export function NewEntryButton({ today }: { today: string }) {
   };
 
   return (
-    <div className="flex flex-col items-end gap-1">
+    <div className={cn('flex flex-col gap-1', compact ? 'items-start' : 'items-end')}>
       <div className="flex items-center gap-2">
         <Button variant="secondary" size="sm" disabled={pending} onClick={() => create(true)}>
-          {pending ? 'Creating…' : "New entry + today's activity"}
+          {pending ? 'Creating…' : compact ? 'New entry + activity' : "New entry + today's activity"}
         </Button>
         <Button size="sm" disabled={pending} onClick={() => create(false)}>
           New entry

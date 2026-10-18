@@ -329,6 +329,14 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
 - **Acceptance:**
   - [ ] Dashboard quick-write box; reminder email links to today's entry
 
+### T607 — Journal calendar
+- **Scope:** Browse and filter entries by date from the journal list page.
+- **Acceptance:**
+  - [x] Month grid on /journal with per-day entry markers; prev/next month + a "Today" reset button
+  - [x] Clicking a day filters the list to that day; "Show all" clears the filter
+  - [x] An empty past day offers New entry buttons (with/without that day's activity draft) dated that day
+  - As built: pure helpers `monthKeyOf` / `shiftMonthKey` / `computeJournalMonth` in `lib/journal.ts`, client component `components/journal-browser.tsx` (calendar card sticky next to the entry cards on wide screens, future days disabled). Month switching is client-side over the already-fetched entry list — no extra queries. `NewEntryButton` gained a `compact` variant. E2E: `check-journal-calendar.js` covers select → create dated entry → day filter → show all → delete → back to empty; canonical journal e2e also asserts today's cell gets marked.
+
 ---
 
 ## Blocked on decisions
