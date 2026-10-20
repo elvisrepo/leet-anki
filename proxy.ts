@@ -7,7 +7,7 @@ export function proxy(request: NextRequest) {
   if (!passcode) return NextResponse.next();
 
   const { pathname } = request.nextUrl;
-  if (pathname === '/login' || pathname === '/api/reminders/send') return NextResponse.next();
+  if (pathname === '/login') return NextResponse.next();
 
   if (request.cookies.get(PASS_COOKIE)?.value === passcode) {
     return NextResponse.next();
