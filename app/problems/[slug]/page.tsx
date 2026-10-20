@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { DifficultyBadge, OutcomeBadge, PremiumBadge, StatusBadge } from '@/components/badges';
+import { AttemptAudio } from '@/components/attempt-audio';
 import { AttemptCode } from '@/components/attempt-code';
 import { AttemptSketch } from '@/components/attempt-sketch';
 import { DesignBoard } from '@/components/design-board';
@@ -141,6 +142,12 @@ export default async function ProblemPage({
                       </span>
                     )}
                     <span className="ml-auto flex shrink-0 items-center gap-2">
+                      {attempt.recordingId !== null && (
+                        <AttemptAudio
+                          recordingId={attempt.recordingId}
+                          durationSeconds={attempt.recordingDurationSeconds}
+                        />
+                      )}
                       {attempt.hasCode && <AttemptCode attemptId={attempt.id} />}
                       {attempt.hasScene && <AttemptSketch attemptId={attempt.id} />}
                     </span>

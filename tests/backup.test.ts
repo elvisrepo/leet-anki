@@ -127,6 +127,54 @@ describe('validateExport', () => {
     expect(validateExport(notArray).ok).toBe(false);
   });
 
+  it('accepts audio on attempts and rejects malformed audio', () => {
+    const bytes = Buffer.from('fake-webm-audio').toString('base64');
+    const withAudio = {
+      ...samplePayload(),
+      attempts: [
+        {
+          ...samplePayload().attempts[0],
+          audio: { mimeType: 'audio/webm;codecs=opus', durationSeconds: 90, bytes },
+        },
+      ],
+    };
+    const accepted = validateExport(withAudio);
+    expect(accepted.ok).toBe(true);
+
+    const badMime = {
+      ...withAudio,
+      attempts: [
+        {
+          ...withAudio.attempts[0],
+          audio: { ...withAudio.attempts[0].audio, mimeType: 'video/webm' },
+        },
+      ],
+    };
+    expect(validateExport(badMime).ok).toBe(false);
+
+    const badDuration = {
+      ...withAudio,
+      attempts: [
+        {
+          ...withAudio.attempts[0],
+          audio: { ...withAudio.attempts[0].audio, durationSeconds: 0 },
+        },
+      ],
+    };
+    expect(validateExport(badDuration).ok).toBe(false);
+
+    const badBytes = {
+      ...withAudio,
+      attempts: [
+        {
+          ...withAudio.attempts[0],
+          audio: { ...withAudio.attempts[0].audio, bytes: 'not base64!!' },
+        },
+      ],
+    };
+    expect(validateExport(badBytes).ok).toBe(false);
+  });
+
   it('rejects board scenes over the 4MB cap', () => {
     const payload = {
       ...samplePayload(),

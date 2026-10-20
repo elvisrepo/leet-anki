@@ -126,6 +126,62 @@ describe.skipIf(!hasDb)('export → wipe → import round trip', () => {
     }
   });
 
+  it('round-trips audio attached to an attempt', async () => {
+    const { getExportPayload, applyImportPayload } = await import('../lib/queries');
+    const { db } = await import('../lib/db/client');
+    const { attemptRecordings, attempts, problems } = await import('../lib/db/schema');
+
+    const first = await getExportPayload();
+    const [problem] = await db
+      .select({ id: problems.id })
+      .from(problems)
+      .orderBy(problems.id)
+      .limit(1);
+    const bytes = Buffer.from('round-trip-audio-bytes');
+    const attemptedAt = new Date('2026-01-03T04:05:06.000Z');
+
+    try {
+      const [attempt] = await db
+        .insert(attempts)
+        .values({
+          problemId: problem.id,
+          attemptedAt,
+          studyDate: '2026-01-03',
+          outcome: 'independent',
+          notes: 'audio-roundtrip-test',
+        })
+        .returning({ id: attempts.id });
+      await db.insert(attemptRecordings).values({
+        problemId: problem.id,
+        attemptId: attempt.id,
+        mimeType: 'audio/webm;codecs=opus',
+        durationSeconds: 45,
+        bytes,
+      });
+
+      const withAudio = await getExportPayload();
+      const exported = withAudio.attempts.find((row) => row.notes === 'audio-roundtrip-test');
+      expect(exported?.audio).toMatchObject({
+        mimeType: 'audio/webm;codecs=opus',
+        durationSeconds: 45,
+      });
+      expect(Buffer.from(exported!.audio!.bytes, 'base64').equals(bytes)).toBe(true);
+
+      const result = await applyImportPayload(withAudio);
+      expect(result.attempts).toBe(withAudio.attempts.length);
+
+      const second = await getExportPayload();
+      const restored = second.attempts.find((row) => row.notes === 'audio-roundtrip-test');
+      expect(restored?.audio).toMatchObject({
+        mimeType: 'audio/webm;codecs=opus',
+        durationSeconds: 45,
+      });
+      expect(Buffer.from(restored!.audio!.bytes, 'base64').equals(bytes)).toBe(true);
+    } finally {
+      await applyImportPayload(first);
+    }
+  });
+
   it('round-trips journal entries and image assets with remapped asset ids', async () => {
     const {
       getExportPayload,

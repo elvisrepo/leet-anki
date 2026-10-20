@@ -10,6 +10,8 @@ erDiagram
     topics ||--o{ problems : "topic_id (cascade)"
     problems ||--o| progress : "problem_id (cascade)"
     problems ||--o{ attempts : "problem_id (cascade)"
+    problems ||--o{ attempt_recordings : "problem_id (cascade)"
+    attempts ||--o| attempt_recordings : "attempt_id (cascade)"
     problems ||--o| design_boards : "problem_id (cascade)"
     problems ||--o| problem_descriptions : "problem_id (cascade)"
     problems ||--o| problem_code : "problem_id (cascade)"
@@ -66,6 +68,16 @@ erDiagram
         text notes
         text code "Python solution snapshot"
         jsonb scene "Excalidraw snapshot of the solve board"
+    }
+
+    attempt_recordings {
+        serial id PK
+        integer problem_id FK
+        integer attempt_id FK "unique; null while an unattached draft"
+        text mime_type
+        integer duration_seconds
+        bytea bytes
+        timestamptz created_at
     }
 
     settings {
@@ -132,6 +144,7 @@ erDiagram
 
 - `progress`, `design_boards`, `problem_descriptions` and `problem_code` are 1:1 with `problems` (the FK is their PK).
 - `attempts.scene` holds a per-attempt snapshot of the solve workspace board taken at log time; `design_boards.scene` is the single live board per problem. `attempts.code` holds the Python solution snapshot from the editor at log time, and `attempts.duration_seconds` the timer time spent.
+- `attempt_recordings` stores optional narration: one recording per attempt (`attempt_id` unique), or an unattached draft while recording/uploading. Audio bytes live in Postgres; recordings are capped at 60MB / 2h. Unattached drafts are deleted on discard and swept after 7 days; attached recordings cascade with their attempt.
 - `journal_entries.blocks` is JSON (no relational tables); `image` blocks reference `journal_assets.id`, validated in application code — there is no DB foreign key.
 - `settings` and `reminder_log` have no relations.
-- Indexes: `progress_next_review_date_idx`, `attempts_problem_idx (problem_id, attempted_at)`, `attempts_study_date_idx`, `journal_entries_entry_date_idx`.
+- Indexes: `progress_next_review_date_idx`, `attempts_problem_idx (problem_id, attempted_at)`, `attempts_study_date_idx`, `attempt_recordings_problem_idx`, `attempt_recordings_attempt_unique (attempt_id)`, `journal_entries_entry_date_idx`.

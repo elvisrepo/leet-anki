@@ -23,6 +23,12 @@ export type Difficulty = (typeof difficultyEnum.enumValues)[number];
 export type Outcome = (typeof outcomeEnum.enumValues)[number];
 export type Status = (typeof statusEnum.enumValues)[number];
 
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType() {
+    return 'bytea';
+  },
+});
+
 export const topics = pgTable('topics', {
   id: serial('id').primaryKey(),
   slug: text('slug').notNull().unique(),
@@ -101,6 +107,26 @@ export const attempts = pgTable(
   ],
 );
 
+/** Audio narration captured in the solve workspace and attached when the attempt is logged. */
+export const attemptRecordings = pgTable(
+  'attempt_recordings',
+  {
+    id: serial('id').primaryKey(),
+    problemId: integer('problem_id')
+      .notNull()
+      .references(() => problems.id, { onDelete: 'cascade' }),
+    attemptId: integer('attempt_id').references(() => attempts.id, { onDelete: 'cascade' }),
+    mimeType: text('mime_type').notNull(),
+    durationSeconds: integer('duration_seconds').notNull(),
+    bytes: bytea('bytes').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique('attempt_recordings_attempt_unique').on(t.attemptId),
+    index('attempt_recordings_problem_idx').on(t.problemId),
+  ],
+);
+
 export const settings = pgTable('settings', {
   id: integer('id').primaryKey().default(1),
   timezone: text('timezone').notNull().default('America/Los_Angeles'),
@@ -159,12 +185,6 @@ export const journalEntries = pgTable(
   },
   (t) => [index('journal_entries_entry_date_idx').on(t.entryDate)],
 );
-
-const bytea = customType<{ data: Buffer; driverData: Buffer }>({
-  dataType() {
-    return 'bytea';
-  },
-});
 
 export const journalAssets = pgTable('journal_assets', {
   id: serial('id').primaryKey(),

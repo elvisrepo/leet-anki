@@ -3,6 +3,11 @@
  * Pure validation + shaping — no I/O, safe to unit test.
  */
 
+import {
+  isSupportedAudioMime,
+  MAX_RECORDING_BASE64_CHARS,
+  MAX_RECORDING_SECONDS,
+} from './audio';
 import { IMAGE_MIME_TYPES, MAX_IMAGE_BYTES, validateBlocks, type JournalBlock } from './journal';
 
 export type ExportOutcome = 'independent' | 'hints' | 'solution' | 'fail';
@@ -34,6 +39,13 @@ export interface ExportProgressRow {
   repetitions?: number;
 }
 
+export interface ExportAttemptAudio {
+  mimeType: string;
+  durationSeconds: number;
+  /** Base64-encoded audio bytes. */
+  bytes: string;
+}
+
 export interface ExportAttemptRow {
   problemSlug: string;
   attemptedAt: string;
@@ -45,6 +57,8 @@ export interface ExportAttemptRow {
   code?: string | null;
   /** Excalidraw snapshot; absent on backups created before attempt scene snapshots were exported. */
   scene?: Record<string, unknown> | null;
+  /** Narration attached to this attempt; absent on backups created before audio. */
+  audio?: ExportAttemptAudio | null;
 }
 
 export interface ExportBoardRow {
@@ -198,6 +212,35 @@ export function validateExport(input: unknown): ValidationResult {
           push(`attempts[${i}].scene must be null or an object`);
         } else if (isRecord(row.scene) && JSON.stringify(row.scene).length > 4_000_000) {
           push(`attempts[${i}].scene exceeds the 4MB board limit`);
+        }
+      }
+      if (row.audio !== undefined && row.audio !== null) {
+        if (!isRecord(row.audio)) {
+          push(`attempts[${i}].audio must be null or an object`);
+        } else {
+          if (
+            typeof row.audio.mimeType !== 'string' ||
+            !isSupportedAudioMime(row.audio.mimeType)
+          ) {
+            push(`attempts[${i}].audio.mimeType is not a supported audio type`);
+          }
+          if (
+            typeof row.audio.durationSeconds !== 'number' ||
+            !Number.isInteger(row.audio.durationSeconds) ||
+            row.audio.durationSeconds <= 0 ||
+            row.audio.durationSeconds > MAX_RECORDING_SECONDS
+          ) {
+            push(`attempts[${i}].audio.durationSeconds is out of range`);
+          }
+          if (
+            typeof row.audio.bytes !== 'string' ||
+            row.audio.bytes.length % 4 !== 0 ||
+            !BASE64_RE.test(row.audio.bytes)
+          ) {
+            push(`attempts[${i}].audio.bytes must be base64`);
+          } else if (row.audio.bytes.length > MAX_RECORDING_BASE64_CHARS) {
+            push(`attempts[${i}].audio exceeds the 60MB recording limit`);
+          }
         }
       }
     });

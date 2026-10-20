@@ -1,0 +1,482 @@
+'use client';
+
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type Ref,
+} from 'react';
+import { MAX_RECORDING_SECONDS } from '@/lib/audio';
+import { cn } from '@/lib/cn';
+import { formatTimerClock } from '@/lib/solve-timer';
+
+type Phase = 'idle' | 'requesting' | 'recording' | 'processing' | 'ready' | 'error';
+
+export interface AudioRecordingSelection {
+  id: number | null;
+  error?: string;
+}
+
+export interface AudioRecorderHandle {
+  /** Stop an in-progress recording, upload it if needed, and return the draft id for logAttempt. */
+  getRecordingId: () => Promise<AudioRecordingSelection>;
+  /** Clear local state after a successful log; the server recording is now attached. */
+  clearAfterLog: () => void;
+  /** Stop recording and delete an uploaded-but-unattached recording. */
+  clearDraft: () => void;
+}
+
+const MIME_CANDIDATES = [
+  'audio/webm;codecs=opus',
+  'audio/webm',
+  'audio/ogg;codecs=opus',
+  'audio/ogg',
+  'audio/mp4',
+];
+
+function microphoneError(error: unknown): string {
+  if (error instanceof DOMException) {
+    if (error.name === 'NotAllowedError' || error.name === 'SecurityError') {
+      return 'Microphone permission denied';
+    }
+    if (error.name === 'NotFoundError') return 'No microphone found';
+  }
+  return 'Could not start the microphone';
+}
+
+function uploadError(): string {
+  return 'Could not upload the recording. Try again.';
+}
+
+function createRecorder(stream: MediaStream, mimeType: string | undefined): MediaRecorder {
+  if (mimeType) {
+    try {
+      return new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 48_000 });
+    } catch {
+      try {
+        return new MediaRecorder(stream, { mimeType });
+      } catch {
+        // fall through to the browser default
+      }
+    }
+  }
+  return new MediaRecorder(stream);
+}
+
+export function AudioRecorder({
+  problemId,
+  ref,
+}: {
+  problemId: number;
+  ref?: Ref<AudioRecorderHandle>;
+}) {
+  const [phase, setPhaseState] = useState<Phase>('idle');
+  const [elapsed, setElapsedState] = useState(0);
+  const [previewUrl, setPreviewUrlState] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const phaseRef = useRef<Phase>('idle');
+  const elapsedRef = useRef(0);
+  const previewUrlRef = useRef<string | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const blobRef = useRef<Blob | null>(null);
+  const serverIdRef = useRef<number | null>(null);
+  const attachedRef = useRef(false);
+  const disposedRef = useRef(false);
+  const startedAtRef = useRef<number | null>(null);
+  const stopResolveRef = useRef<((blob: Blob | null) => void) | null>(null);
+  const stopPromiseRef = useRef<Promise<Blob | null> | null>(null);
+  const uploadPromiseRef = useRef<Promise<AudioRecordingSelection> | null>(null);
+
+  const setPhase = useCallback((next: Phase) => {
+    phaseRef.current = next;
+    setPhaseState(next);
+  }, []);
+
+  const setElapsed = useCallback((next: number) => {
+    elapsedRef.current = next;
+    setElapsedState(next);
+  }, []);
+
+  const setPreviewUrl = useCallback((next: string | null) => {
+    if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+    previewUrlRef.current = next;
+    setPreviewUrlState(next);
+  }, []);
+
+  const stopStream = useCallback(() => {
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+  }, []);
+
+  const resetLocal = useCallback(() => {
+    const recorder = recorderRef.current;
+    if (recorder) {
+      recorder.onstop = null;
+      recorder.ondataavailable = null;
+      recorder.onerror = null;
+      if (recorder.state !== 'inactive') {
+        try {
+          recorder.stop();
+        } catch {
+          // already stopped
+        }
+      }
+    }
+    recorderRef.current = null;
+    stopStream();
+    setPreviewUrl(null);
+    chunksRef.current = [];
+    blobRef.current = null;
+    serverIdRef.current = null;
+    startedAtRef.current = null;
+    stopResolveRef.current = null;
+    stopPromiseRef.current = null;
+    uploadPromiseRef.current = null;
+    setElapsed(0);
+    setError('');
+    setPhase('idle');
+  }, [setElapsed, setPhase, setPreviewUrl, stopStream]);
+
+  const deleteServerDraft = useCallback((id: number) => {
+    void fetch(`/api/recordings/${id}`, { method: 'DELETE', keepalive: true }).catch(() => {});
+  }, []);
+
+  const start = useCallback(async () => {
+    if (
+      phaseRef.current === 'requesting' ||
+      phaseRef.current === 'recording' ||
+      phaseRef.current === 'processing'
+    ) {
+      return;
+    }
+    if (
+      typeof MediaRecorder === 'undefined' ||
+      !navigator.mediaDevices?.getUserMedia
+    ) {
+      setError('Recording is not supported in this browser');
+      setPhase('error');
+      return;
+    }
+    if (serverIdRef.current !== null) {
+      deleteServerDraft(serverIdRef.current);
+      serverIdRef.current = null;
+    }
+    setPreviewUrl(null);
+    blobRef.current = null;
+    attachedRef.current = false;
+    stopPromiseRef.current = null;
+    uploadPromiseRef.current = null;
+    setError('');
+    setPhase('requesting');
+
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (err) {
+      if (disposedRef.current) return;
+      setError(microphoneError(err));
+      setPhase('error');
+      return;
+    }
+    if (disposedRef.current) {
+      stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
+
+    streamRef.current = stream;
+    const mimeType = MIME_CANDIDATES.find((type) => MediaRecorder.isTypeSupported(type));
+    let recorder: MediaRecorder;
+    try {
+      recorder = createRecorder(stream, mimeType);
+    } catch {
+      stopStream();
+      setError('Could not start the recorder');
+      setPhase('error');
+      return;
+    }
+
+    recorderRef.current = recorder;
+    chunksRef.current = [];
+    recorder.ondataavailable = (event) => {
+      if (event.data.size > 0) chunksRef.current.push(event.data);
+    };
+    recorder.onerror = () => {
+      stopStream();
+      blobRef.current = null;
+      stopPromiseRef.current = null;
+      const resolve = stopResolveRef.current;
+      stopResolveRef.current = null;
+      resolve?.(null);
+      setError('Recording failed. Try again.');
+      setPhase('error');
+    };
+    recorder.onstop = () => {
+      stopStream();
+      const chunks = chunksRef.current;
+      chunksRef.current = [];
+      const blob = new Blob(chunks, {
+        type: recorder.mimeType || mimeType || 'audio/webm',
+      });
+      blobRef.current = blob.size > 0 ? blob : null;
+      stopPromiseRef.current = null;
+
+      if (blob.size > 0) {
+        setPreviewUrl(URL.createObjectURL(blob));
+        setPhase('ready');
+      } else {
+        setError('No audio was captured. Try again.');
+        setPhase('error');
+      }
+
+      const resolve = stopResolveRef.current;
+      stopResolveRef.current = null;
+      resolve?.(blob.size > 0 ? blob : null);
+    };
+
+    startedAtRef.current = Date.now();
+    setElapsed(0);
+    setPhase('recording');
+    recorder.start(1000);
+  }, [
+    deleteServerDraft,
+    setElapsed,
+    setPhase,
+    setPreviewUrl,
+    stopStream,
+  ]);
+
+  const stop = useCallback(() => {
+    const recorder = recorderRef.current;
+    if (!recorder || recorder.state === 'inactive') return;
+    setPhase('processing');
+    try {
+      recorder.stop();
+    } catch {
+      setError('Could not stop the recording');
+      setPhase('error');
+    }
+  }, [setPhase]);
+
+  useEffect(() => {
+    if (phase !== 'recording') return;
+    const tick = () => {
+      if (startedAtRef.current === null) return;
+      const next = Math.max(0, Math.floor((Date.now() - startedAtRef.current) / 1000));
+      setElapsed(next);
+      if (next >= MAX_RECORDING_SECONDS) stop();
+    };
+    tick();
+    const interval = setInterval(tick, 250);
+    return () => clearInterval(interval);
+  }, [phase, setElapsed, stop]);
+
+  useEffect(() => {
+    disposedRef.current = false;
+    return () => {
+      disposedRef.current = true;
+      const recorder = recorderRef.current;
+      if (recorder) {
+        recorder.onstop = null;
+        recorder.ondataavailable = null;
+        recorder.onerror = null;
+        if (recorder.state !== 'inactive') {
+          try {
+            recorder.stop();
+          } catch {
+            // already stopped
+          }
+        }
+      }
+      stopStream();
+      if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+      const id = serverIdRef.current;
+      if (id !== null && !attachedRef.current) deleteServerDraft(id);
+    };
+  }, [deleteServerDraft, problemId, stopStream]);
+
+  const stopAndGetBlob = useCallback(async (): Promise<Blob | null> => {
+    if (blobRef.current) return blobRef.current;
+    if (stopPromiseRef.current) return stopPromiseRef.current;
+    const recorder = recorderRef.current;
+    if (!recorder || recorder.state === 'inactive') return null;
+
+    stopPromiseRef.current = new Promise<Blob | null>((resolve) => {
+      stopResolveRef.current = resolve;
+    });
+    setPhase('processing');
+    try {
+      recorder.stop();
+    } catch {
+      stopPromiseRef.current = null;
+      stopResolveRef.current = null;
+      return null;
+    }
+    return stopPromiseRef.current;
+  }, [setPhase]);
+
+  const upload = useCallback(
+    async (blob: Blob): Promise<AudioRecordingSelection> => {
+      const durationSeconds = Math.max(
+        1,
+        Math.min(MAX_RECORDING_SECONDS, elapsedRef.current),
+      );
+      try {
+        const response = await fetch('/api/recordings', {
+          method: 'POST',
+          headers: {
+            'Content-Type': blob.type || 'audio/webm',
+            'X-Problem-Id': String(problemId),
+            'X-Recording-Duration': String(durationSeconds),
+          },
+          body: blob,
+        });
+        const data = (await response.json().catch(() => ({}))) as {
+          recordingId?: unknown;
+          error?: unknown;
+        };
+        if (!response.ok || !Number.isInteger(data.recordingId)) {
+          return {
+            id: null,
+            error: typeof data.error === 'string' ? data.error : uploadError(),
+          };
+        }
+        serverIdRef.current = data.recordingId as number;
+        return { id: data.recordingId as number };
+      } catch {
+        return { id: null, error: uploadError() };
+      }
+    },
+    [problemId],
+  );
+
+  const getRecordingId = useCallback(async (): Promise<AudioRecordingSelection> => {
+    let blob = blobRef.current;
+    if (!blob) blob = await stopAndGetBlob();
+    if (!blob) return { id: null };
+    if (serverIdRef.current !== null) return { id: serverIdRef.current };
+    if (uploadPromiseRef.current) return uploadPromiseRef.current;
+
+    const promise = upload(blob);
+    uploadPromiseRef.current = promise;
+    const result = await promise;
+    uploadPromiseRef.current = null;
+    return result;
+  }, [stopAndGetBlob, upload]);
+
+  const clearAfterLog = useCallback(() => {
+    attachedRef.current = true;
+    resetLocal();
+  }, [resetLocal]);
+
+  const clearDraft = useCallback(() => {
+    const id = serverIdRef.current;
+    resetLocal();
+    if (id !== null) deleteServerDraft(id);
+  }, [deleteServerDraft, resetLocal]);
+
+  useImperativeHandle(
+    ref,
+    () => ({ getRecordingId, clearAfterLog, clearDraft }),
+    [clearAfterLog, clearDraft, getRecordingId],
+  );
+
+  return (
+    <div
+      role="group"
+      aria-label="Audio recording"
+      data-testid="audio-recorder"
+      className={cn(
+        'flex items-center gap-1.5 rounded-lg border bg-panel px-1.5 py-1 text-xs',
+        phase === 'recording' || phase === 'processing'
+          ? 'border-rose-500/50'
+          : 'border-panel-border',
+      )}
+    >
+      {phase === 'idle' && (
+        <button
+          type="button"
+          data-testid="audio-record-button"
+          onClick={() => void start()}
+          className="flex cursor-pointer items-center gap-1.5 rounded px-1.5 py-0.5 text-[11px] font-medium text-slate-300 transition-colors hover:bg-white/5 hover:text-slate-100"
+        >
+          <span className="size-2 rounded-full bg-rose-500" aria-hidden="true" />
+          Record
+        </button>
+      )}
+
+      {phase === 'requesting' && (
+        <span className="px-1 text-[11px] text-muted">Mic permissions…</span>
+      )}
+
+      {phase === 'recording' && (
+        <>
+          <span className="size-2 animate-pulse rounded-full bg-rose-500" aria-hidden="true" />
+          <span
+            role="timer"
+            aria-label="Recording time"
+            data-testid="audio-elapsed"
+            className="min-w-10 text-center font-mono text-sm tabular-nums text-slate-100"
+          >
+            {formatTimerClock(elapsed)}
+          </span>
+          <button
+            type="button"
+            data-testid="audio-stop-button"
+            onClick={stop}
+            className="cursor-pointer rounded border border-panel-border px-1.5 py-0.5 text-[11px] text-muted transition-colors hover:border-rose-500/60 hover:text-rose-300"
+          >
+            Stop
+          </button>
+        </>
+      )}
+
+      {phase === 'processing' && (
+        <span className="px-1 text-[11px] text-muted">Saving audio…</span>
+      )}
+
+      {phase === 'ready' && previewUrl && (
+        <>
+          <audio
+            data-testid="audio-preview"
+            controls
+            preload="metadata"
+            src={previewUrl}
+            className="h-8 w-40 max-w-full"
+          />
+          <button
+            type="button"
+            data-testid="audio-discard-button"
+            onClick={clearDraft}
+            aria-label="Discard recording"
+            title="Discard recording"
+            className="cursor-pointer rounded px-1.5 py-0.5 text-sm leading-none text-muted transition-colors hover:text-rose-300"
+          >
+            ×
+          </button>
+        </>
+      )}
+
+      {phase === 'error' && (
+        <>
+          <span
+            className="max-w-36 truncate text-[11px] text-rose-300"
+            title={error}
+          >
+            {error}
+          </span>
+          <button
+            type="button"
+            onClick={() => void start()}
+            className="cursor-pointer rounded border border-panel-border px-1.5 py-0.5 text-[11px] text-slate-300 transition-colors hover:border-accent hover:text-accent"
+          >
+            Retry
+          </button>
+        </>
+      )}
+    </div>
+  );
+}

@@ -146,6 +146,7 @@ async function main() {
     .innerJoin(schema.topics, eq(schema.problems.topicId, schema.topics.id))
     .orderBy(asc(schema.topics.sortOrder), asc(schema.problems.orderInTopic));
 
+  await db.delete(schema.attemptRecordings);
   await db.delete(schema.attempts);
   await db.delete(schema.progress);
 

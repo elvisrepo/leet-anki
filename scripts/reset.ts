@@ -17,17 +17,19 @@ async function main() {
   const db = drizzle(client, { schema });
 
   const [attemptsBefore] = await db.select({ n: count() }).from(schema.attempts);
+  const [recordingsBefore] = await db.select({ n: count() }).from(schema.attemptRecordings);
   const [progressBefore] = await db.select({ n: count() }).from(schema.progress);
   const [remindersBefore] = await db.select({ n: count() }).from(schema.reminderLog);
   const [boardsKept] = await db.select({ n: count() }).from(schema.designBoards);
   const [journalKept] = await db.select({ n: count() }).from(schema.journalEntries);
 
+  await db.delete(schema.attemptRecordings);
   await db.delete(schema.attempts);
   await db.delete(schema.progress);
   await db.delete(schema.reminderLog);
 
   console.log(
-    `Cleared ${attemptsBefore.n} attempts, ${progressBefore.n} progress rows and ${remindersBefore.n} reminder log rows. Kept ${boardsKept.n} design boards and ${journalKept.n} journal entries; problems, topics and settings untouched.`,
+    `Cleared ${attemptsBefore.n} attempts, ${recordingsBefore.n} recordings, ${progressBefore.n} progress rows and ${remindersBefore.n} reminder log rows. Kept ${boardsKept.n} design boards and ${journalKept.n} journal entries; problems, topics and settings untouched.`,
   );
 
   await client.end();

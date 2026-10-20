@@ -3,6 +3,7 @@
 import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { logAttempt, type LogAttemptResult } from '@/app/actions';
+import type { AudioRecordingSelection } from '@/components/audio-recorder';
 import { cn } from '@/lib/cn';
 import type { Outcome } from '@/lib/db/schema';
 
@@ -38,12 +39,14 @@ export function RatePanel({
   getScene,
   getCode,
   getDurationSeconds,
+  getRecordingId,
   onLogged,
 }: {
   problemId: number;
   getScene?: () => unknown;
   getCode?: () => string | undefined;
   getDurationSeconds?: () => number | undefined;
+  getRecordingId?: () => Promise<AudioRecordingSelection>;
   onLogged?: () => void;
 }) {
   const router = useRouter();
@@ -53,15 +56,36 @@ export function RatePanel({
 
   const log = (outcome: Outcome) => {
     startTransition(async () => {
-      const scene = getScene?.();
-      const code = getCode?.();
-      const durationSeconds = getDurationSeconds?.();
-      const res = await logAttempt({ problemId, outcome, note, scene, code, durationSeconds });
-      setResult(res);
-      if (res.ok) {
-        onLogged?.();
-        setNote('');
-        router.refresh();
+      try {
+        let recordingId: number | undefined;
+        if (getRecordingId) {
+          const recording = await getRecordingId();
+          if (recording.error) {
+            setResult({ ok: false, error: recording.error });
+            return;
+          }
+          recordingId = recording.id ?? undefined;
+        }
+        const scene = getScene?.();
+        const code = getCode?.();
+        const durationSeconds = getDurationSeconds?.();
+        const res = await logAttempt({
+          problemId,
+          outcome,
+          note,
+          scene,
+          code,
+          durationSeconds,
+          recordingId,
+        });
+        setResult(res);
+        if (res.ok) {
+          onLogged?.();
+          setNote('');
+          router.refresh();
+        }
+      } catch {
+        setResult({ ok: false, error: 'Could not prepare the audio recording. Try again.' });
       }
     });
   };

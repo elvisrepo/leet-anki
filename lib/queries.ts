@@ -1,14 +1,15 @@
-import { and, asc, count, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNull, lt, sql, type SQL } from 'drizzle-orm';
 import type { DateStr } from './dates';
 import { computeCalendarMonth, type CalendarDayAttempt, type CalendarPayload } from './calendar';
 import type { AnalyticsRow, PatternMasteryRow } from './analytics';
-import type { ExportPayload, ExportProgressRow } from './backup';
+import type { ExportAttemptAudio, ExportPayload, ExportProgressRow } from './backup';
 import { sceneHasElements } from './design';
 import { entryPreview, newTextBlock, validateBlocks, type JournalBlock } from './journal';
 import { db } from './db/client';
 import { classifyTopic, type RoadmapData } from './roadmap';
 import roadmapJson from '../seed/roadmap.json';
 import {
+  attemptRecordings,
   attempts,
   designBoards,
   journalAssets,
@@ -556,6 +557,7 @@ export async function getExportPayload(): Promise<ExportPayload> {
 
   const attemptRows = await db
     .select({
+      id: attempts.id,
       slug: problems.slug,
       attemptedAt: attempts.attemptedAt,
       studyDate: attempts.studyDate,
@@ -568,6 +570,21 @@ export async function getExportPayload(): Promise<ExportPayload> {
     .from(attempts)
     .innerJoin(problems, eq(attempts.problemId, problems.id))
     .orderBy(asc(problems.slug), asc(attempts.attemptedAt), asc(attempts.id));
+
+  const recordingRows = await db
+    .select({
+      attemptId: attemptRecordings.attemptId,
+      mimeType: attemptRecordings.mimeType,
+      durationSeconds: attemptRecordings.durationSeconds,
+      bytes: attemptRecordings.bytes,
+    })
+    .from(attemptRecordings);
+
+  const recordingByAttempt = new Map(
+    recordingRows
+      .filter((row): row is typeof row & { attemptId: number } => row.attemptId !== null)
+      .map((row) => [row.attemptId, row]),
+  );
 
   const boardRows = await db
     .select({
@@ -630,16 +647,27 @@ export async function getExportPayload(): Promise<ExportPayload> {
       intervalDays: r.intervalDays,
       repetitions: r.repetitions,
     })),
-    attempts: attemptRows.map((r) => ({
-      problemSlug: r.slug,
-      attemptedAt: r.attemptedAt.toISOString(),
-      studyDate: r.studyDate,
-      outcome: r.outcome,
-      durationSeconds: r.durationSeconds ?? null,
-      notes: r.notes ?? null,
-      code: r.code ?? null,
-      scene: (r.scene as Record<string, unknown> | null) ?? null,
-    })),
+    attempts: attemptRows.map((r) => {
+      const recording = recordingByAttempt.get(r.id);
+      const audio: ExportAttemptAudio | null = recording
+        ? {
+            mimeType: recording.mimeType,
+            durationSeconds: recording.durationSeconds,
+            bytes: Buffer.from(recording.bytes).toString('base64'),
+          }
+        : null;
+      return {
+        problemSlug: r.slug,
+        attemptedAt: r.attemptedAt.toISOString(),
+        studyDate: r.studyDate,
+        outcome: r.outcome,
+        durationSeconds: r.durationSeconds ?? null,
+        notes: r.notes ?? null,
+        code: r.code ?? null,
+        scene: (r.scene as Record<string, unknown> | null) ?? null,
+        audio,
+      };
+    }),
     designBoards: boardRows.map((r) => ({
       problemSlug: r.slug,
       scene: r.scene as Record<string, unknown>,
@@ -676,6 +704,7 @@ export async function applyImportPayload(payload: ExportPayload): Promise<Import
     const problemRows = await tx.select({ id: problems.id, slug: problems.slug }).from(problems);
     const idBySlug = new Map(problemRows.map((r) => [r.slug, r.id]));
 
+    await tx.delete(attemptRecordings);
     await tx.delete(attempts);
     await tx.delete(progress);
 
@@ -706,7 +735,10 @@ export async function applyImportPayload(payload: ExportPayload): Promise<Import
       });
     }
 
-    const attemptValues = [];
+    const attemptValues: {
+      values: typeof attempts.$inferInsert;
+      audio?: ExportAttemptAudio | null;
+    }[] = [];
     for (const row of payload.attempts) {
       const problemId = idBySlug.get(row.problemSlug);
       if (!problemId) {
@@ -714,14 +746,17 @@ export async function applyImportPayload(payload: ExportPayload): Promise<Import
         continue;
       }
       attemptValues.push({
-        problemId,
-        attemptedAt: new Date(row.attemptedAt),
-        studyDate: row.studyDate,
-        outcome: row.outcome,
-        durationSeconds: row.durationSeconds,
-        notes: row.notes,
-        code: row.code ?? null,
-        scene: row.scene ?? null,
+        values: {
+          problemId,
+          attemptedAt: new Date(row.attemptedAt),
+          studyDate: row.studyDate,
+          outcome: row.outcome,
+          durationSeconds: row.durationSeconds,
+          notes: row.notes,
+          code: row.code ?? null,
+          scene: row.scene ?? null,
+        },
+        audio: row.audio ?? null,
       });
     }
 
@@ -729,8 +764,20 @@ export async function applyImportPayload(payload: ExportPayload): Promise<Import
     for (let i = 0; i < progressValues.length; i += CHUNK) {
       await tx.insert(progress).values(progressValues.slice(i, i + CHUNK));
     }
-    for (let i = 0; i < attemptValues.length; i += CHUNK) {
-      await tx.insert(attempts).values(attemptValues.slice(i, i + CHUNK));
+    for (const entry of attemptValues) {
+      const [inserted] = await tx
+        .insert(attempts)
+        .values(entry.values)
+        .returning({ id: attempts.id });
+      if (entry.audio) {
+        await tx.insert(attemptRecordings).values({
+          problemId: entry.values.problemId,
+          attemptId: inserted.id,
+          mimeType: entry.audio.mimeType,
+          durationSeconds: entry.audio.durationSeconds,
+          bytes: Buffer.from(entry.audio.bytes, 'base64'),
+        });
+      }
     }
 
     let boards = 0;
@@ -862,6 +909,8 @@ export interface AttemptTimelineEntry {
   notes: string | null;
   hasScene: boolean;
   hasCode: boolean;
+  recordingId: number | null;
+  recordingDurationSeconds: number | null;
 }
 
 export interface ProblemDetail extends ProblemListItem {
@@ -896,8 +945,11 @@ export async function getProblemDetail(slug: string): Promise<ProblemDetail | nu
         notes: attempts.notes,
         hasScene: sql<boolean>`${attempts.scene} is not null`,
         hasCode: sql<boolean>`${attempts.code} is not null`,
+        recordingId: attemptRecordings.id,
+        recordingDurationSeconds: attemptRecordings.durationSeconds,
       })
       .from(attempts)
+      .leftJoin(attemptRecordings, eq(attemptRecordings.attemptId, attempts.id))
       .where(eq(attempts.problemId, row.id))
       .orderBy(desc(attempts.attemptedAt))
       .limit(50),
@@ -952,6 +1004,66 @@ export async function getAttemptCode(attemptId: number): Promise<string | null> 
     .where(eq(attempts.id, attemptId));
   const code = row?.code ?? null;
   return code && code.trim() ? code : null;
+}
+
+export interface AttemptRecordingData {
+  mimeType: string;
+  durationSeconds: number;
+  bytes: Buffer;
+}
+
+export async function createAttemptRecording(input: {
+  problemId: number;
+  mimeType: string;
+  durationSeconds: number;
+  bytes: Buffer;
+}): Promise<number> {
+  const [row] = await db
+    .insert(attemptRecordings)
+    .values(input)
+    .returning({ id: attemptRecordings.id });
+  return row.id;
+}
+
+/** Fetch a recording's bytes for streaming playback. */
+export async function getAttemptRecording(id: number): Promise<AttemptRecordingData | null> {
+  const [row] = await db
+    .select({
+      mimeType: attemptRecordings.mimeType,
+      durationSeconds: attemptRecordings.durationSeconds,
+      bytes: attemptRecordings.bytes,
+    })
+    .from(attemptRecordings)
+    .where(eq(attemptRecordings.id, id));
+  return row ?? null;
+}
+
+/** Delete a recording only while it is still unattached (used when re-recording/discarding). */
+export async function deleteAttemptRecordingDraft(id: number): Promise<boolean> {
+  const rows = await db
+    .delete(attemptRecordings)
+    .where(and(eq(attemptRecordings.id, id), isNull(attemptRecordings.attemptId)))
+    .returning({ id: attemptRecordings.id });
+  return rows.length > 0;
+}
+
+/** Remove old unattached recordings for a problem, e.g. after a browser crash before logging. */
+export async function deleteStaleAttemptRecordingDrafts(
+  problemId: number,
+  olderThanMs = 7 * 24 * 60 * 60 * 1000,
+): Promise<number> {
+  const cutoff = new Date(Date.now() - olderThanMs);
+  const rows = await db
+    .delete(attemptRecordings)
+    .where(
+      and(
+        eq(attemptRecordings.problemId, problemId),
+        isNull(attemptRecordings.attemptId),
+        lt(attemptRecordings.createdAt, cutoff),
+      ),
+    )
+    .returning({ id: attemptRecordings.id });
+  return rows.length;
 }
 
 export interface CachedDescription {

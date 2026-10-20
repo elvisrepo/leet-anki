@@ -3,9 +3,16 @@
 import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/client';
-import { attempts, progress, settings, type Outcome, type Status } from '@/lib/db/schema';
+import {
+  attemptRecordings,
+  attempts,
+  progress,
+  settings,
+  type Outcome,
+  type Status,
+} from '@/lib/db/schema';
 import { parseAndValidate, summarize, type ImportSummary } from '@/lib/backup';
 import { todayInTz } from '@/lib/dates';
 import {
@@ -57,6 +64,8 @@ export type LogAttemptResult =
     }
   | { ok: false; error: string };
 
+class RecordingUnavailableError extends Error {}
+
 export async function logAttempt(input: {
   problemId: number;
   outcome: Outcome;
@@ -64,6 +73,7 @@ export async function logAttempt(input: {
   scene?: unknown;
   code?: string;
   durationSeconds?: number;
+  recordingId?: number;
 }): Promise<LogAttemptResult> {
   if (!Number.isInteger(input.problemId) || input.problemId <= 0) {
     return { ok: false, error: 'Invalid problem id' };
@@ -92,6 +102,12 @@ export async function logAttempt(input: {
       input.durationSeconds > MAX_TIMER_SECONDS)
   ) {
     return { ok: false, error: 'Invalid duration' };
+  }
+  if (
+    input.recordingId !== undefined &&
+    (!Number.isInteger(input.recordingId) || input.recordingId <= 0)
+  ) {
+    return { ok: false, error: 'Invalid recording' };
   }
 
   try {
@@ -144,17 +160,35 @@ export async function logAttempt(input: {
 
       const now = new Date();
 
-      await tx.insert(attempts).values({
-        problemId: input.problemId,
-        attemptedAt: now,
-        studyDate: today,
-        outcome: input.outcome,
-        durationSeconds:
-          input.durationSeconds !== undefined ? Math.round(input.durationSeconds) : null,
-        notes: note,
-        code,
-        scene,
-      });
+      const [attempt] = await tx
+        .insert(attempts)
+        .values({
+          problemId: input.problemId,
+          attemptedAt: now,
+          studyDate: today,
+          outcome: input.outcome,
+          durationSeconds:
+            input.durationSeconds !== undefined ? Math.round(input.durationSeconds) : null,
+          notes: note,
+          code,
+          scene,
+        })
+        .returning({ id: attempts.id });
+
+      if (input.recordingId !== undefined) {
+        const attached = await tx
+          .update(attemptRecordings)
+          .set({ attemptId: attempt.id })
+          .where(
+            and(
+              eq(attemptRecordings.id, input.recordingId),
+              eq(attemptRecordings.problemId, input.problemId),
+              isNull(attemptRecordings.attemptId),
+            ),
+          )
+          .returning({ id: attemptRecordings.id });
+        if (attached.length === 0) throw new RecordingUnavailableError();
+      }
 
       await tx
         .insert(progress)
@@ -210,6 +244,9 @@ export async function logAttempt(input: {
       mastered: result.status === 'mastered',
     };
   } catch (error) {
+    if (error instanceof RecordingUnavailableError) {
+      return { ok: false, error: 'The audio recording is no longer available. Try again.' };
+    }
     console.error('logAttempt failed', error);
     return { ok: false, error: 'Could not record the attempt. Try again.' };
   }

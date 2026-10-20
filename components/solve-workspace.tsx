@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { ensureProblemDescription } from '@/app/actions';
+import { AudioRecorder, type AudioRecorderHandle } from '@/components/audio-recorder';
 import { DifficultyBadge } from '@/components/badges';
 import { DesignBoard } from '@/components/design-board';
 import { PythonCodePane, type PythonCodePaneHandle } from '@/components/python-code-pane';
@@ -108,6 +109,7 @@ export function SolveWorkspace({
   const fetchedOnce = useRef(false);
   const latestSceneRef = useRef<unknown>(null);
   const timerRef = useRef<SolveTimerHandle | null>(null);
+  const audioRef = useRef<AudioRecorderHandle | null>(null);
   const codeRef = useRef<PythonCodePaneHandle | null>(null);
 
   const load = useCallback(
@@ -192,11 +194,12 @@ export function SolveWorkspace({
 
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           <SolveTimer
-            key={problemId}
+            key={`timer-${problemId}`}
             ref={timerRef}
             problemId={problemId}
             leetcodeUrl={leetcodeUrl}
           />
+          <AudioRecorder key={`audio-${problemId}`} ref={audioRef} problemId={problemId} />
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -228,7 +231,11 @@ export function SolveWorkspace({
             getScene={() => latestSceneRef.current ?? undefined}
             getCode={() => codeRef.current?.getCode()}
             getDurationSeconds={() => timerRef.current?.getElapsedSeconds()}
-            onLogged={() => timerRef.current?.stop()}
+            getRecordingId={() => audioRef.current?.getRecordingId() ?? Promise.resolve({ id: null })}
+            onLogged={() => {
+              timerRef.current?.stop();
+              audioRef.current?.clearAfterLog();
+            }}
           />
         </div>
       )}
