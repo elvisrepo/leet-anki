@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { DifficultyBadge } from '@/components/badges';
 import { CalendarWidget } from '@/components/calendar';
 import { Countdown } from '@/components/countdown';
+import { JournalQuickWrite } from '@/components/journal-quick-write';
 import { RoadmapGraph } from '@/components/roadmap-graph';
 import { Card, CardTitle, EmptyState, Ring } from '@/components/ui';
 import { monthOf } from '@/lib/calendar';
@@ -14,6 +15,7 @@ import {
 import {
   getCalendarPayload,
   getDashboardSummary,
+  getJournalEntryByDate,
   getRoadmap,
   getSettings,
   getTodayQueue,
@@ -25,11 +27,12 @@ export default async function DashboardPage() {
   const appSettings = await getSettings();
   const today = todayInTz(appSettings.timezone);
   const { year, month } = monthOf(today);
-  const [summary, queue, roadmap, calendar] = await Promise.all([
+  const [summary, queue, roadmap, calendar, todayEntry] = await Promise.all([
     getDashboardSummary(today),
     getTodayQueue(today, appSettings.dailyReviewCap, appSettings.dailyNewTarget),
     getRoadmap(today),
     getCalendarPayload(today, year, month),
+    getJournalEntryByDate(today),
   ]);
 
   const previewReviews = queue.reviews.slice(0, 6);
@@ -192,6 +195,8 @@ export default async function DashboardPage() {
               </div>
             </div>
           </Card>
+
+          <JournalQuickWrite todayEntryId={todayEntry?.id ?? null} />
 
           <Card>
             <CalendarWidget initial={calendar} />

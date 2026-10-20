@@ -16,6 +16,7 @@ import {
   validateBlocks,
 } from '@/lib/journal';
 import {
+  appendQuickJournalText,
   applyImportPayload,
   createJournalAsset,
   createJournalEntry,
@@ -392,6 +393,31 @@ export async function createEntry(input: {
   } catch (error) {
     console.error('createEntry failed', error);
     return { ok: false, error: 'Could not create the entry. Try again.' };
+  }
+}
+
+export type QuickWriteResult =
+  | { ok: true; id: number; created: boolean }
+  | { ok: false; error: string };
+
+/** Dashboard quick-write: append a text block to today's journal entry (creating it if needed). */
+export async function quickWriteEntry(input: { text: string }): Promise<QuickWriteResult> {
+  const text = input.text?.trim();
+  if (!text) return { ok: false, error: 'Write something first.' };
+  if (text.length > 4000) return { ok: false, error: 'Keep it to 4000 characters or fewer.' };
+
+  try {
+    const appSettings = await getSettings();
+    const today = todayInTz(appSettings.timezone);
+    const result = await appendQuickJournalText(today, text);
+    if (!result) return { ok: false, error: 'Could not add to the journal. Try again.' };
+    revalidatePath('/');
+    revalidatePath('/journal');
+    revalidatePath(`/journal/${result.id}`);
+    return { ok: true, id: result.id, created: result.created };
+  } catch (error) {
+    console.error('quickWriteEntry failed', error);
+    return { ok: false, error: 'Could not add to the journal. Try again.' };
   }
 }
 

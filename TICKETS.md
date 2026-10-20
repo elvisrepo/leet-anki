@@ -324,10 +324,12 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
   - [x] Orphaned image assets cleaned up when a block/entry is deleted
   - As built: `ExportPayload.journalEntries` + `journalAssets` (optional fields, so older backups leave the journal untouched on import); `applyImportPayload` wipes+reinserts assets first and remaps `assetId` references in image blocks; `deleteOrphanJournalAssets` sweeps unreferenced assets on entry delete and when a save removes image blocks; validation cross-checks that every image block has its asset in the backup.
 
-### T606 — Journal integrations (open)
+### T606 — Journal integrations (open, email link deferred)
 - **Scope:** Journal touchpoints in the rest of the app.
 - **Acceptance:**
-  - [ ] Dashboard quick-write box; reminder email links to today's entry
+  - [x] Dashboard quick-write box
+  - [ ] Reminder email links to today's entry (deferred by user — reminders work is parked)
+  - As built: `appendQuickJournalText` + `getJournalEntryByDate` in `lib/queries.ts` append a text block to the day's newest entry (creating the entry when missing); `quickWriteEntry` action revalidates `/`, `/journal` and the entry; `components/journal-quick-write.tsx` on the dashboard (⌘/Ctrl+Enter, success state with Open link, "Today's entry →" link once one exists). Tests: `journal-quick-write-db.test.ts` (create → append → newest-entry targeting). E2E `check-journal-quick-write.js`: dashboard create → link → append → editor shows both notes; DB restored afterwards.
 
 ### T607 — Journal calendar
 - **Scope:** Browse and filter entries by date from the journal list page.

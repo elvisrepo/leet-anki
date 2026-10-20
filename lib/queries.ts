@@ -4,7 +4,7 @@ import { computeCalendarMonth, type CalendarDayAttempt, type CalendarPayload } f
 import type { AnalyticsRow, PatternMasteryRow } from './analytics';
 import type { ExportPayload, ExportProgressRow } from './backup';
 import { sceneHasElements } from './design';
-import { entryPreview, validateBlocks, type JournalBlock } from './journal';
+import { entryPreview, newTextBlock, validateBlocks, type JournalBlock } from './journal';
 import { db } from './db/client';
 import { classifyTopic, type RoadmapData } from './roadmap';
 import roadmapJson from '../seed/roadmap.json';
@@ -1056,6 +1056,41 @@ export async function saveJournalEntry(
     if ([...before].some((assetId) => !after.has(assetId))) await deleteOrphanJournalAssets();
   }
   return rows.length > 0;
+}
+
+export interface JournalEntryByDate {
+  id: number;
+  title: string | null;
+  blocks: JournalBlock[];
+}
+
+/** The most recently created entry for a date (a day may hold several entries). */
+export async function getJournalEntryByDate(entryDate: string): Promise<JournalEntryByDate | null> {
+  const [row] = await db
+    .select({ id: journalEntries.id, title: journalEntries.title, blocks: journalEntries.blocks })
+    .from(journalEntries)
+    .where(eq(journalEntries.entryDate, entryDate))
+    .orderBy(desc(journalEntries.createdAt), desc(journalEntries.id))
+    .limit(1);
+  if (!row) return null;
+  const validated = validateBlocks(row.blocks);
+  return { id: row.id, title: row.title, blocks: validated.ok ? validated.blocks : [] };
+}
+
+/** Append a text block to the date's latest entry, creating that entry when missing. */
+export async function appendQuickJournalText(
+  entryDate: string,
+  text: string,
+): Promise<{ id: number; created: boolean } | null> {
+  const existing = await getJournalEntryByDate(entryDate);
+  if (existing) {
+    const validated = validateBlocks([...existing.blocks, newTextBlock(text)]);
+    if (!validated.ok) return null;
+    await saveJournalEntry(existing.id, { title: existing.title, blocks: validated.blocks });
+    return { id: existing.id, created: false };
+  }
+  const id = await createJournalEntry({ entryDate, title: null, blocks: [newTextBlock(text)] });
+  return { id, created: true };
 }
 
 export async function deleteJournalEntry(id: number): Promise<void> {

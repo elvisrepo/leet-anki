@@ -37,6 +37,7 @@ A free-form log of what you did, under the **Journal** tab:
 - **Python code blocks are executable**: a `▶ Run` button runs them in your browser via [Pyodide](https://pyodide.org) (loaded from a CDN on first use — needs internet, then browser-cached). stdout/stderr/tracebacks appear under the block; runs are killed after 12s. Output is ephemeral and never saved to the entry.
 - Autosaves as you type or draw (1.5s debounce). Images can be uploaded or pasted anywhere on the editor page, are stored in Postgres (`journal_assets`) and served via `/api/assets/[id]` — 5MB per image, 10MB per entry, 4MB per drawing, 50k characters per code block.
 - "New entry + today's activity" (or "Insert this day's activity" in the editor) pre-fills a text block summarizing that day's attempts: outcomes, minutes logged and streak.
+- **Dashboard quick-write**: a Journal card on the Today dashboard appends a text block to today's newest entry (creating the entry if there is none) — ⌘/Ctrl+Enter saves; the card links straight to today's entry.
 - The list page has a **calendar**: days with entries are marked (entry counts in the tooltip) and clicking a day filters the list to it ("Show all" clears it). An empty past day offers New entry buttons dated that day; month switching is instant and offline (client-side over the fetched list).
 - Entries and their images are included in JSON export/import (with image bytes embedded as base64) and are preserved by `pnpm reset`.
 
