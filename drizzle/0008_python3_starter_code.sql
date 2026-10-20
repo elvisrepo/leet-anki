@@ -1,0 +1,1 @@
+ALTER TABLE "problem_descriptions" ADD COLUMN "python3" text;

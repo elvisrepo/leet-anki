@@ -2,25 +2,48 @@ import sanitizeHtml from 'sanitize-html';
 
 export const LEETCODE_GRAPHQL_URL = 'https://leetcode.com/graphql';
 export const MAX_DESCRIPTION_CHARS = 400_000;
+export const MAX_STARTER_CODE_CHARS = 20_000;
 
 const DESCRIPTION_QUERY = `query leetankiDescription($titleSlug: String!) {
-  question(titleSlug: $titleSlug) { content }
+  question(titleSlug: $titleSlug) {
+    content
+    codeSnippets { lang langSlug code }
+  }
 }`;
 
 const ALLOWED_TAGS = [
   'p', 'br', 'strong', 'em', 'b', 'i', 'u', 's', 'code', 'pre', 'ul', 'ol', 'li',
-  'sup', 'sub', 'img', 'a', 'span', 'blockquote', 'hr',
+  'sup', 'sub', 'img', 'a', 'span', 'blockquote', 'hr', 'div',
   'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
   'table', 'thead', 'tbody', 'tr', 'td', 'th',
 ];
 
+/**
+ * LeetCode renders some statements with examples as a flat run of paragraphs
+ * ("Example 1:" then Input/Output/Explanation). Wrap each run in a styled box so
+ * it reads like the site; statements already using <pre> examples are left alone.
+ */
+export function groupExampleBlocks(html: string): string {
+  return html.replace(
+    /<p><strong(?: class="example")?>\s*(Example\s+\d+:)\s*<\/strong><\/p>([\s\S]*?)(?=<p><strong(?: class="example")?>\s*(?:Example\s+\d+:|Constraints:|Follow[\s-]?up:)\s*<\/strong><\/p>|$)/gi,
+    (match, heading: string, body: string) => {
+      if (/<(?:pre|div)[\s>]/i.test(body)) return match;
+      return `<p><strong>${heading}</strong></p><div class="example">${body.trim()}</div>`;
+    },
+  );
+}
+
 /** Strip everything but the statement itself: no scripts, no classes, no event handlers. */
 export function sanitizeDescriptionHtml(html: string): string {
-  return sanitizeHtml(html, {
+  return sanitizeHtml(groupExampleBlocks(html), {
     allowedTags: ALLOWED_TAGS,
     allowedAttributes: {
       a: ['href', 'target', 'rel'],
       img: ['src', 'alt', 'width', 'height'],
+      div: ['class'],
+    },
+    allowedClasses: {
+      div: ['example', 'example-block'],
     },
     allowedSchemes: ['http', 'https'],
     allowProtocolRelative: true,
@@ -30,7 +53,9 @@ export function sanitizeDescriptionHtml(html: string): string {
   });
 }
 
-export type DescriptionResult = { ok: true; html: string } | { ok: false; error: string };
+export type DescriptionResult =
+  | { ok: true; html: string; python3: string | null }
+  | { ok: false; error: string };
 
 export function titleSlugFromUrl(url: string): string | null {
   try {
@@ -39,6 +64,23 @@ export function titleSlugFromUrl(url: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** Pull the Python 3 starter snippet out of the GraphQL `codeSnippets` array. */
+export function extractPython3Starter(question: unknown): string | null {
+  if (typeof question !== 'object' || question === null) return null;
+  const snippets = (question as { codeSnippets?: unknown }).codeSnippets;
+  if (!Array.isArray(snippets)) return null;
+  const snippet = snippets.find(
+    (entry): entry is { code: string } =>
+      typeof entry === 'object' &&
+      entry !== null &&
+      (entry as { langSlug?: unknown }).langSlug === 'python3' &&
+      typeof (entry as { code?: unknown }).code === 'string',
+  );
+  if (!snippet) return null;
+  const code = snippet.code.replace(/\r\n/g, '\n').trimEnd();
+  return code.length > 0 && code.length <= MAX_STARTER_CODE_CHARS ? code : null;
 }
 
 /** Parse + validate a `question(titleSlug)` GraphQL response body. */
@@ -64,7 +106,7 @@ export function extractDescription(payload: unknown): DescriptionResult {
   if (html.length > MAX_DESCRIPTION_CHARS) {
     return { ok: false, error: 'Description too long to cache.' };
   }
-  return { ok: true, html };
+  return { ok: true, html, python3: extractPython3Starter(question) };
 }
 
 export async function fetchLeetcodeDescription(titleSlug: string): Promise<DescriptionResult> {

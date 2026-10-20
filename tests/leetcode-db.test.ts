@@ -16,17 +16,24 @@ describe.skipIf(!hasDb)('problem description cache', () => {
     try {
       expect(await getProblemDescription(problemId)).toEqual(before);
 
-      await saveProblemDescription(problemId, '<p>first</p>');
+      await saveProblemDescription(problemId, '<p>first</p>', 'class Solution:\n    pass');
       const saved = await getProblemDescription(problemId);
       expect(saved?.html).toBe('<p>first</p>');
+      expect(saved?.python3).toBe('class Solution:\n    pass');
 
-      await saveProblemDescription(problemId, '<p>second</p>');
-      expect((await getProblemDescription(problemId))?.html).toBe('<p>second</p>');
+      await saveProblemDescription(problemId, '<p>second</p>', '');
+      const updated = await getProblemDescription(problemId);
+      expect(updated?.html).toBe('<p>second</p>');
+      expect(updated?.python3).toBe('');
     } finally {
       if (before) {
         await db
           .update(problemDescriptions)
-          .set({ html: before.html, fetchedAt: new Date(before.fetchedAt) })
+          .set({
+            html: before.html,
+            python3: before.python3,
+            fetchedAt: new Date(before.fetchedAt),
+          })
           .where(eq(problemDescriptions.problemId, problemId));
       } else {
         await db

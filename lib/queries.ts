@@ -937,26 +937,37 @@ export async function getAttemptScene(attemptId: number): Promise<unknown | null
 
 export interface CachedDescription {
   html: string;
+  python3: string | null;
   fetchedAt: string;
 }
 
 export async function getProblemDescription(problemId: number): Promise<CachedDescription | null> {
   const rows = await db
-    .select({ html: problemDescriptions.html, fetchedAt: problemDescriptions.fetchedAt })
+    .select({
+      html: problemDescriptions.html,
+      python3: problemDescriptions.python3,
+      fetchedAt: problemDescriptions.fetchedAt,
+    })
     .from(problemDescriptions)
     .where(eq(problemDescriptions.problemId, problemId))
     .limit(1);
   const row = rows[0];
-  return row ? { html: row.html, fetchedAt: row.fetchedAt.toISOString() } : null;
+  return row
+    ? { html: row.html, python3: row.python3, fetchedAt: row.fetchedAt.toISOString() }
+    : null;
 }
 
-export async function saveProblemDescription(problemId: number, html: string): Promise<void> {
+export async function saveProblemDescription(
+  problemId: number,
+  html: string,
+  python3: string | null,
+): Promise<void> {
   await db
     .insert(problemDescriptions)
-    .values({ problemId, html })
+    .values({ problemId, html, python3 })
     .onConflictDoUpdate({
       target: problemDescriptions.problemId,
-      set: { html, fetchedAt: new Date() },
+      set: { html, python3, fetchedAt: new Date() },
     });
 }
 

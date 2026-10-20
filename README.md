@@ -45,7 +45,7 @@ A free-form log of what you did, under the **Journal** tab:
 
 Coding problems have a **Solve** button (problem page → *Solve*) that opens a split-screen workspace:
 
-- Left pane: the problem statement, fetched once from LeetCode (unofficial GraphQL endpoint), sanitized (scripts/classes stripped) and cached in the `problem_descriptions` table. **Refresh** re-fetches; if LeetCode is unreachable the pane falls back to an *Open on LeetCode* link.
+- Left pane: the problem statement, fetched from LeetCode (unofficial GraphQL endpoint), sanitized and cached in the `problem_descriptions` table. Examples keep LeetCode's boxed layout (inline code chips, left-ruled example blocks, bulleted constraints), and the cached response also carries the **Python 3 starter snippet** shown under the statement with a *Copy* button. **Refresh** re-fetches both; if LeetCode is unreachable the pane falls back to an *Open on LeetCode* link.
 - Right pane: an Excalidraw scratch board that autosaves per problem (same storage as system-design whiteboards), so your sketch is waiting on the next visit.
 - The divider is draggable and the ratio is remembered; the description can be collapsed to give the board the full width. *Log attempt* opens the outcome buttons in the workspace (keyboard shortcuts `1`–`4` work too).
 - Logging an attempt snapshots the current board into that attempt — attempt history on the problem page gets a *Sketch* button that opens the frozen copy read-only. The workspace itself keeps one working board (same sketch across attempts) with a *Clear board* button for a fresh start; cleared boards don't touch already-saved snapshots.

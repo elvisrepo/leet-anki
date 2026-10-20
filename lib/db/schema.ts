@@ -130,6 +130,8 @@ export const problemDescriptions = pgTable('problem_descriptions', {
     .primaryKey()
     .references(() => problems.id, { onDelete: 'cascade' }),
   html: text('html').notNull(),
+  /** Python 3 starter code; '' when LeetCode has no Python 3 snippet, null when not fetched yet. */
+  python3: text('python3'),
   fetchedAt: timestamp('fetched_at', { withTimezone: true }).notNull().defaultNow(),
 });
 

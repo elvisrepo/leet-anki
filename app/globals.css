@@ -35,7 +35,11 @@ body {
 }
 
 .problem-description p {
-  margin: 0.5rem 0;
+  margin: 0.75rem 0;
+}
+
+.problem-description p:first-child {
+  margin-top: 0;
 }
 
 .problem-description strong {
@@ -44,45 +48,86 @@ body {
 }
 
 .problem-description code {
-  background: rgba(255, 255, 255, 0.08);
-  border-radius: 0.25rem;
-  padding: 0.1rem 0.3rem;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 0.3rem;
+  padding: 0.1rem 0.35rem;
   font-family: var(--font-mono), ui-monospace, monospace;
   font-size: 0.8125rem;
+  color: #e5e7eb;
 }
 
 .problem-description pre {
-  margin: 0.75rem 0;
+  margin: 0.75rem 0 1.25rem;
   padding: 0.75rem 1rem;
-  background: #0b0d12;
-  border: 1px solid var(--panel-border);
-  border-radius: 0.5rem;
+  background: rgba(255, 255, 255, 0.04);
+  border: none;
+  border-left: 2px solid #3f3f46;
+  border-radius: 0 0.5rem 0.5rem 0;
+  white-space: pre-wrap;
   overflow-x: auto;
   font-family: var(--font-mono), ui-monospace, monospace;
   font-size: 0.8125rem;
-  line-height: 1.5;
+  line-height: 1.9;
+  color: #d4d4d8;
+}
+
+.problem-description pre strong {
+  color: #f4f4f5;
 }
 
 .problem-description pre code {
   background: none;
+  border: none;
   padding: 0;
   font-size: inherit;
+  color: inherit;
+}
+
+.problem-description sup,
+.problem-description sub {
+  font-size: 0.7em;
+  line-height: 0;
+}
+
+.problem-description .example,
+.problem-description .example-block {
+  margin: 0.5rem 0 1.25rem;
+  padding: 0.75rem 1rem;
+  background: rgba(255, 255, 255, 0.04);
+  border-left: 2px solid #3f3f46;
+  border-radius: 0 0.5rem 0.5rem 0;
+}
+
+.problem-description .example p,
+.problem-description .example-block p {
+  margin: 0.4rem 0;
+}
+
+.problem-description .example p:first-child,
+.problem-description .example-block p:first-child {
+  margin-top: 0;
+}
+
+.problem-description .example p:last-child,
+.problem-description .example-block p:last-child {
+  margin-bottom: 0;
 }
 
 .problem-description ul {
-  margin: 0.5rem 0;
+  margin: 0.75rem 0;
   padding-left: 1.25rem;
   list-style: disc;
 }
 
 .problem-description ol {
-  margin: 0.5rem 0;
+  margin: 0.75rem 0;
   padding-left: 1.25rem;
   list-style: decimal;
 }
 
 .problem-description li {
-  margin: 0.125rem 0;
+  margin: 0.35rem 0;
 }
 
 .problem-description img {

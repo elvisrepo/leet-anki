@@ -283,7 +283,7 @@ export async function fetchAttemptScene(attemptId: number): Promise<AttemptScene
 }
 
 export type EnsureDescriptionResult =
-  | { ok: true; html: string; fetchedAt: string }
+  | { ok: true; html: string; python3: string | null; fetchedAt: string }
   | { ok: false; error: string };
 
 /** Load the LeetCode statement for the solve workspace, fetching + caching it on first use. */
@@ -295,20 +295,45 @@ export async function ensureProblemDescription(input: {
     return { ok: false, error: 'Invalid problem id' };
   }
   try {
-    if (!input.force) {
-      const cached = await getProblemDescription(input.problemId);
-      if (cached) return { ok: true, html: cached.html, fetchedAt: cached.fetchedAt };
+    const cached = await getProblemDescription(input.problemId);
+    if (!input.force && cached && cached.python3 !== null) {
+      return {
+        ok: true,
+        html: cached.html,
+        python3: cached.python3 || null,
+        fetchedAt: cached.fetchedAt,
+      };
     }
     const leetcodeUrl = await getProblemLeetcodeUrl(input.problemId);
-    if (!leetcodeUrl) return { ok: false, error: 'This problem has no LeetCode link.' };
+    if (!leetcodeUrl) {
+      if (cached) {
+        return { ok: true, html: cached.html, python3: cached.python3 || null, fetchedAt: cached.fetchedAt };
+      }
+      return { ok: false, error: 'This problem has no LeetCode link.' };
+    }
     const titleSlug = titleSlugFromUrl(leetcodeUrl);
-    if (!titleSlug) return { ok: false, error: 'Could not derive the LeetCode slug.' };
+    if (!titleSlug) {
+      if (cached) {
+        return { ok: true, html: cached.html, python3: cached.python3 || null, fetchedAt: cached.fetchedAt };
+      }
+      return { ok: false, error: 'Could not derive the LeetCode slug.' };
+    }
 
     const fetched = await fetchLeetcodeDescription(titleSlug);
-    if (!fetched.ok) return fetched;
+    if (!fetched.ok) {
+      if (cached) {
+        return { ok: true, html: cached.html, python3: cached.python3 || null, fetchedAt: cached.fetchedAt };
+      }
+      return fetched;
+    }
 
-    await saveProblemDescription(input.problemId, fetched.html);
-    return { ok: true, html: fetched.html, fetchedAt: new Date().toISOString() };
+    await saveProblemDescription(input.problemId, fetched.html, fetched.python3 ?? '');
+    return {
+      ok: true,
+      html: fetched.html,
+      python3: fetched.python3,
+      fetchedAt: new Date().toISOString(),
+    };
   } catch (error) {
     console.error('ensureProblemDescription failed', error);
     return { ok: false, error: 'Could not load the description. Try again.' };

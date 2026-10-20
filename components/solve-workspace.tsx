@@ -31,6 +31,7 @@ function parseStoredRatio(raw: string | null): number | null {
 interface DescriptionState {
   status: 'loading' | 'ready' | 'error';
   html: string;
+  python3: string | null;
   error: string;
 }
 
@@ -51,12 +52,17 @@ export function SolveWorkspace({
   topicName: string;
   leetcodeUrl: string;
   initialScene: unknown;
-  initialDescription: { html: string; fetchedAt: string } | null;
+  initialDescription: { html: string; python3: string | null; fetchedAt: string } | null;
 }) {
   const [desc, setDesc] = useState<DescriptionState>(() =>
     initialDescription
-      ? { status: 'ready', html: initialDescription.html, error: '' }
-      : { status: 'loading', html: '', error: '' },
+      ? {
+          status: 'ready',
+          html: initialDescription.html,
+          python3: initialDescription.python3,
+          error: '',
+        }
+      : { status: 'loading', html: '', python3: null, error: '' },
   );
   const storedRatio = useSyncExternalStore(subscribeToStorage, readStoredRatio, () => null);
   const [draggedRatio, setDraggedRatio] = useState<number | null>(null);
@@ -72,19 +78,19 @@ export function SolveWorkspace({
 
   const load = useCallback(
     async (force: boolean) => {
-      setDesc({ status: 'loading', html: '', error: '' });
+      setDesc({ status: 'loading', html: '', python3: null, error: '' });
       const res = await ensureProblemDescription({ problemId, force });
       if (res.ok) {
-        setDesc({ status: 'ready', html: res.html, error: '' });
+        setDesc({ status: 'ready', html: res.html, python3: res.python3, error: '' });
       } else {
-        setDesc({ status: 'error', html: '', error: res.error });
+        setDesc({ status: 'error', html: '', python3: null, error: res.error });
       }
     },
     [problemId],
   );
 
   useEffect(() => {
-    if (!initialDescription && !fetchedOnce.current) {
+    if ((!initialDescription || initialDescription.python3 === null) && !fetchedOnce.current) {
       fetchedOnce.current = true;
       void load(false);
     }
@@ -237,10 +243,13 @@ export function SolveWorkspace({
                 </div>
               )}
               {desc.status === 'ready' && (
-                <div
-                  className="problem-description"
-                  dangerouslySetInnerHTML={{ __html: desc.html }}
-                />
+                <>
+                  <div
+                    className="problem-description"
+                    dangerouslySetInnerHTML={{ __html: desc.html }}
+                  />
+                  {desc.python3 && <StarterCode code={desc.python3} />}
+                </>
               )}
             </div>
           </section>
@@ -299,6 +308,35 @@ export function SolveWorkspace({
           </section>
         </div>
       </div>
+    </div>
+  );
+}
+
+function StarterCode({ code }: { code: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="mt-5 border-t border-panel-border pt-4">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold tracking-wide text-muted uppercase">Python 3</span>
+        <button
+          type="button"
+          onClick={() => {
+            navigator.clipboard.writeText(code).then(
+              () => {
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1500);
+              },
+              () => {},
+            );
+          }}
+          className="cursor-pointer rounded border border-panel-border px-1.5 py-0.5 text-[11px] text-muted transition-colors hover:border-slate-500 hover:text-slate-200"
+        >
+          {copied ? 'Copied' : 'Copy'}
+        </button>
+      </div>
+      <pre className="overflow-x-auto rounded-lg border border-panel-border bg-[#0b0d12] p-3 font-mono text-[12.5px] leading-relaxed text-slate-200">
+        <code>{code}</code>
+      </pre>
     </div>
   );
 }
