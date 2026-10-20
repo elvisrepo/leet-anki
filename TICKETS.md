@@ -370,6 +370,36 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
 ---
 
 
+### T611 — Python coding pane + debugger in the solve workspace
+- **Scope:** A third, editable Python pane so solving happens in the app instead of LeetCode's editor.
+- **Acceptance:**
+  - [x] Third pane on desktop (board stays in the middle), Code tab on mobile, both dividers remembered, code pane hide/show
+  - [x] Per-problem draft autosaved to `problem_code` and restored on reload; starts from the cached Python 3 starter
+  - [x] Run in the browser (Pyodide) with stdout/stderr, traceback and the crashing line highlighted
+  - [x] Debug: gutter breakpoints, breakpoint/step pauses, Continue / Step over / Step in / Step out / Stop
+  - [x] Output, Variables and Stack panels; locals are read per selected frame; paused/error lines highlighted
+  - [x] Syntax errors reported with the traceback and offending line; infinite loops killed by the client timeout
+  - As built: `components/python-code-pane.tsx` (CodeMirror 6 with custom breakpoint gutter + line decorations, autosave with flush on unmount, mobile-friendly toolbar), `lib/python-debug.ts` (worker client, 90s load / 20s op limits, abort), `public/python-debug-worker.js` + `public/python-debug-driver.py` (replay-based debugger: each resume re-executes the script and skips visited stops, so no OS threads/SharedArrayBuffer are needed; output from replay is discarded), migration `0009` (`problem_code`), `saveProblemCodeDraft` action, `getProblemCode`/`saveProblemCode` queries. Tests: `python-debug-driver.test.ts` runs the Python self-test (breakpoints, step depth rules, loop hits, locals, tracebacks, syntax errors), `problem-code-db.test.ts` covers draft round-trip. E2E: `check-python-pane.js` (starter seeding → autosave → breakpoint → pause/variables → step → continue → finish/output → plain Run → reload persistence) and `check-python-pane-2.js` (read-only pause, step in/out + stack frames, error line/traceback, mobile Code tab/full width/no overflow). The CodeMirror instance is created only after its host has real dimensions (the mobile Code tab does not build an editor off-screen; desktop hide/show re-measures without losing the document), and the mobile code pane fills the workspace height so the editor and Output/Variables/Stack panels have room. Drafts are kept by `pnpm reset` and included in full DB dumps (not the JSON export).
+
+### T612 — Solve timer
+- **Scope:** Time-boxed solving with a visible countdown and a hint/solution prompt when time runs out.
+- **Acceptance:**
+  - [x] Header timer with 15 / 20 / 30-minute presets, Start and Stop; countdown survives a reload
+  - [x] At zero: prompt to check hints/solution or keep going; Keep going switches to an overtime clock
+  - [x] The prompt sits above the mobile tab bar and does not overflow narrow screens
+  - [x] Logging from the workspace records `attempts.duration_seconds`; capped at the limit unless Keep going was used
+  - As built: `lib/solve-timer.ts` (storage key + parse/countdown/elapsed helpers, 24h cap), `components/solve-timer.tsx` (localStorage-backed via `useSyncExternalStore`, per-problem key, 1s tick, visibility catch-up, expiry toast), `logAttempt` accepts/validates/inserts `durationSeconds`, `RatePanel` gets optional `getDurationSeconds`/`onLogged`. Tests: `tests/solve-timer.test.ts`. E2E covers preset start/countdown/persistence, expiry prompt, Keep going/Stop, mobile placement and the logged duration (with the test attempt cleaned up).
+
+### T613 — Attempt solution snapshots + time in history
+- **Scope:** Keep the code and time for every logged attempt, not just the live draft and the board sketch.
+- **Acceptance:**
+  - [x] Logging from the solve workspace stores the current editor code on the attempt (`attempts.code`) alongside `attempts.duration_seconds`
+  - [x] Attempt history shows the time spent for attempts logged with a timer
+  - [x] Attempt history gets a *Code* button that opens the frozen solution read-only, next to *Sketch*
+  - [x] Empty code is stored as null; over-long code is rejected; the editor is snapshotted via an imperative `getCode()` handle (works before edits and after typing)
+  - As built: migration `0010` adds `attempts.code`; `logAttempt` validates `code` against `MAX_PROBLEM_CODE_CHARS` and inserts it; `PythonCodePane` exposes `getCode()`, `SolveWorkspace` passes it through `RatePanel`; `getAttemptCode` + `fetchAttemptCode` load a snapshot lazily; `AttemptCode` modal mirrors the sketch viewer (copy button included); `getProblemDetail` returns `hasCode`/`durationSeconds`; the history row renders `formatDurationLabel` plus *Code*/*Sketch* buttons. JSON export/import now carries `attempts[].code` and `attempts[].scene` (optional for older backups) so the backup round-trip no longer drops attempt snapshots. Tests: `formatDurationLabel` cases in `tests/solve-timer.test.ts` and `tests/attempt-code-db.test.ts`. E2E logs an attempt with a preselected timer and edited code, then checks the duration and code modal on the problem page (on a clean problem, with the attempt/progress/description rows removed afterwards).
+
+
 ## Blocked on decisions
 
 | Ticket | Question | Default assumed by this list |

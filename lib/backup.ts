@@ -41,6 +41,10 @@ export interface ExportAttemptRow {
   outcome: ExportOutcome;
   durationSeconds: number | null;
   notes: string | null;
+  /** Python solution snapshot; absent on backups created before attempt code snapshots. */
+  code?: string | null;
+  /** Excalidraw snapshot; absent on backups created before attempt scene snapshots were exported. */
+  scene?: Record<string, unknown> | null;
 }
 
 export interface ExportBoardRow {
@@ -182,6 +186,20 @@ export function validateExport(input: unknown): ValidationResult {
         push(`attempts[${i}].durationSeconds must be null or number`);
       }
       if (!isNullableString(row.notes)) push(`attempts[${i}].notes must be null or string`);
+      if (row.code !== undefined) {
+        if (!isNullableString(row.code)) {
+          push(`attempts[${i}].code must be null or string`);
+        } else if (typeof row.code === 'string' && row.code.length > 200_000) {
+          push(`attempts[${i}].code exceeds the 200k character limit`);
+        }
+      }
+      if (row.scene !== undefined) {
+        if (row.scene !== null && !isRecord(row.scene)) {
+          push(`attempts[${i}].scene must be null or an object`);
+        } else if (isRecord(row.scene) && JSON.stringify(row.scene).length > 4_000_000) {
+          push(`attempts[${i}].scene exceeds the 4MB board limit`);
+        }
+      }
     });
   }
 

@@ -13,6 +13,7 @@ import {
   designBoards,
   journalAssets,
   journalEntries,
+  problemCode,
   problemDescriptions,
   problems,
   progress,
@@ -561,6 +562,8 @@ export async function getExportPayload(): Promise<ExportPayload> {
       outcome: attempts.outcome,
       durationSeconds: attempts.durationSeconds,
       notes: attempts.notes,
+      code: attempts.code,
+      scene: attempts.scene,
     })
     .from(attempts)
     .innerJoin(problems, eq(attempts.problemId, problems.id))
@@ -634,6 +637,8 @@ export async function getExportPayload(): Promise<ExportPayload> {
       outcome: r.outcome,
       durationSeconds: r.durationSeconds ?? null,
       notes: r.notes ?? null,
+      code: r.code ?? null,
+      scene: (r.scene as Record<string, unknown> | null) ?? null,
     })),
     designBoards: boardRows.map((r) => ({
       problemSlug: r.slug,
@@ -715,6 +720,8 @@ export async function applyImportPayload(payload: ExportPayload): Promise<Import
         outcome: row.outcome,
         durationSeconds: row.durationSeconds,
         notes: row.notes,
+        code: row.code ?? null,
+        scene: row.scene ?? null,
       });
     }
 
@@ -854,6 +861,7 @@ export interface AttemptTimelineEntry {
   durationSeconds: number | null;
   notes: string | null;
   hasScene: boolean;
+  hasCode: boolean;
 }
 
 export interface ProblemDetail extends ProblemListItem {
@@ -887,6 +895,7 @@ export async function getProblemDetail(slug: string): Promise<ProblemDetail | nu
         durationSeconds: attempts.durationSeconds,
         notes: attempts.notes,
         hasScene: sql<boolean>`${attempts.scene} is not null`,
+        hasCode: sql<boolean>`${attempts.code} is not null`,
       })
       .from(attempts)
       .where(eq(attempts.problemId, row.id))
@@ -935,6 +944,16 @@ export async function getAttemptScene(attemptId: number): Promise<unknown | null
   return sceneHasElements(row?.scene) ? row.scene : null;
 }
 
+/** The Python solution snapshot attached to a single attempt, or null when it has none. */
+export async function getAttemptCode(attemptId: number): Promise<string | null> {
+  const [row] = await db
+    .select({ code: attempts.code })
+    .from(attempts)
+    .where(eq(attempts.id, attemptId));
+  const code = row?.code ?? null;
+  return code && code.trim() ? code : null;
+}
+
 export interface CachedDescription {
   html: string;
   python3: string | null;
@@ -968,6 +987,25 @@ export async function saveProblemDescription(
     .onConflictDoUpdate({
       target: problemDescriptions.problemId,
       set: { html, python3, fetchedAt: new Date() },
+    });
+}
+
+export async function getProblemCode(problemId: number): Promise<string | null> {
+  const rows = await db
+    .select({ code: problemCode.code })
+    .from(problemCode)
+    .where(eq(problemCode.problemId, problemId))
+    .limit(1);
+  return rows[0]?.code ?? null;
+}
+
+export async function saveProblemCode(problemId: number, code: string): Promise<void> {
+  await db
+    .insert(problemCode)
+    .values({ problemId, code })
+    .onConflictDoUpdate({
+      target: problemCode.problemId,
+      set: { code, updatedAt: new Date() },
     });
 }
 

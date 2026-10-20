@@ -92,6 +92,7 @@ export const attempts = pgTable(
     outcome: outcomeEnum('outcome').notNull(),
     durationSeconds: integer('duration_seconds'),
     notes: text('notes'),
+    code: text('code'),
     scene: jsonb('scene'),
   },
   (t) => [
@@ -133,6 +134,15 @@ export const problemDescriptions = pgTable('problem_descriptions', {
   /** Python 3 starter code; '' when LeetCode has no Python 3 snippet, null when not fetched yet. */
   python3: text('python3'),
   fetchedAt: timestamp('fetched_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Working Python draft for a problem's solve workspace. */
+export const problemCode = pgTable('problem_code', {
+  problemId: integer('problem_id')
+    .primaryKey()
+    .references(() => problems.id, { onDelete: 'cascade' }),
+  code: text('code').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
 export type Track = 'dsa' | 'design';

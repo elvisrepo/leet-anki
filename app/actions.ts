@@ -22,12 +22,14 @@ import {
   createJournalEntry,
   deleteJournalEntry,
   getActivityDraftData,
+  getAttemptCode,
   getAttemptScene,
   getProblemDescription,
   getProblemLeetcodeUrl,
   getProblemsWithProgress,
   getSettings,
   saveDesignBoard,
+  saveProblemCode,
   saveJournalEntry,
   saveProblemDescription,
   snapshotBoardForAttempt,
@@ -38,8 +40,10 @@ import { createBackup, restoreBackup } from '@/lib/db-backup';
 import { sceneHasElements } from '@/lib/design';
 import { schedule } from '@/lib/scheduler';
 import { sm2Schedule } from '@/lib/sm2';
+import { MAX_TIMER_SECONDS } from '@/lib/solve-timer';
 
 const OUTCOMES: Outcome[] = ['independent', 'hints', 'solution', 'fail'];
+const MAX_PROBLEM_CODE_CHARS = 200_000;
 
 export type LogAttemptResult =
   | {
@@ -58,6 +62,8 @@ export async function logAttempt(input: {
   outcome: Outcome;
   note?: string;
   scene?: unknown;
+  code?: string;
+  durationSeconds?: number;
 }): Promise<LogAttemptResult> {
   if (!Number.isInteger(input.problemId) || input.problemId <= 0) {
     return { ok: false, error: 'Invalid problem id' };
@@ -73,11 +79,26 @@ export async function logAttempt(input: {
       return { ok: false, error: 'Board too large to save' };
     }
   }
+  if (
+    input.code !== undefined &&
+    (typeof input.code !== 'string' || input.code.length > MAX_PROBLEM_CODE_CHARS)
+  ) {
+    return { ok: false, error: 'Code is too long to save.' };
+  }
+  if (
+    input.durationSeconds !== undefined &&
+    (!Number.isFinite(input.durationSeconds) ||
+      input.durationSeconds < 0 ||
+      input.durationSeconds > MAX_TIMER_SECONDS)
+  ) {
+    return { ok: false, error: 'Invalid duration' };
+  }
 
   try {
     const appSettings = await getSettings();
     const today = todayInTz(appSettings.timezone);
     const note = input.note?.trim() ? input.note.trim() : null;
+    const code = input.code?.trim() ? input.code : null;
     const useSm2 = appSettings.scheduler === 'sm2';
     const scene =
       input.scene !== undefined
@@ -128,7 +149,10 @@ export async function logAttempt(input: {
         attemptedAt: now,
         studyDate: today,
         outcome: input.outcome,
+        durationSeconds:
+          input.durationSeconds !== undefined ? Math.round(input.durationSeconds) : null,
         notes: note,
+        code,
         scene,
       });
 
@@ -282,6 +306,23 @@ export async function fetchAttemptScene(attemptId: number): Promise<AttemptScene
   }
 }
 
+export type AttemptCodeResult = { ok: true; code: string } | { ok: false; error: string };
+
+/** Load the Python solution snapshot that was stored with an attempt. */
+export async function fetchAttemptCode(attemptId: number): Promise<AttemptCodeResult> {
+  if (!Number.isInteger(attemptId) || attemptId <= 0) {
+    return { ok: false, error: 'Invalid attempt' };
+  }
+  try {
+    const code = await getAttemptCode(attemptId);
+    if (code === null) return { ok: false, error: 'No code saved for this attempt.' };
+    return { ok: true, code };
+  } catch (error) {
+    console.error('fetchAttemptCode failed', error);
+    return { ok: false, error: 'Could not load the code. Try again.' };
+  }
+}
+
 export type EnsureDescriptionResult =
   | { ok: true; html: string; python3: string | null; fetchedAt: string }
   | { ok: false; error: string };
@@ -337,6 +378,28 @@ export async function ensureProblemDescription(input: {
   } catch (error) {
     console.error('ensureProblemDescription failed', error);
     return { ok: false, error: 'Could not load the description. Try again.' };
+  }
+}
+
+export type SaveProblemCodeResult = { ok: true } | { ok: false; error: string };
+
+/** Autosave the Python draft typed in the solve workspace. */
+export async function saveProblemCodeDraft(input: {
+  problemId: number;
+  code: string;
+}): Promise<SaveProblemCodeResult> {
+  if (!Number.isInteger(input.problemId) || input.problemId <= 0) {
+    return { ok: false, error: 'Invalid problem id' };
+  }
+  if (typeof input.code !== 'string' || input.code.length > MAX_PROBLEM_CODE_CHARS) {
+    return { ok: false, error: 'Code is too long to save.' };
+  }
+  try {
+    await saveProblemCode(input.problemId, input.code);
+    return { ok: true };
+  } catch (error) {
+    console.error('saveProblemCodeDraft failed', error);
+    return { ok: false, error: 'Could not save your code.' };
   }
 }
 

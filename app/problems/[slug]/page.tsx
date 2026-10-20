@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { DifficultyBadge, OutcomeBadge, PremiumBadge, StatusBadge } from '@/components/badges';
+import { AttemptCode } from '@/components/attempt-code';
 import { AttemptSketch } from '@/components/attempt-sketch';
 import { DesignBoard } from '@/components/design-board';
 import { DesignSession } from '@/components/design-session';
@@ -13,6 +14,7 @@ import {
   todayInTz,
 } from '@/lib/dates';
 import { getProblemDetail, getSettings } from '@/lib/queries';
+import { formatDurationLabel } from '@/lib/solve-timer';
 
 export const dynamic = 'force-dynamic';
 
@@ -117,15 +119,29 @@ export default async function ProblemPage({
             ) : (
               <ul className="divide-y divide-panel-border">
                 {detail.history.map((attempt) => (
-                  <li key={attempt.id} className="flex items-start gap-3 py-2.5">
+                  <li
+                    key={attempt.id}
+                    className="flex flex-wrap items-start gap-x-3 gap-y-1.5 py-2.5"
+                  >
                     <span className="w-28 shrink-0 text-xs whitespace-nowrap text-muted">
                       {formatDisplay(attempt.studyDate)}
                     </span>
                     <OutcomeBadge outcome={attempt.outcome} />
-                    {attempt.notes && (
-                      <span className="min-w-0 flex-1 text-sm text-slate-300">{attempt.notes}</span>
+                    {attempt.durationSeconds !== null && (
+                      <span
+                        className="shrink-0 text-xs text-muted tabular-nums"
+                        title="Time spent"
+                      >
+                        {formatDurationLabel(attempt.durationSeconds)}
+                      </span>
                     )}
-                    <span className="ml-auto shrink-0">
+                    {attempt.notes && (
+                      <span className="min-w-0 flex-1 basis-40 text-sm text-slate-300">
+                        {attempt.notes}
+                      </span>
+                    )}
+                    <span className="ml-auto flex shrink-0 items-center gap-2">
+                      {attempt.hasCode && <AttemptCode attemptId={attempt.id} />}
                       {attempt.hasScene && <AttemptSketch attemptId={attempt.id} />}
                     </span>
                   </li>

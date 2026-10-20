@@ -5,14 +5,21 @@ import Link from 'next/link';
 import { ensureProblemDescription } from '@/app/actions';
 import { DifficultyBadge } from '@/components/badges';
 import { DesignBoard } from '@/components/design-board';
+import { PythonCodePane, type PythonCodePaneHandle } from '@/components/python-code-pane';
+import { SolveTimer, type SolveTimerHandle } from '@/components/solve-timer';
 import { RatePanel } from '@/components/rate-panel';
 import { cn } from '@/lib/cn';
 import type { Difficulty } from '@/lib/db/schema';
 
 const SPLIT_STORAGE_KEY = 'leetanki:solve-split';
-const DEFAULT_RATIO = 0.45;
+const CODE_SPLIT_STORAGE_KEY = 'leetanki:solve-code-split';
+const CODE_OPEN_STORAGE_KEY = 'leetanki:solve-code-open';
+const DEFAULT_RATIO = 0.4;
 const MIN_RATIO = 0.2;
 const MAX_RATIO = 0.7;
+const DEFAULT_CODE_RATIO = 0.46;
+const MIN_CODE_RATIO = 0.3;
+const MAX_CODE_RATIO = 0.62;
 
 function subscribeToStorage(callback: () => void) {
   window.addEventListener('storage', callback);
@@ -26,6 +33,21 @@ function readStoredRatio(): string | null {
 function parseStoredRatio(raw: string | null): number | null {
   const value = Number(raw);
   return Number.isFinite(value) && value >= MIN_RATIO && value <= MAX_RATIO ? value : null;
+}
+
+function readStoredCodeRatio(): string | null {
+  return window.localStorage.getItem(CODE_SPLIT_STORAGE_KEY);
+}
+
+function parseStoredCodeRatio(raw: string | null): number | null {
+  const value = Number(raw);
+  return Number.isFinite(value) && value >= MIN_CODE_RATIO && value <= MAX_CODE_RATIO
+    ? value
+    : null;
+}
+
+function readStoredCodeOpen(): string | null {
+  return window.localStorage.getItem(CODE_OPEN_STORAGE_KEY);
 }
 
 interface DescriptionState {
@@ -44,6 +66,7 @@ export function SolveWorkspace({
   leetcodeUrl,
   initialScene,
   initialDescription,
+  initialCode,
 }: {
   problemId: number;
   slug: string;
@@ -53,6 +76,7 @@ export function SolveWorkspace({
   leetcodeUrl: string;
   initialScene: unknown;
   initialDescription: { html: string; python3: string | null; fetchedAt: string } | null;
+  initialCode: string | null;
 }) {
   const [desc, setDesc] = useState<DescriptionState>(() =>
     initialDescription
@@ -68,13 +92,23 @@ export function SolveWorkspace({
   const [draggedRatio, setDraggedRatio] = useState<number | null>(null);
   const ratio = draggedRatio ?? parseStoredRatio(storedRatio) ?? DEFAULT_RATIO;
   const [dragging, setDragging] = useState(false);
+  const storedCodeRatio = useSyncExternalStore(subscribeToStorage, readStoredCodeRatio, () => null);
+  const [draggedCodeRatio, setDraggedCodeRatio] = useState<number | null>(null);
+  const codeRatio = draggedCodeRatio ?? parseStoredCodeRatio(storedCodeRatio) ?? DEFAULT_CODE_RATIO;
+  const [draggingCode, setDraggingCode] = useState(false);
+  const storedCodeOpen = useSyncExternalStore(subscribeToStorage, readStoredCodeOpen, () => null);
+  const [codeOpenOverride, setCodeOpenOverride] = useState<boolean | null>(null);
+  const codeOpen = codeOpenOverride ?? storedCodeOpen !== '0';
   const [collapsed, setCollapsed] = useState(false);
-  const [mobileView, setMobileView] = useState<'description' | 'board'>('description');
+  const [mobileView, setMobileView] = useState<'description' | 'board' | 'code'>('description');
   const [showLog, setShowLog] = useState(false);
   const [clearSignal, setClearSignal] = useState(0);
   const splitRef = useRef<HTMLDivElement | null>(null);
+  const rightPaneRef = useRef<HTMLDivElement | null>(null);
   const fetchedOnce = useRef(false);
   const latestSceneRef = useRef<unknown>(null);
+  const timerRef = useRef<SolveTimerHandle | null>(null);
+  const codeRef = useRef<PythonCodePaneHandle | null>(null);
 
   const load = useCallback(
     async (force: boolean) => {
@@ -115,6 +149,34 @@ export function SolveWorkspace({
     window.localStorage.setItem(SPLIT_STORAGE_KEY, String(ratio));
   };
 
+  const onCodeDividerPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setDraggingCode(true);
+  };
+
+  const onCodeDividerPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!draggingCode || !rightPaneRef.current) return;
+    const rect = rightPaneRef.current.getBoundingClientRect();
+    const next = Math.min(
+      MAX_CODE_RATIO,
+      Math.max(MIN_CODE_RATIO, (rect.right - event.clientX) / rect.width),
+    );
+    setDraggedCodeRatio(next);
+  };
+
+  const onCodeDividerPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    setDraggingCode(false);
+    event.currentTarget.releasePointerCapture(event.pointerId);
+    window.localStorage.setItem(CODE_SPLIT_STORAGE_KEY, String(codeRatio));
+  };
+
+  const toggleCode = () => {
+    const next = !codeOpen;
+    setCodeOpenOverride(next);
+    window.localStorage.setItem(CODE_OPEN_STORAGE_KEY, next ? '1' : '0');
+  };
+
   return (
     <div className="flex h-[calc(100dvh-11.5rem)] min-h-[480px] flex-col gap-3 md:h-[calc(100dvh-7.5rem)]">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -128,26 +190,34 @@ export function SolveWorkspace({
         <DifficultyBadge difficulty={difficulty} />
         <span className="text-xs text-muted">{topicName}</span>
 
-        <div className="ml-auto flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setShowLog((v) => !v)}
-            aria-expanded={showLog}
-            className={cn(
-              'cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium transition-colors',
-              showLog ? 'bg-accent text-white' : 'bg-accent/90 text-white hover:bg-accent',
-            )}
-          >
-            {showLog ? 'Hide log' : 'Log attempt'}
-          </button>
-          <a
-            href={leetcodeUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="rounded-lg border border-panel-border px-3 py-1.5 text-xs text-slate-200 transition-colors hover:border-slate-500"
-          >
-            LeetCode ↗
-          </a>
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          <SolveTimer
+            key={problemId}
+            ref={timerRef}
+            problemId={problemId}
+            leetcodeUrl={leetcodeUrl}
+          />
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowLog((v) => !v)}
+              aria-expanded={showLog}
+              className={cn(
+                'cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium transition-colors',
+                showLog ? 'bg-accent text-white' : 'bg-accent/90 text-white hover:bg-accent',
+              )}
+            >
+              {showLog ? 'Hide log' : 'Log attempt'}
+            </button>
+            <a
+              href={leetcodeUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-lg border border-panel-border px-3 py-1.5 text-xs text-slate-200 transition-colors hover:border-slate-500"
+            >
+              LeetCode ↗
+            </a>
+          </div>
         </div>
       </div>
 
@@ -156,13 +226,16 @@ export function SolveWorkspace({
           <RatePanel
             problemId={problemId}
             getScene={() => latestSceneRef.current ?? undefined}
+            getCode={() => codeRef.current?.getCode()}
+            getDurationSeconds={() => timerRef.current?.getElapsedSeconds()}
+            onLogged={() => timerRef.current?.stop()}
           />
         </div>
       )}
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row lg:gap-0">
         <div className="flex items-center gap-1 lg:hidden" role="tablist" aria-label="Workspace panes">
-          {(['description', 'board'] as const).map((view) => (
+          {(['description', 'board', 'code'] as const).map((view) => (
             <button
               key={view}
               type="button"
@@ -186,9 +259,9 @@ export function SolveWorkspace({
             aria-label="Problem description"
             style={{ width: collapsed ? undefined : `${ratio * 100}%` }}
             className={cn(
-              'flex min-h-0 flex-col overflow-hidden rounded-xl border border-panel-border bg-panel',
+              'flex min-h-0 flex-col overflow-hidden rounded-xl border border-panel-border bg-panel max-lg:w-full!',
               collapsed && 'lg:hidden',
-              mobileView === 'board' && 'max-lg:hidden',
+              mobileView !== 'description' && 'max-lg:hidden',
               !collapsed && 'lg:mr-3',
             )}
           >
@@ -267,45 +340,90 @@ export function SolveWorkspace({
             )}
           />
 
-          <section
-            aria-label="Scratch board"
-            className={cn(
-              'flex min-h-0 flex-1 flex-col',
-              mobileView === 'description' && 'max-lg:hidden',
-            )}
+          <div
+            ref={rightPaneRef}
+            className="flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row"
           >
-            <div className="mb-2 flex items-center gap-2">
-              {collapsed && (
-                <button
-                  type="button"
-                  onClick={() => setCollapsed(false)}
-                  className="hidden cursor-pointer rounded-lg border border-panel-border px-2.5 py-1 text-xs text-muted transition-colors hover:border-slate-500 hover:text-slate-200 lg:block"
-                >
-                  Show description ›
-                </button>
+            <section
+              aria-label="Scratch board"
+              className={cn(
+                'flex min-h-0 min-w-0 flex-1 flex-col',
+                mobileView !== 'board' && 'max-lg:hidden',
               )}
-              <button
-                type="button"
-                onClick={() => {
-                  if (window.confirm('Clear the board? The current sketch will be erased.')) {
-                    setClearSignal((n) => n + 1);
-                  }
+            >
+              <div className="mb-2 flex items-center gap-2">
+                {collapsed && (
+                  <button
+                    type="button"
+                    onClick={() => setCollapsed(false)}
+                    className="hidden cursor-pointer rounded-lg border border-panel-border px-2.5 py-1 text-xs text-muted transition-colors hover:border-slate-500 hover:text-slate-200 lg:block"
+                  >
+                    Show description ›
+                  </button>
+                )}
+                <div className="ml-auto flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={toggleCode}
+                    aria-expanded={codeOpen}
+                    className="hidden cursor-pointer rounded-lg border border-panel-border px-2.5 py-1 text-xs text-muted transition-colors hover:border-slate-500 hover:text-slate-200 lg:block"
+                  >
+                    {codeOpen ? 'Hide code' : 'Show code'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (window.confirm('Clear the board? The current sketch will be erased.')) {
+                        setClearSignal((n) => n + 1);
+                      }
+                    }}
+                    className="cursor-pointer rounded-lg border border-panel-border px-2.5 py-1 text-xs text-muted transition-colors hover:border-rose-500/60 hover:text-rose-300"
+                  >
+                    Clear board
+                  </button>
+                </div>
+              </div>
+              <DesignBoard
+                problemId={problemId}
+                initialScene={initialScene}
+                className="h-full min-h-0"
+                clearSignal={clearSignal}
+                onSceneChange={(scene) => {
+                  latestSceneRef.current = scene;
                 }}
-                className="ml-auto cursor-pointer rounded-lg border border-panel-border px-2.5 py-1 text-xs text-muted transition-colors hover:border-rose-500/60 hover:text-rose-300"
-              >
-                Clear board
-              </button>
-            </div>
-            <DesignBoard
-              problemId={problemId}
-              initialScene={initialScene}
-              className="h-full min-h-0"
-              clearSignal={clearSignal}
-              onSceneChange={(scene) => {
-                latestSceneRef.current = scene;
-              }}
+              />
+            </section>
+
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              onPointerDown={onCodeDividerPointerDown}
+              onPointerMove={onCodeDividerPointerMove}
+              onPointerUp={onCodeDividerPointerUp}
+              className={cn(
+                'hidden w-1.5 shrink-0 cursor-col-resize rounded-full transition-colors lg:mx-1.5 lg:block',
+                draggingCode ? 'bg-accent/70' : 'bg-panel-border hover:bg-accent/40',
+                !codeOpen && 'lg:hidden',
+              )}
             />
-          </section>
+
+            <div
+              style={codeOpen ? { width: `${codeRatio * 100}%` } : undefined}
+              className={cn(
+                'flex min-h-0 min-w-0 flex-col max-lg:w-full! max-lg:flex-1 lg:shrink-0',
+                !codeOpen && 'lg:hidden',
+                mobileView !== 'code' && 'max-lg:hidden',
+              )}
+            >
+              <PythonCodePane
+                key={problemId}
+                ref={codeRef}
+                problemId={problemId}
+                initialCode={initialCode}
+                starterCode={desc.python3}
+              />
+            </div>
+          </div>
         </div>
       </div>
     </div>

@@ -12,6 +12,7 @@ erDiagram
     problems ||--o{ attempts : "problem_id (cascade)"
     problems ||--o| design_boards : "problem_id (cascade)"
     problems ||--o| problem_descriptions : "problem_id (cascade)"
+    problems ||--o| problem_code : "problem_id (cascade)"
     journal_entries }o..o{ journal_assets : "image block assetIds (JSON, no FK)"
 
     topics {
@@ -63,6 +64,7 @@ erDiagram
         outcome outcome
         integer duration_seconds
         text notes
+        text code "Python solution snapshot"
         jsonb scene "Excalidraw snapshot of the solve board"
     }
 
@@ -91,7 +93,14 @@ erDiagram
     problem_descriptions {
         integer problem_id PK, FK
         text html "sanitized LeetCode statement"
+        text python3 "Python 3 starter; '' = none, null = not fetched"
         timestamptz fetched_at
+    }
+
+    problem_code {
+        integer problem_id PK, FK
+        text code "working Python draft from the solve workspace"
+        timestamptz updated_at
     }
 
     journal_entries {
@@ -121,8 +130,8 @@ erDiagram
 
 ## Notes
 
-- `progress`, `design_boards` and `problem_descriptions` are 1:1 with `problems` (the FK is their PK).
-- `attempts.scene` holds a per-attempt snapshot of the solve workspace board taken at log time; `design_boards.scene` is the single live board per problem.
+- `progress`, `design_boards`, `problem_descriptions` and `problem_code` are 1:1 with `problems` (the FK is their PK).
+- `attempts.scene` holds a per-attempt snapshot of the solve workspace board taken at log time; `design_boards.scene` is the single live board per problem. `attempts.code` holds the Python solution snapshot from the editor at log time, and `attempts.duration_seconds` the timer time spent.
 - `journal_entries.blocks` is JSON (no relational tables); `image` blocks reference `journal_assets.id`, validated in application code — there is no DB foreign key.
 - `settings` and `reminder_log` have no relations.
 - Indexes: `progress_next_review_date_idx`, `attempts_problem_idx (problem_id, attempted_at)`, `attempts_study_date_idx`, `journal_entries_entry_date_idx`.

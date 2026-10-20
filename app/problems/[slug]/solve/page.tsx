@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import { SolveWorkspace } from '@/components/solve-workspace';
-import { getProblemDescription, getProblemDetail } from '@/lib/queries';
+import { getProblemCode, getProblemDescription, getProblemDetail } from '@/lib/queries';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,7 +11,10 @@ export default async function SolvePage({ params }: { params: Promise<{ slug: st
   const detail = await getProblemDetail(slug);
   if (!detail || detail.track === 'design' || !detail.leetcodeUrl) notFound();
 
-  const description = await getProblemDescription(detail.id);
+  const [description, code] = await Promise.all([
+    getProblemDescription(detail.id),
+    getProblemCode(detail.id),
+  ]);
 
   return (
     <SolveWorkspace
@@ -23,6 +26,7 @@ export default async function SolvePage({ params }: { params: Promise<{ slug: st
       leetcodeUrl={detail.leetcodeUrl}
       initialScene={detail.boardScene}
       initialDescription={description}
+      initialCode={code}
     />
   );
 }

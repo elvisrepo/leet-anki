@@ -64,6 +64,20 @@
       "when": 1792497518188,
       "tag": "0008_python3_starter_code",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1792498525388,
+      "tag": "0009_colossal_spot",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1792501949840,
+      "tag": "0010_quick_frank_castle",
+      "breakpoints": true
     }
   ]
 }
