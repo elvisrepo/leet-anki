@@ -8,11 +8,14 @@ import {
   useState,
   type Ref,
 } from 'react';
+import fixWebmDuration from 'fix-webm-duration';
 import { cn } from '@/lib/cn';
 import { MAX_RECORDING_SECONDS, MAX_VIDEO_BYTES } from '@/lib/recording';
 import { formatTimerClock } from '@/lib/solve-timer';
 
 type Phase = 'idle' | 'requesting' | 'recording' | 'processing' | 'ready' | 'error';
+
+const MAX_WEBM_PATCH_BYTES = 150_000_000;
 
 export interface VideoRecordingSelection {
   id: number | null;
@@ -104,6 +107,8 @@ export function VideoRecorder({
   const previewUrlRef = useRef<string | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const microphoneStreamRef = useRef<MediaStream | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
   const displayEndedRef = useRef<DisplayEndedListener | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const blobRef = useRef<Blob | null>(null);
@@ -139,6 +144,11 @@ export function VideoRecorder({
     }
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
+    microphoneStreamRef.current?.getTracks().forEach((track) => track.stop());
+    microphoneStreamRef.current = null;
+    const context = audioContextRef.current;
+    audioContextRef.current = null;
+    if (context) void context.close().catch(() => {});
   }, []);
 
   const resetLocal = useCallback(() => {
@@ -191,6 +201,15 @@ export function VideoRecorder({
       setPhase('error');
       return;
     }
+    if (typeof AudioContext !== 'undefined') {
+      try {
+        const context = new AudioContext();
+        audioContextRef.current = context;
+        void context.resume().catch(() => {});
+      } catch {
+        audioContextRef.current = null;
+      }
+    }
     if (serverIdRef.current !== null) {
       deleteServerDraft(serverIdRef.current);
       serverIdRef.current = null;
@@ -213,6 +232,7 @@ export function VideoRecorder({
       } as DisplayMediaStreamOptions);
     } catch (err) {
       if (disposedRef.current) return;
+      stopStream();
       setError(captureError(err, 'screen'));
       setPhase('error');
       return;
@@ -228,6 +248,7 @@ export function VideoRecorder({
     } catch (err) {
       displayStream.getTracks().forEach((track) => track.stop());
       if (disposedRef.current) return;
+      stopStream();
       setError(captureError(err, 'microphone'));
       setPhase('error');
       return;
@@ -237,19 +258,56 @@ export function VideoRecorder({
       microphoneStream.getTracks().forEach((track) => track.stop());
       return;
     }
+    microphoneStreamRef.current = microphoneStream;
 
     const videoTracks = displayStream.getVideoTracks();
     if (videoTracks.length === 0) {
       displayStream.getTracks().forEach((track) => track.stop());
-      microphoneStream.getTracks().forEach((track) => track.stop());
+      stopStream();
       setError('No screen video was captured');
       setPhase('error');
       return;
     }
 
+    let audioTrack = microphoneStream.getAudioTracks()[0];
+    const context = audioContextRef.current;
+    if (context && audioTrack) {
+      try {
+        if (context.state !== 'running') await context.resume();
+      } catch {
+        // the raw microphone track is used when audio processing can't start
+      }
+      if (context.state === 'running') {
+        try {
+          const source = context.createMediaStreamSource(microphoneStream);
+          const toMono = context.createGain();
+          toMono.channelCount = 1;
+          toMono.channelCountMode = 'explicit';
+          toMono.channelInterpretation = 'speakers';
+          const highpass = context.createBiquadFilter();
+          highpass.type = 'highpass';
+          highpass.frequency.value = 120;
+          highpass.Q.value = 0.707;
+          const toStereo = context.createGain();
+          toStereo.channelCount = 2;
+          toStereo.channelCountMode = 'explicit';
+          toStereo.channelInterpretation = 'speakers';
+          const destination = context.createMediaStreamDestination();
+          source.connect(toMono);
+          toMono.connect(highpass);
+          highpass.connect(toStereo);
+          toStereo.connect(destination);
+          const stereo = destination.stream.getAudioTracks()[0];
+          if (stereo) audioTrack = stereo;
+        } catch {
+          // keep the raw microphone track
+        }
+      }
+    }
+
     const stream = new MediaStream([
       ...videoTracks,
-      ...microphoneStream.getAudioTracks(),
+      ...(audioTrack ? [audioTrack] : []),
     ]);
     streamRef.current = stream;
 
@@ -295,47 +353,61 @@ export function VideoRecorder({
       setPhase('error');
     };
     recorder.onstop = () => {
-      stopStream();
-      if (startedAtRef.current !== null) {
-        setElapsed(
-          Math.max(
-            1,
-            Math.min(
-              MAX_RECORDING_SECONDS,
-              Math.floor((Date.now() - startedAtRef.current) / 1000),
+      void (async () => {
+        stopStream();
+        const durationMs =
+          startedAtRef.current !== null
+            ? Math.max(1, Date.now() - startedAtRef.current)
+            : Math.max(1, elapsedRef.current * 1000);
+        if (startedAtRef.current !== null) {
+          setElapsed(
+            Math.max(
+              1,
+              Math.min(MAX_RECORDING_SECONDS, Math.floor(durationMs / 1000)),
             ),
-          ),
-        );
-      }
-      const chunks = chunksRef.current;
-      chunksRef.current = [];
-      const blob = new Blob(chunks, {
-        type: recorder.mimeType || mimeType || 'video/webm',
-      });
-      stopPromiseRef.current = null;
+          );
+        }
+        const chunks = chunksRef.current;
+        chunksRef.current = [];
+        let blob = new Blob(chunks, {
+          type: recorder.mimeType || mimeType || 'video/webm',
+        });
+        if (
+          blob.size > 0 &&
+          blob.size <= MAX_WEBM_PATCH_BYTES &&
+          blob.type.startsWith('video/webm')
+        ) {
+          try {
+            blob = await fixWebmDuration(blob, durationMs, { logger: false });
+          } catch {
+            // keep the unpatched blob when metadata can't be written
+          }
+        }
+        stopPromiseRef.current = null;
 
-      if (blob.size > MAX_VIDEO_BYTES) {
-        blobRef.current = null;
-        setError('Recording is too large to save');
-        setPhase('error');
+        if (blob.size > MAX_VIDEO_BYTES) {
+          blobRef.current = null;
+          setError('Recording is too large to save');
+          setPhase('error');
+          const resolve = stopResolveRef.current;
+          stopResolveRef.current = null;
+          resolve?.(null);
+          return;
+        }
+
+        blobRef.current = blob.size > 0 ? blob : null;
+        if (blob.size > 0) {
+          setPreviewUrl(URL.createObjectURL(blob));
+          setPhase('ready');
+        } else {
+          setError('No video was captured. Try again.');
+          setPhase('error');
+        }
+
         const resolve = stopResolveRef.current;
         stopResolveRef.current = null;
-        resolve?.(null);
-        return;
-      }
-
-      blobRef.current = blob.size > 0 ? blob : null;
-      if (blob.size > 0) {
-        setPreviewUrl(URL.createObjectURL(blob));
-        setPhase('ready');
-      } else {
-        setError('No video was captured. Try again.');
-        setPhase('error');
-      }
-
-      const resolve = stopResolveRef.current;
-      stopResolveRef.current = null;
-      resolve?.(blob.size > 0 ? blob : null);
+        resolve?.(blob.size > 0 ? blob : null);
+      })();
     };
 
     startedAtRef.current = Date.now();
