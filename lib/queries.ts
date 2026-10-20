@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, isNull, lt, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lt, sql, type SQL } from 'drizzle-orm';
 import type { DateStr } from './dates';
 import { computeCalendarMonth, type CalendarDayAttempt, type CalendarPayload } from './calendar';
 import type { AnalyticsRow, PatternMasteryRow } from './analytics';
@@ -26,6 +26,7 @@ import {
   type Track,
 } from './db/schema';
 import { computeStreaks } from './streaks';
+import { deleteRecordingFiles } from './recording-storage';
 
 export interface AppSettings {
   timezone: string;
@@ -649,13 +650,14 @@ export async function getExportPayload(): Promise<ExportPayload> {
     })),
     attempts: attemptRows.map((r) => {
       const recording = recordingByAttempt.get(r.id);
-      const audio: ExportAttemptAudio | null = recording
-        ? {
-            mimeType: recording.mimeType,
-            durationSeconds: recording.durationSeconds,
-            bytes: Buffer.from(recording.bytes).toString('base64'),
-          }
-        : null;
+      const audio: ExportAttemptAudio | null =
+        recording?.bytes
+          ? {
+              mimeType: recording.mimeType,
+              durationSeconds: recording.durationSeconds,
+              bytes: Buffer.from(recording.bytes).toString('base64'),
+            }
+          : null;
       return {
         problemSlug: r.slug,
         attemptedAt: r.attemptedAt.toISOString(),
@@ -700,9 +702,16 @@ export interface ImportResult {
 }
 
 export async function applyImportPayload(payload: ExportPayload): Promise<ImportResult> {
-  return db.transaction(async (tx) => {
+  const imported = await db.transaction(async (tx) => {
     const problemRows = await tx.select({ id: problems.id, slug: problems.slug }).from(problems);
     const idBySlug = new Map(problemRows.map((r) => [r.slug, r.id]));
+
+    const removedFiles = (
+      await tx
+        .select({ fileName: attemptRecordings.fileName })
+        .from(attemptRecordings)
+        .where(isNotNull(attemptRecordings.fileName))
+    ).flatMap((row) => row.fileName ?? []);
 
     await tx.delete(attemptRecordings);
     await tx.delete(attempts);
@@ -835,13 +844,23 @@ export async function applyImportPayload(payload: ExportPayload): Promise<Import
       .onConflictDoUpdate({ target: settings.id, set: { ...payload.settings } });
 
     return {
-      progress: progressValues.length,
-      attempts: attemptValues.length,
-      ...(payload.designBoards !== undefined ? { boards } : {}),
-      ...(payload.journalEntries !== undefined ? { journalEntries: journalCount } : {}),
-      skippedSlugs: [...skipped],
+      result: {
+        progress: progressValues.length,
+        attempts: attemptValues.length,
+        ...(payload.designBoards !== undefined ? { boards } : {}),
+        ...(payload.journalEntries !== undefined ? { journalEntries: journalCount } : {}),
+        skippedSlugs: [...skipped],
+      } satisfies ImportResult,
+      removedFiles,
     };
   });
+
+  try {
+    await deleteRecordingFiles(imported.removedFiles);
+  } catch (error) {
+    console.error('Could not remove old recording files after import', error);
+  }
+  return imported.result;
 }
 
 export interface DashboardSummary {  totalProblems: number;
@@ -911,6 +930,7 @@ export interface AttemptTimelineEntry {
   hasCode: boolean;
   recordingId: number | null;
   recordingDurationSeconds: number | null;
+  recordingMimeType: string | null;
 }
 
 export interface ProblemDetail extends ProblemListItem {
@@ -947,6 +967,7 @@ export async function getProblemDetail(slug: string): Promise<ProblemDetail | nu
         hasCode: sql<boolean>`${attempts.code} is not null`,
         recordingId: attemptRecordings.id,
         recordingDurationSeconds: attemptRecordings.durationSeconds,
+        recordingMimeType: attemptRecordings.mimeType,
       })
       .from(attempts)
       .leftJoin(attemptRecordings, eq(attemptRecordings.attemptId, attempts.id))
@@ -1009,9 +1030,12 @@ export async function getAttemptCode(attemptId: number): Promise<string | null> 
 export interface AttemptRecordingData {
   mimeType: string;
   durationSeconds: number;
-  bytes: Buffer;
+  fileName: string | null;
+  byteSize: number | null;
+  bytes: Buffer | null;
 }
 
+/** Legacy audio recording stored inline in Postgres. */
 export async function createAttemptRecording(input: {
   problemId: number;
   mimeType: string;
@@ -1025,12 +1049,29 @@ export async function createAttemptRecording(input: {
   return row.id;
 }
 
-/** Fetch a recording's bytes for streaming playback. */
+/** File-backed video recording metadata. */
+export async function createStoredAttemptRecording(input: {
+  problemId: number;
+  mimeType: string;
+  durationSeconds: number;
+  fileName: string;
+  byteSize: number;
+}): Promise<number> {
+  const [row] = await db
+    .insert(attemptRecordings)
+    .values(input)
+    .returning({ id: attemptRecordings.id });
+  return row.id;
+}
+
+/** Fetch a recording's metadata and inline bytes (legacy audio only). */
 export async function getAttemptRecording(id: number): Promise<AttemptRecordingData | null> {
   const [row] = await db
     .select({
       mimeType: attemptRecordings.mimeType,
       durationSeconds: attemptRecordings.durationSeconds,
+      fileName: attemptRecordings.fileName,
+      byteSize: attemptRecordings.byteSize,
       bytes: attemptRecordings.bytes,
     })
     .from(attemptRecordings)
@@ -1039,19 +1080,21 @@ export async function getAttemptRecording(id: number): Promise<AttemptRecordingD
 }
 
 /** Delete a recording only while it is still unattached (used when re-recording/discarding). */
-export async function deleteAttemptRecordingDraft(id: number): Promise<boolean> {
-  const rows = await db
+export async function deleteAttemptRecordingDraft(
+  id: number,
+): Promise<{ id: number; fileName: string | null } | null> {
+  const [row] = await db
     .delete(attemptRecordings)
     .where(and(eq(attemptRecordings.id, id), isNull(attemptRecordings.attemptId)))
-    .returning({ id: attemptRecordings.id });
-  return rows.length > 0;
+    .returning({ id: attemptRecordings.id, fileName: attemptRecordings.fileName });
+  return row ?? null;
 }
 
 /** Remove old unattached recordings for a problem, e.g. after a browser crash before logging. */
 export async function deleteStaleAttemptRecordingDrafts(
   problemId: number,
   olderThanMs = 7 * 24 * 60 * 60 * 1000,
-): Promise<number> {
+): Promise<{ count: number; fileNames: string[] }> {
   const cutoff = new Date(Date.now() - olderThanMs);
   const rows = await db
     .delete(attemptRecordings)
@@ -1062,8 +1105,11 @@ export async function deleteStaleAttemptRecordingDrafts(
         lt(attemptRecordings.createdAt, cutoff),
       ),
     )
-    .returning({ id: attemptRecordings.id });
-  return rows.length;
+    .returning({ id: attemptRecordings.id, fileName: attemptRecordings.fileName });
+  return {
+    count: rows.length,
+    fileNames: rows.flatMap((row) => row.fileName ?? []),
+  };
 }
 
 export interface CachedDescription {

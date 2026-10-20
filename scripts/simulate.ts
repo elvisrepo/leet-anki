@@ -1,4 +1,4 @@
-import { asc, count, eq, sql } from 'drizzle-orm';
+import { asc, count, eq, isNotNull, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import * as schema from '../lib/db/schema';
@@ -6,6 +6,7 @@ import type { Difficulty, Outcome } from '../lib/db/schema';
 import { addDaysStr, todayInTz, type DateStr } from '../lib/dates';
 import { deriveStatus, LADDERS, schedule } from '../lib/scheduler';
 import { computeStreaks } from '../lib/streaks';
+import { deleteRecordingFiles } from '../lib/recording-storage';
 
 try {
   process.loadEnvFile('.env');
@@ -146,9 +147,19 @@ async function main() {
     .innerJoin(schema.topics, eq(schema.problems.topicId, schema.topics.id))
     .orderBy(asc(schema.topics.sortOrder), asc(schema.problems.orderInTopic));
 
+  const recordingFiles = (
+    await db
+      .select({ fileName: schema.attemptRecordings.fileName })
+      .from(schema.attemptRecordings)
+      .where(isNotNull(schema.attemptRecordings.fileName))
+  ).flatMap((row) => row.fileName ?? []);
+
   await db.delete(schema.attemptRecordings);
   await db.delete(schema.attempts);
   await db.delete(schema.progress);
+  await deleteRecordingFiles(recordingFiles).catch((error) => {
+    console.error('Could not remove recording files', error);
+  });
 
   const states = new Map<number, SimState>();
   type AttemptInsert = typeof schema.attempts.$inferInsert & { attemptedAt: Date };

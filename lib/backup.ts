@@ -5,9 +5,9 @@
 
 import {
   isSupportedAudioMime,
-  MAX_RECORDING_BASE64_CHARS,
+  MAX_AUDIO_BASE64_CHARS,
   MAX_RECORDING_SECONDS,
-} from './audio';
+} from './recording';
 import { IMAGE_MIME_TYPES, MAX_IMAGE_BYTES, validateBlocks, type JournalBlock } from './journal';
 
 export type ExportOutcome = 'independent' | 'hints' | 'solution' | 'fail';
@@ -238,7 +238,7 @@ export function validateExport(input: unknown): ValidationResult {
             !BASE64_RE.test(row.audio.bytes)
           ) {
             push(`attempts[${i}].audio.bytes must be base64`);
-          } else if (row.audio.bytes.length > MAX_RECORDING_BASE64_CHARS) {
+          } else if (row.audio.bytes.length > MAX_AUDIO_BASE64_CHARS) {
             push(`attempts[${i}].audio exceeds the 60MB recording limit`);
           }
         }

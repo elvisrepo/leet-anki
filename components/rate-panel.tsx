@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { logAttempt, type LogAttemptResult } from '@/app/actions';
-import type { AudioRecordingSelection } from '@/components/audio-recorder';
+import type { VideoRecordingSelection } from '@/components/video-recorder';
 import { cn } from '@/lib/cn';
 import type { Outcome } from '@/lib/db/schema';
 
@@ -46,7 +46,7 @@ export function RatePanel({
   getScene?: () => unknown;
   getCode?: () => string | undefined;
   getDurationSeconds?: () => number | undefined;
-  getRecordingId?: () => Promise<AudioRecordingSelection>;
+  getRecordingId?: () => Promise<VideoRecordingSelection>;
   onLogged?: () => void;
 }) {
   const router = useRouter();
@@ -85,7 +85,7 @@ export function RatePanel({
           router.refresh();
         }
       } catch {
-        setResult({ ok: false, error: 'Could not prepare the audio recording. Try again.' });
+        setResult({ ok: false, error: 'Could not prepare the video recording. Try again.' });
       }
     });
   };

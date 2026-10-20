@@ -8,20 +8,20 @@ import {
   useState,
   type Ref,
 } from 'react';
-import { MAX_RECORDING_SECONDS } from '@/lib/audio';
 import { cn } from '@/lib/cn';
+import { MAX_RECORDING_SECONDS, MAX_VIDEO_BYTES } from '@/lib/recording';
 import { formatTimerClock } from '@/lib/solve-timer';
 
 type Phase = 'idle' | 'requesting' | 'recording' | 'processing' | 'ready' | 'error';
 
-export interface AudioRecordingSelection {
+export interface VideoRecordingSelection {
   id: number | null;
   error?: string;
 }
 
-export interface AudioRecorderHandle {
+export interface VideoRecorderHandle {
   /** Stop an in-progress recording, upload it if needed, and return the draft id for logAttempt. */
-  getRecordingId: () => Promise<AudioRecordingSelection>;
+  getRecordingId: () => Promise<VideoRecordingSelection>;
   /** Clear local state after a successful log; the server recording is now attached. */
   clearAfterLog: () => void;
   /** Stop recording and delete an uploaded-but-unattached recording. */
@@ -29,21 +29,39 @@ export interface AudioRecorderHandle {
 }
 
 const MIME_CANDIDATES = [
-  'audio/webm;codecs=opus',
-  'audio/webm',
-  'audio/ogg;codecs=opus',
-  'audio/ogg',
-  'audio/mp4',
+  'video/webm;codecs=vp9,opus',
+  'video/webm;codecs=vp8,opus',
+  'video/webm',
+  'video/mp4',
+  'video/x-matroska',
 ];
 
-function microphoneError(error: unknown): string {
+interface DisplayEndedListener {
+  track: MediaStreamTrack;
+  handler: () => void;
+}
+
+function captureError(error: unknown, source: 'screen' | 'microphone'): string {
   if (error instanceof DOMException) {
-    if (error.name === 'NotAllowedError' || error.name === 'SecurityError') {
-      return 'Microphone permission denied';
+    if (
+      error.name === 'NotAllowedError' ||
+      error.name === 'SecurityError' ||
+      error.name === 'AbortError'
+    ) {
+      return source === 'screen' ? 'Screen sharing cancelled' : 'Microphone permission denied';
     }
-    if (error.name === 'NotFoundError') return 'No microphone found';
+    if (error.name === 'NotFoundError') {
+      return source === 'screen' ? 'No screen available' : 'No microphone found';
+    }
+    if (error.name === 'NotSupportedError') {
+      return source === 'screen'
+        ? 'Screen recording is not supported'
+        : 'Microphone recording is not supported';
+    }
   }
-  return 'Could not start the microphone';
+  return source === 'screen'
+    ? 'Could not start screen capture'
+    : 'Could not start the microphone';
 }
 
 function uploadError(): string {
@@ -51,26 +69,31 @@ function uploadError(): string {
 }
 
 function createRecorder(stream: MediaStream, mimeType: string | undefined): MediaRecorder {
-  if (mimeType) {
-    try {
-      return new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 48_000 });
-    } catch {
+  const options: MediaRecorderOptions = {
+    videoBitsPerSecond: 400_000,
+    audioBitsPerSecond: 48_000,
+    ...(mimeType ? { mimeType } : {}),
+  };
+  try {
+    return new MediaRecorder(stream, options);
+  } catch {
+    if (mimeType) {
       try {
         return new MediaRecorder(stream, { mimeType });
       } catch {
         // fall through to the browser default
       }
     }
+    return new MediaRecorder(stream);
   }
-  return new MediaRecorder(stream);
 }
 
-export function AudioRecorder({
+export function VideoRecorder({
   problemId,
   ref,
 }: {
   problemId: number;
-  ref?: Ref<AudioRecorderHandle>;
+  ref?: Ref<VideoRecorderHandle>;
 }) {
   const [phase, setPhaseState] = useState<Phase>('idle');
   const [elapsed, setElapsedState] = useState(0);
@@ -81,6 +104,7 @@ export function AudioRecorder({
   const previewUrlRef = useRef<string | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const displayEndedRef = useRef<DisplayEndedListener | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const blobRef = useRef<Blob | null>(null);
   const serverIdRef = useRef<number | null>(null);
@@ -89,7 +113,7 @@ export function AudioRecorder({
   const startedAtRef = useRef<number | null>(null);
   const stopResolveRef = useRef<((blob: Blob | null) => void) | null>(null);
   const stopPromiseRef = useRef<Promise<Blob | null> | null>(null);
-  const uploadPromiseRef = useRef<Promise<AudioRecordingSelection> | null>(null);
+  const uploadPromiseRef = useRef<Promise<VideoRecordingSelection> | null>(null);
 
   const setPhase = useCallback((next: Phase) => {
     phaseRef.current = next;
@@ -108,6 +132,11 @@ export function AudioRecorder({
   }, []);
 
   const stopStream = useCallback(() => {
+    const ended = displayEndedRef.current;
+    if (ended) {
+      ended.track.removeEventListener('ended', ended.handler);
+      displayEndedRef.current = null;
+    }
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
   }, []);
@@ -155,9 +184,10 @@ export function AudioRecorder({
     }
     if (
       typeof MediaRecorder === 'undefined' ||
-      !navigator.mediaDevices?.getUserMedia
+      !navigator.mediaDevices?.getDisplayMedia ||
+      !navigator.mediaDevices.getUserMedia
     ) {
-      setError('Recording is not supported in this browser');
+      setError('Screen recording is not supported in this browser');
       setPhase('error');
       return;
     }
@@ -173,21 +203,71 @@ export function AudioRecorder({
     setError('');
     setPhase('requesting');
 
-    let stream: MediaStream;
+    let displayStream: MediaStream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      displayStream = await navigator.mediaDevices.getDisplayMedia({
+        video: { frameRate: { ideal: 12, max: 15 } },
+        audio: false,
+        preferCurrentTab: true,
+        selfBrowserSurface: 'include',
+      } as DisplayMediaStreamOptions);
     } catch (err) {
       if (disposedRef.current) return;
-      setError(microphoneError(err));
+      setError(captureError(err, 'screen'));
       setPhase('error');
       return;
     }
     if (disposedRef.current) {
-      stream.getTracks().forEach((track) => track.stop());
+      displayStream.getTracks().forEach((track) => track.stop());
       return;
     }
 
+    let microphoneStream: MediaStream;
+    try {
+      microphoneStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (err) {
+      displayStream.getTracks().forEach((track) => track.stop());
+      if (disposedRef.current) return;
+      setError(captureError(err, 'microphone'));
+      setPhase('error');
+      return;
+    }
+    if (disposedRef.current) {
+      displayStream.getTracks().forEach((track) => track.stop());
+      microphoneStream.getTracks().forEach((track) => track.stop());
+      return;
+    }
+
+    const videoTracks = displayStream.getVideoTracks();
+    if (videoTracks.length === 0) {
+      displayStream.getTracks().forEach((track) => track.stop());
+      microphoneStream.getTracks().forEach((track) => track.stop());
+      setError('No screen video was captured');
+      setPhase('error');
+      return;
+    }
+
+    const stream = new MediaStream([
+      ...videoTracks,
+      ...microphoneStream.getAudioTracks(),
+    ]);
     streamRef.current = stream;
+
+    const screenTrack = videoTracks[0];
+    const onScreenEnded = () => {
+      const recorder = recorderRef.current;
+      if (!recorder || recorder.state === 'inactive') return;
+      setPhase('processing');
+      try {
+        recorder.stop();
+      } catch {
+        setError('Could not stop the recording');
+        setPhase('error');
+      }
+    };
+    screenTrack.addEventListener('ended', onScreenEnded);
+    displayEndedRef.current = { track: screenTrack, handler: onScreenEnded };
+
     const mimeType = MIME_CANDIDATES.find((type) => MediaRecorder.isTypeSupported(type));
     let recorder: MediaRecorder;
     try {
@@ -216,19 +296,40 @@ export function AudioRecorder({
     };
     recorder.onstop = () => {
       stopStream();
+      if (startedAtRef.current !== null) {
+        setElapsed(
+          Math.max(
+            1,
+            Math.min(
+              MAX_RECORDING_SECONDS,
+              Math.floor((Date.now() - startedAtRef.current) / 1000),
+            ),
+          ),
+        );
+      }
       const chunks = chunksRef.current;
       chunksRef.current = [];
       const blob = new Blob(chunks, {
-        type: recorder.mimeType || mimeType || 'audio/webm',
+        type: recorder.mimeType || mimeType || 'video/webm',
       });
-      blobRef.current = blob.size > 0 ? blob : null;
       stopPromiseRef.current = null;
 
+      if (blob.size > MAX_VIDEO_BYTES) {
+        blobRef.current = null;
+        setError('Recording is too large to save');
+        setPhase('error');
+        const resolve = stopResolveRef.current;
+        stopResolveRef.current = null;
+        resolve?.(null);
+        return;
+      }
+
+      blobRef.current = blob.size > 0 ? blob : null;
       if (blob.size > 0) {
         setPreviewUrl(URL.createObjectURL(blob));
         setPhase('ready');
       } else {
-        setError('No audio was captured. Try again.');
+        setError('No video was captured. Try again.');
         setPhase('error');
       }
 
@@ -267,7 +368,11 @@ export function AudioRecorder({
       if (startedAtRef.current === null) return;
       const next = Math.max(0, Math.floor((Date.now() - startedAtRef.current) / 1000));
       setElapsed(next);
-      if (next >= MAX_RECORDING_SECONDS) stop();
+      if (next >= MAX_RECORDING_SECONDS) {
+        stop();
+        return;
+      }
+      if (displayEndedRef.current?.track.readyState === 'ended') stop();
     };
     tick();
     const interval = setInterval(tick, 250);
@@ -319,7 +424,7 @@ export function AudioRecorder({
   }, [setPhase]);
 
   const upload = useCallback(
-    async (blob: Blob): Promise<AudioRecordingSelection> => {
+    async (blob: Blob): Promise<VideoRecordingSelection> => {
       const durationSeconds = Math.max(
         1,
         Math.min(MAX_RECORDING_SECONDS, elapsedRef.current),
@@ -328,7 +433,7 @@ export function AudioRecorder({
         const response = await fetch('/api/recordings', {
           method: 'POST',
           headers: {
-            'Content-Type': blob.type || 'audio/webm',
+            'Content-Type': blob.type || 'video/webm',
             'X-Problem-Id': String(problemId),
             'X-Recording-Duration': String(durationSeconds),
           },
@@ -353,7 +458,7 @@ export function AudioRecorder({
     [problemId],
   );
 
-  const getRecordingId = useCallback(async (): Promise<AudioRecordingSelection> => {
+  const getRecordingId = useCallback(async (): Promise<VideoRecordingSelection> => {
     let blob = blobRef.current;
     if (!blob) blob = await stopAndGetBlob();
     if (!blob) return { id: null };
@@ -387,8 +492,8 @@ export function AudioRecorder({
   return (
     <div
       role="group"
-      aria-label="Audio recording"
-      data-testid="audio-recorder"
+      aria-label="Solve replay recording"
+      data-testid="video-recorder"
       className={cn(
         'flex items-center gap-1.5 rounded-lg border bg-panel px-1.5 py-1 text-xs',
         phase === 'recording' || phase === 'processing'
@@ -399,8 +504,9 @@ export function AudioRecorder({
       {phase === 'idle' && (
         <button
           type="button"
-          data-testid="audio-record-button"
+          data-testid="video-record-button"
           onClick={() => void start()}
+          title="Records this tab and your microphone"
           className="flex cursor-pointer items-center gap-1.5 rounded px-1.5 py-0.5 text-[11px] font-medium text-slate-300 transition-colors hover:bg-white/5 hover:text-slate-100"
         >
           <span className="size-2 rounded-full bg-rose-500" aria-hidden="true" />
@@ -409,7 +515,7 @@ export function AudioRecorder({
       )}
 
       {phase === 'requesting' && (
-        <span className="px-1 text-[11px] text-muted">Mic permissions…</span>
+        <span className="px-1 text-[11px] text-muted">Choose screen + mic…</span>
       )}
 
       {phase === 'recording' && (
@@ -418,14 +524,14 @@ export function AudioRecorder({
           <span
             role="timer"
             aria-label="Recording time"
-            data-testid="audio-elapsed"
+            data-testid="video-elapsed"
             className="min-w-10 text-center font-mono text-sm tabular-nums text-slate-100"
           >
             {formatTimerClock(elapsed)}
           </span>
           <button
             type="button"
-            data-testid="audio-stop-button"
+            data-testid="video-stop-button"
             onClick={stop}
             className="cursor-pointer rounded border border-panel-border px-1.5 py-0.5 text-[11px] text-muted transition-colors hover:border-rose-500/60 hover:text-rose-300"
           >
@@ -435,21 +541,22 @@ export function AudioRecorder({
       )}
 
       {phase === 'processing' && (
-        <span className="px-1 text-[11px] text-muted">Saving audio…</span>
+        <span className="px-1 text-[11px] text-muted">Saving video…</span>
       )}
 
       {phase === 'ready' && previewUrl && (
         <>
-          <audio
-            data-testid="audio-preview"
+          <video
+            data-testid="video-preview"
             controls
+            playsInline
             preload="metadata"
             src={previewUrl}
-            className="h-8 w-40 max-w-full"
+            className="h-10 w-28 max-w-full rounded object-cover"
           />
           <button
             type="button"
-            data-testid="audio-discard-button"
+            data-testid="video-discard-button"
             onClick={clearDraft}
             aria-label="Discard recording"
             title="Discard recording"
@@ -463,7 +570,7 @@ export function AudioRecorder({
       {phase === 'error' && (
         <>
           <span
-            className="max-w-36 truncate text-[11px] text-rose-300"
+            className="max-w-44 truncate text-[11px] text-rose-300"
             title={error}
           >
             {error}

@@ -107,7 +107,11 @@ export const attempts = pgTable(
   ],
 );
 
-/** Audio narration captured in the solve workspace and attached when the attempt is logged. */
+/**
+ * Screen + microphone replay captured in the solve workspace and attached when
+ * the attempt is logged. New recordings live on disk; `bytes` remains for
+ * legacy audio recordings created before file-backed video.
+ */
 export const attemptRecordings = pgTable(
   'attempt_recordings',
   {
@@ -118,7 +122,11 @@ export const attemptRecordings = pgTable(
     attemptId: integer('attempt_id').references(() => attempts.id, { onDelete: 'cascade' }),
     mimeType: text('mime_type').notNull(),
     durationSeconds: integer('duration_seconds').notNull(),
-    bytes: bytea('bytes').notNull(),
+    /** Relative file name under the recording directory; null for legacy DB recordings. */
+    fileName: text('file_name').unique(),
+    /** Size of the file on disk; null for legacy DB recordings. */
+    byteSize: integer('byte_size'),
+    bytes: bytea('bytes'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

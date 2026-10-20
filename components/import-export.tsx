@@ -64,9 +64,9 @@ export function ImportExport() {
           <Button variant="secondary">Export JSON</Button>
         </a>
         <span className="text-xs text-muted">
-          Progress, attempts (including solution code, sketches and narration audio), settings and
-          design boards — keyed by problem slug; journal entries come along with their images
-          (embedded as base64).
+          Progress, attempts (including solution code and sketches), settings and design boards —
+          keyed by problem slug; journal entries come along with their images (embedded as base64).
+          Video replays stay in the local recording folder and are not included.
         </span>
       </div>
 

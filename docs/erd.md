@@ -76,7 +76,9 @@ erDiagram
         integer attempt_id FK "unique; null while an unattached draft"
         text mime_type
         integer duration_seconds
-        bytea bytes
+        text file_name "unique; null for legacy DB audio"
+        integer byte_size
+        bytea bytes "legacy audio; null for file-backed video"
         timestamptz created_at
     }
 
@@ -144,7 +146,7 @@ erDiagram
 
 - `progress`, `design_boards`, `problem_descriptions` and `problem_code` are 1:1 with `problems` (the FK is their PK).
 - `attempts.scene` holds a per-attempt snapshot of the solve workspace board taken at log time; `design_boards.scene` is the single live board per problem. `attempts.code` holds the Python solution snapshot from the editor at log time, and `attempts.duration_seconds` the timer time spent.
-- `attempt_recordings` stores optional narration: one recording per attempt (`attempt_id` unique), or an unattached draft while recording/uploading. Audio bytes live in Postgres; recordings are capped at 60MB / 2h. Unattached drafts are deleted on discard and swept after 7 days; attached recordings cascade with their attempt.
+- `attempt_recordings` stores one optional screen + microphone replay per attempt (`attempt_id` unique), or an unattached draft while recording/uploading. New videos live outside Postgres under `ATTEMPT_RECORDING_DIR` (default `media/attempt-recordings`) and the row keeps `file_name` / `byte_size`; `bytes` remains for legacy pre-video audio. Videos are capped at 500MB / 2h (legacy audio at 60MB / 2h). Unattached drafts and their files are deleted on discard and swept after 7 days; attached recordings cascade with their attempt and their files are removed by reset/import cleanup.
 - `journal_entries.blocks` is JSON (no relational tables); `image` blocks reference `journal_assets.id`, validated in application code — there is no DB foreign key.
 - `settings` and `reminder_log` have no relations.
-- Indexes: `progress_next_review_date_idx`, `attempts_problem_idx (problem_id, attempted_at)`, `attempts_study_date_idx`, `attempt_recordings_problem_idx`, `attempt_recordings_attempt_unique (attempt_id)`, `journal_entries_entry_date_idx`.
+- Indexes: `progress_next_review_date_idx`, `attempts_problem_idx (problem_id, attempted_at)`, `attempts_study_date_idx`, `attempt_recordings_problem_idx`, `attempt_recordings_attempt_unique (attempt_id)`, `attempt_recordings_file_name_unique (file_name)`, `journal_entries_entry_date_idx`.

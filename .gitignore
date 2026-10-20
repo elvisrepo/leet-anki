@@ -39,6 +39,9 @@ yarn-error.log*
 # database backups
 /backups/
 
+# local attempt replay videos
+/media/
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

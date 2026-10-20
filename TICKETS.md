@@ -400,6 +400,7 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
   - As built: migration `0010` adds `attempts.code`; `logAttempt` validates `code` against `MAX_PROBLEM_CODE_CHARS` and inserts it; `PythonCodePane` exposes `getCode()`, `SolveWorkspace` passes it through `RatePanel`; `getAttemptCode` + `fetchAttemptCode` load a snapshot lazily; `AttemptCode` modal mirrors the sketch viewer (copy button included); `getProblemDetail` returns `hasCode`/`durationSeconds`; the history row renders `formatDurationLabel` plus *Code*/*Sketch* buttons. JSON export/import now carries `attempts[].code` and `attempts[].scene` (optional for older backups) so the backup round-trip no longer drops attempt snapshots. Tests: `formatDurationLabel` cases in `tests/solve-timer.test.ts` and `tests/attempt-code-db.test.ts`. E2E logs an attempt with a preselected timer and edited code, then checks the duration and code modal on the problem page (on a clean problem, with the attempt/progress/description rows removed afterwards).
 
 ### T614 — Attempt audio narration
+- **Superseded by T615:** the audio-only build shipped first, then was replaced by screen + mic video; legacy audio playback/export remains.
 - **Scope:** Record a spoken explanation while solving and keep it with the logged attempt.
 - **Acceptance:**
   - [x] *Record* / *Stop* in the solve workspace header with elapsed time; preview or discard before logging
@@ -409,6 +410,17 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
   - [x] Limits and lifecycle: one recording per attempt, 60MB / 2h cap, supported browser audio MIME types, unattached drafts deleted on discard and swept after 7 days
   - As built: migration `0011` adds `attempt_recordings` (`problem_id` FK cascade, nullable unique `attempt_id`, `mime_type`, `duration_seconds`, `bytea bytes`); `lib/audio.ts` holds MIME/limit helpers; `POST /api/recordings` accepts the raw blob with `X-Problem-Id`/`X-Recording-Duration`, `GET|HEAD|DELETE /api/recordings/[id]` serves bytes with ranges/download and deletes only unattached drafts; `AudioRecorder` exposes `getRecordingId()`/`clearAfterLog()`; `logAttempt({ recordingId })` validates and attaches inside its transaction; history joins the recording id and renders `AttemptAudio`. Export embeds base64 `attempts[].audio` (optional, so older backups import unchanged); import re-inserts recordings after attempts. `pnpm reset` now clears recordings and drafts explicitly. Tests: `audio.test.ts`, `attempt-audio-db.test.ts`, backup validation + audio round-trip. Fake-mic E2E records ~2s, logs, verifies playback/range/download/history modal and mobile no-overflow; desktop screenshots reviewed. Also fixed the duplicate-key warning caused by the timer and recorder sharing `key={problemId}` in the workspace header.
 
+### T615 — Screen + mic video replay
+- **Scope:** Replace audio narration with a synchronized video replay of the solving session.
+- **Acceptance:**
+  - [x] *Record* captures the chosen tab/window plus microphone and produces a single video with synchronized audio
+  - [x] *Stop*, preview and discard before logging; stopping browser screen sharing ends the recording cleanly
+  - [x] Video uploads when the attempt is logged and attaches atomically; upload failure blocks logging with a retry
+  - [x] Attempt history gets a *Replay* button with video playback, Range seeking and download
+  - [x] Video files live outside Postgres; the DB stores only `file_name` / `byte_size` metadata
+  - [x] Existing pre-video audio recordings remain playable and JSON-exportable
+  - [x] Reset/import remove orphaned video files; unattached drafts are swept after 7 days
+  - As built: migration `0012` makes `attempt_recordings.bytes` nullable and adds unique `file_name` / `byte_size`; `lib/recording.ts` holds MIME/limit/extension helpers; `lib/recording-storage.ts` streams uploads to `ATTEMPT_RECORDING_DIR` (default `media/attempt-recordings`), writes temp files atomically, validates UUID names, caps video at 500MB / 2h and deletes files; `POST /api/recordings` uses the Node runtime and raw stream; `GET|HEAD|DELETE /api/recordings/[id]` serves files or legacy inline bytes with ranges/downloads; `VideoRecorder` combines `getDisplayMedia` video with `getUserMedia` mic audio and stops when screen sharing ends; history renders `AttemptReplay` as video or legacy audio. JSON export keeps legacy `attempts[].audio` but excludes video bytes; import clears local video files. Full DB dumps must be paired with the recording directory. Tests: `recording.test.ts`, `recording-storage.test.ts`, `attempt-recording-db.test.ts` (including legacy audio + video metadata/export exclusion), and the existing backup suite.
 
 ## Blocked on decisions
 

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { ensureProblemDescription } from '@/app/actions';
-import { AudioRecorder, type AudioRecorderHandle } from '@/components/audio-recorder';
+import { VideoRecorder, type VideoRecorderHandle } from '@/components/video-recorder';
 import { DifficultyBadge } from '@/components/badges';
 import { DesignBoard } from '@/components/design-board';
 import { PythonCodePane, type PythonCodePaneHandle } from '@/components/python-code-pane';
@@ -109,7 +109,7 @@ export function SolveWorkspace({
   const fetchedOnce = useRef(false);
   const latestSceneRef = useRef<unknown>(null);
   const timerRef = useRef<SolveTimerHandle | null>(null);
-  const audioRef = useRef<AudioRecorderHandle | null>(null);
+  const recorderRef = useRef<VideoRecorderHandle | null>(null);
   const codeRef = useRef<PythonCodePaneHandle | null>(null);
 
   const load = useCallback(
@@ -199,7 +199,7 @@ export function SolveWorkspace({
             problemId={problemId}
             leetcodeUrl={leetcodeUrl}
           />
-          <AudioRecorder key={`audio-${problemId}`} ref={audioRef} problemId={problemId} />
+          <VideoRecorder key={`recorder-${problemId}`} ref={recorderRef} problemId={problemId} />
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -231,10 +231,10 @@ export function SolveWorkspace({
             getScene={() => latestSceneRef.current ?? undefined}
             getCode={() => codeRef.current?.getCode()}
             getDurationSeconds={() => timerRef.current?.getElapsedSeconds()}
-            getRecordingId={() => audioRef.current?.getRecordingId() ?? Promise.resolve({ id: null })}
+            getRecordingId={() => recorderRef.current?.getRecordingId() ?? Promise.resolve({ id: null })}
             onLogged={() => {
               timerRef.current?.stop();
-              audioRef.current?.clearAfterLog();
+              recorderRef.current?.clearAfterLog();
             }}
           />
         </div>

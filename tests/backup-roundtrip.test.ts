@@ -182,6 +182,52 @@ describe.skipIf(!hasDb)('export → wipe → import round trip', () => {
     }
   });
 
+  it('removes local video files when a backup is imported', async () => {
+    const { randomUUID } = await import('node:crypto');
+    const { existsSync } = await import('node:fs');
+    const { mkdtemp, rm, writeFile } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { getExportPayload, applyImportPayload } = await import('../lib/queries');
+    const { db } = await import('../lib/db/client');
+    const { attemptRecordings, problems } = await import('../lib/db/schema');
+
+    const first = await getExportPayload();
+    const directory = await mkdtemp(join(tmpdir(), 'leet-anki-import-'));
+    const previousDirectory = process.env.ATTEMPT_RECORDING_DIR;
+    process.env.ATTEMPT_RECORDING_DIR = directory;
+    const fileName = `${randomUUID()}.webm`;
+    const filePath = join(directory, fileName);
+
+    try {
+      await writeFile(filePath, Buffer.from('local-video'));
+      const [problem] = await db
+        .select({ id: problems.id })
+        .from(problems)
+        .orderBy(problems.id)
+        .limit(1);
+      await db.insert(attemptRecordings).values({
+        problemId: problem.id,
+        mimeType: 'video/webm;codecs=vp9,opus',
+        durationSeconds: 4,
+        fileName,
+        byteSize: 10,
+      });
+
+      await applyImportPayload(first);
+      expect(existsSync(filePath)).toBe(false);
+      const remaining = await db
+        .select({ fileName: attemptRecordings.fileName })
+        .from(attemptRecordings);
+      expect(remaining.some((row) => row.fileName === fileName)).toBe(false);
+    } finally {
+      await applyImportPayload(first);
+      if (previousDirectory === undefined) delete process.env.ATTEMPT_RECORDING_DIR;
+      else process.env.ATTEMPT_RECORDING_DIR = previousDirectory;
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
   it('round-trips journal entries and image assets with remapped asset ids', async () => {
     const {
       getExportPayload,
