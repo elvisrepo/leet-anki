@@ -68,8 +68,18 @@ To learn more about Next.js, take a look at the following resources:
 
 You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
 
-## Deploy on Vercel
+## Deploy
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Free setup: **Vercel Hobby** (app) + **Neon Free** (Postgres).
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. Create a Neon project and copy the **direct** connection string. From your machine (needs the `?sslmode=require` form):
+   `DATABASE_URL="postgres://…" pnpm db:migrate && DATABASE_URL="postgres://…" pnpm seed`
+2. Import this repo on Vercel and set these environment variables (Production):
+   - `DATABASE_URL` — the **pooled** Neon connection string
+   - `APP_PASSCODE` — enables the `/login` gate for every page
+   - `CRON_SECRET` — Vercel Cron sends it as `Authorization: Bearer …`; `/api/reminders/send` verifies it
+   - Optional email: `RESEND_API_KEY`, `REMINDER_TO_EMAIL`, `REMINDER_FROM`, `REMINDER_APP_URL=https://<your-app>.vercel.app`
+3. Deploy. `vercel.json` schedules `/api/reminders/send` daily at 16:00 UTC (Hobby allows daily crons). That route skips the passcode gate and is protected by `CRON_SECRET`.
+4. After schema changes: `pnpm db:migrate` against the new `DATABASE_URL`, then redeploy.
+
+Free-tier notes: Neon suspends idle computes (first request after a break adds a few hundred ms) and gives 0.5 GB storage; Vercel Hobby is for non-commercial personal use.
