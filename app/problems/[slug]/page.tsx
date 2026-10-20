@@ -128,12 +128,17 @@ export default async function ProblemPage({
                       {formatDisplay(attempt.studyDate)}
                     </span>
                     <OutcomeBadge outcome={attempt.outcome} />
-                    {attempt.durationSeconds !== null && (
+                    {(attempt.durationSeconds !== null ||
+                      attempt.recordingDurationSeconds !== null) && (
                       <span
                         className="shrink-0 text-xs text-muted tabular-nums"
-                        title="Time spent"
+                        title={
+                          attempt.durationSeconds !== null ? 'Time spent' : 'Recording length'
+                        }
                       >
-                        {formatDurationLabel(attempt.durationSeconds)}
+                        {formatDurationLabel(
+                          attempt.durationSeconds ?? attempt.recordingDurationSeconds ?? 0,
+                        )}
                       </span>
                     )}
                     {attempt.notes && (

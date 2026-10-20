@@ -93,9 +93,11 @@ function createRecorder(stream: MediaStream, mimeType: string | undefined): Medi
 
 export function VideoRecorder({
   problemId,
+  onRecordingStart,
   ref,
 }: {
   problemId: number;
+  onRecordingStart?: () => void;
   ref?: Ref<VideoRecorderHandle>;
 }) {
   const [phase, setPhaseState] = useState<Phase>('idle');
@@ -288,6 +290,11 @@ export function VideoRecorder({
           highpass.type = 'highpass';
           highpass.frequency.value = 120;
           highpass.Q.value = 0.707;
+          const rumble = context.createBiquadFilter();
+          rumble.type = 'peaking';
+          rumble.frequency.value = 80;
+          rumble.Q.value = 2;
+          rumble.gain.value = -18;
           const toStereo = context.createGain();
           toStereo.channelCount = 2;
           toStereo.channelCountMode = 'explicit';
@@ -295,7 +302,8 @@ export function VideoRecorder({
           const destination = context.createMediaStreamDestination();
           source.connect(toMono);
           toMono.connect(highpass);
-          highpass.connect(toStereo);
+          highpass.connect(rumble);
+          rumble.connect(toStereo);
           toStereo.connect(destination);
           const stereo = destination.stream.getAudioTracks()[0];
           if (stereo) audioTrack = stereo;
@@ -414,8 +422,10 @@ export function VideoRecorder({
     setElapsed(0);
     setPhase('recording');
     recorder.start(1000);
+    onRecordingStart?.();
   }, [
     deleteServerDraft,
+    onRecordingStart,
     setElapsed,
     setPhase,
     setPreviewUrl,

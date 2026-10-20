@@ -199,7 +199,12 @@ export function SolveWorkspace({
             problemId={problemId}
             leetcodeUrl={leetcodeUrl}
           />
-          <VideoRecorder key={`recorder-${problemId}`} ref={recorderRef} problemId={problemId} />
+          <VideoRecorder
+            key={`recorder-${problemId}`}
+            ref={recorderRef}
+            problemId={problemId}
+            onRecordingStart={() => timerRef.current?.startIfIdle()}
+          />
           <div className="flex items-center gap-2">
             <button
               type="button"

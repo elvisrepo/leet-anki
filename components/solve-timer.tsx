@@ -42,6 +42,7 @@ function writeTimer(problemId: number, timer: StoredTimer | null) {
 
 export interface SolveTimerHandle {
   getElapsedSeconds: () => number | undefined;
+  startIfIdle: () => void;
   stop: () => void;
 }
 
@@ -86,12 +87,15 @@ export function SolveTimer({
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, []);
 
-  const start = (minutes: number) => {
-    const startedAt = Date.now();
-    setSelectedMinutes(minutes);
-    setNow(startedAt);
-    writeTimer(problemId, { durationSeconds: minutes * 60, startedAt, keepGoingAt: null });
-  };
+  const start = useCallback(
+    (minutes: number) => {
+      const startedAt = Date.now();
+      setSelectedMinutes(minutes);
+      setNow(startedAt);
+      writeTimer(problemId, { durationSeconds: minutes * 60, startedAt, keepGoingAt: null });
+    },
+    [problemId],
+  );
 
   const stop = useCallback(() => {
     writeTimer(problemId, null);
@@ -110,7 +114,16 @@ export function SolveTimer({
     return timerElapsedSeconds(timer, Date.now(), keepGoingAt);
   }, [timer, keepGoingAt]);
 
-  useImperativeHandle(ref, () => ({ getElapsedSeconds, stop }), [getElapsedSeconds, stop]);
+  const startIfIdle = useCallback(() => {
+    if (timer !== null) return;
+    start(selectedMinutes);
+  }, [selectedMinutes, start, timer]);
+
+  useImperativeHandle(
+    ref,
+    () => ({ getElapsedSeconds, startIfIdle, stop }),
+    [getElapsedSeconds, startIfIdle, stop],
+  );
 
   return (
     <>
