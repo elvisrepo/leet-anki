@@ -1,6 +1,8 @@
+import { DbBackup } from '@/components/db-backup';
 import { ImportExport } from '@/components/import-export';
 import { SettingsForm } from '@/components/settings-form';
 import { Card, CardTitle } from '@/components/ui';
+import { listBackups } from '@/lib/db-backup';
 import { getSettings } from '@/lib/queries';
 
 export const dynamic = 'force-dynamic';
@@ -8,7 +10,7 @@ export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Settings' };
 
 export default async function SettingsPage() {
-  const appSettings = await getSettings();
+  const [appSettings, backups] = await Promise.all([getSettings(), listBackups()]);
 
   return (
     <div className="space-y-6">
@@ -32,6 +34,11 @@ export default async function SettingsPage() {
       <Card>
         <CardTitle>Data</CardTitle>
         <ImportExport />
+      </Card>
+
+      <Card>
+        <CardTitle>Database backup</CardTitle>
+        <DbBackup backups={backups} />
       </Card>
     </div>
   );

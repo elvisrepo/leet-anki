@@ -34,6 +34,7 @@ import {
   type ProblemCard,
 } from '@/lib/queries';
 import { fetchLeetcodeDescription, titleSlugFromUrl } from '@/lib/leetcode';
+import { createBackup, restoreBackup } from '@/lib/db-backup';
 import { sceneHasElements } from '@/lib/design';
 import { schedule } from '@/lib/scheduler';
 import { sm2Schedule } from '@/lib/sm2';
@@ -534,6 +535,32 @@ export async function applyImport(raw: string): Promise<ApplyImportResult> {
   } catch (error) {
     console.error('applyImport failed', error);
     return { ok: false, errors: ['Import failed while writing to the database.'] };
+  }
+}
+
+export type CreateBackupResult = { ok: true; name: string; bytes: number } | { ok: false; error: string };
+
+export async function createDatabaseBackup(): Promise<CreateBackupResult> {
+  try {
+    const file = await createBackup();
+    revalidatePath('/settings');
+    return { ok: true, name: file.name, bytes: file.bytes };
+  } catch (error) {
+    console.error('createDatabaseBackup failed', error);
+    return { ok: false, error: error instanceof Error ? error.message : 'Backup failed.' };
+  }
+}
+
+export type RestoreBackupResult = { ok: true } | { ok: false; error: string };
+
+export async function restoreDatabaseBackup(name: string): Promise<RestoreBackupResult> {
+  try {
+    await restoreBackup(name);
+    revalidatePath('/', 'layout');
+    return { ok: true };
+  } catch (error) {
+    console.error('restoreDatabaseBackup failed', error);
+    return { ok: false, error: error instanceof Error ? error.message : 'Restore failed.' };
   }
 }
 export type LoginResult = { ok: false; error: string } | undefined;

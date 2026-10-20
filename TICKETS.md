@@ -358,6 +358,14 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
   - [x] *Clear board* in the workspace wipes the working scene without touching saved snapshots
   - As built: `sceneHasElements` in `lib/design.ts`; `snapshotBoardForAttempt` + `getAttemptScene` in `lib/queries.ts`; optional `scene` on `logAttempt`; `getScene` prop on `RatePanel`; `onSceneChange`/`clearSignal` on `DesignBoard` (clear saves an empty scene and remounts the canvas, pending autosave cancelled); `components/attempt-sketch.tsx` (lazy fetch, read-only `ExcalidrawCanvas`, Esc/backdrop close); migration `0007`. Tests: `design.test.ts` (sceneHasElements), `attempt-scene-db.test.ts` (snapshot/read-back/empty). E2E extended: attempt keeps a 1-element snapshot, history modal opens it, clear empties the working scene while the snapshot survives.
 
+### T610 — Database backup & restore in Settings
+- **Scope:** Whole-database dump/restore from the app, not just the JSON export.
+- **Acceptance:**
+  - [x] Settings → *Database backup*: create a dump, list recent ones, download a dump
+  - [x] Restore from a listed dump after confirmation, atomically (invalid file leaves the DB untouched)
+  - [x] Same dump format and retention as `pnpm backup` / `pnpm restore`
+  - As built: `lib/db-backup.ts` (shared by the scripts, actions and download route: `pg_dump -Fc` via `docker exec`, newest `BACKUP_KEEP`=14 kept, filename pattern `leet_anki-YYYY-MM-DD-HHMMSS.dump`), `createDatabaseBackup` + `restoreDatabaseBackup` actions, `app/api/backup/[name]` download route, `components/db-backup.tsx` card in Settings. Unit tests: `db-backup.test.ts` (name validation, traversal rejection, listing). E2E: create → download → canary row → restore → canary gone, data intact.
+
 ---
 
 
