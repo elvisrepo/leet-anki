@@ -134,8 +134,10 @@ export function DebugVisualizeHelp() {
             <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-2">
               <p className="text-[11px] font-medium text-amber-300">Debug</p>
               <p className="mt-0.5 text-[11px] leading-relaxed text-slate-300">
-                Pause at breakpoints, step in/over/out, and inspect locals and the call stack in
-                the Variables and Stack tabs. Use it when the solution is wrong and you need to
+                Pause at breakpoints, step in/over/out, and inspect locals and the call stack
+                together in the Debug panel. Drag its top edge to resize it (ArrowUp/ArrowDown when
+                focused), or double-click to reset. Click a stack frame to jump to its line and
+                inspect the locals for that frame. Use it when the solution is wrong and you need to
                 inspect real execution. Runs locally in this browser; 20s limit.
               </p>
             </div>

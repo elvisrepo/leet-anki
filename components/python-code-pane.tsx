@@ -1,6 +1,15 @@
 'use client';
 
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import { Compartment, EditorState, RangeSet, StateEffect, StateField, type Extension } from '@codemirror/state';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { python } from '@codemirror/lang-python';
@@ -94,6 +103,24 @@ function breakpointGutter(onToggle: (line: number) => void): Extension {
   });
 }
 
+function LocalsTable({ frame }: { frame: DebugFrame }) {
+  return (
+    <table className="w-full text-left font-mono text-[11.5px]">
+      <tbody>
+        {frame.locals.map((local) => (
+          <tr key={local.name} className="align-top">
+            <td className="w-[38%] pr-3 text-sky-300">{local.name}</td>
+            <td className="break-all whitespace-pre-wrap text-slate-200">
+              {local.value}
+              <span className="ml-2 text-[10px] text-muted">{local.type}</span>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 const editorTheme = EditorView.theme(
   {
     '&': { height: '100%', color: '#e2e8f0', backgroundColor: '#0b0d12' },
@@ -131,7 +158,15 @@ const editorTheme = EditorView.theme(
 
 type Status = 'idle' | 'running' | 'paused' | 'finished';
 type ResultState = 'ok' | 'error' | null;
-type PanelTab = 'output' | 'variables' | 'stack';
+type PanelTab = 'output' | 'debug';
+
+const DEBUG_PANEL_HEIGHT_KEY = 'python-debug-panel-height';
+const DEFAULT_DEBUG_PANEL_HEIGHT = 220;
+const MIN_DEBUG_PANEL_HEIGHT = 120;
+
+function clampDebugPanelHeight(height: number, maxHeight: number): number {
+  return Math.min(maxHeight, Math.max(MIN_DEBUG_PANEL_HEIGHT, height));
+}
 
 export interface PythonCodePaneHandle {
   getCode(): string;
@@ -145,6 +180,7 @@ export const PythonCodePane = forwardRef<
     starterCode: string | null;
   }
 >(function PythonCodePane({ problemId, initialCode, starterCode }, ref) {
+  const sectionRef = useRef<HTMLElement | null>(null);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
   const [editableCompartment] = useState(() => new Compartment());
@@ -163,6 +199,9 @@ export const PythonCodePane = forwardRef<
   const [frames, setFrames] = useState<DebugFrame[]>([]);
   const [frameIndex, setFrameIndex] = useState(0);
   const [tab, setTab] = useState<PanelTab>('output');
+  const [panelHeight, setPanelHeight] = useState(DEFAULT_DEBUG_PANEL_HEIGHT);
+  const [panelMaxHeight, setPanelMaxHeight] = useState(DEFAULT_DEBUG_PANEL_HEIGHT);
+  const panelHeightLoadedRef = useRef(false);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [tutorCode, setTutorCode] = useState<string | null>(null);
 
@@ -307,8 +346,63 @@ export const PythonCodePane = forwardRef<
     };
   }, []);
 
-  const setLineHighlight = (line: number | null, error = false) => {
-    viewRef.current?.dispatch({ effects: setDebugLine.of(line ? { line, error } : null) });
+  useEffect(() => {
+    const section = sectionRef.current;
+    if (!section) return;
+    const update = () => {
+      setPanelMaxHeight(Math.max(MIN_DEBUG_PANEL_HEIGHT, section.clientHeight - 140));
+    };
+    const animation = requestAnimationFrame(update);
+    const observer = new ResizeObserver(update);
+    observer.observe(section);
+    return () => {
+      cancelAnimationFrame(animation);
+      observer.disconnect();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!measured) return;
+    const animation = requestAnimationFrame(() => {
+      const raw = window.localStorage.getItem(DEBUG_PANEL_HEIGHT_KEY);
+      const stored = raw === null ? null : Number(raw);
+      const paneHeight = sectionRef.current?.clientHeight ?? window.innerHeight;
+      const maxHeight = Math.max(MIN_DEBUG_PANEL_HEIGHT, paneHeight - 140);
+      const next =
+        stored !== null && Number.isFinite(stored)
+          ? clampDebugPanelHeight(stored, maxHeight)
+          : Math.min(DEFAULT_DEBUG_PANEL_HEIGHT, maxHeight);
+      panelHeightLoadedRef.current = true;
+      setPanelHeight(next);
+      window.localStorage.setItem(DEBUG_PANEL_HEIGHT_KEY, String(next));
+    });
+    return () => cancelAnimationFrame(animation);
+  }, [measured]);
+
+  useEffect(() => {
+    if (!panelHeightLoadedRef.current) return;
+    const timer = setTimeout(() => {
+      window.localStorage.setItem(DEBUG_PANEL_HEIGHT_KEY, String(panelHeight));
+    }, 120);
+    return () => clearTimeout(timer);
+  }, [panelHeight]);
+
+  const setLineHighlight = (line: number | null, error = false, scroll = false) => {
+    const view = viewRef.current;
+    if (!view) return;
+    if (!line) {
+      view.dispatch({ effects: setDebugLine.of(null) });
+      return;
+    }
+    const lineNumber = Math.min(Math.max(1, line), view.state.doc.lines);
+    view.dispatch({
+      effects: [
+        setDebugLine.of({ line, error }),
+        ...(scroll
+          ? [EditorView.scrollIntoView(view.state.doc.line(lineNumber).from, { y: 'center' })]
+          : []),
+      ],
+    });
   };
 
   const finish = (response: Extract<DebugResponse, { kind: 'finished' }>) => {
@@ -320,6 +414,7 @@ export const PythonCodePane = forwardRef<
     });
     setStatus('finished');
     setResultState(response.ok ? 'ok' : 'error');
+    setTab('output');
     setFrames([]);
     setFrameIndex(0);
     setLineHighlight(response.ok ? null : (response.line ?? null), true);
@@ -333,7 +428,7 @@ export const PythonCodePane = forwardRef<
       setStatus('paused');
       setResultState(null);
       setLineHighlight(response.line);
-      setTab('variables');
+      setTab('debug');
       return;
     }
     if (response.kind === 'finished') {
@@ -412,11 +507,62 @@ export const PythonCodePane = forwardRef<
 
   const paused = status === 'paused';
   const selectedFrame = frames[frameIndex] ?? frames[0];
+  const selectFrame = (index: number) => {
+    setFrameIndex(index);
+    const frame = frames[index];
+    if (frame) setLineHighlight(frame.line, false, true);
+  };
+
+  const beginPanelResize = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const startY = event.clientY;
+    const startHeight = panelHeight;
+    const maxHeight = Math.max(
+      MIN_DEBUG_PANEL_HEIGHT,
+      (sectionRef.current?.clientHeight ?? window.innerHeight) - 140,
+    );
+    const onMove = (moveEvent: PointerEvent) => {
+      setPanelHeight(clampDebugPanelHeight(startHeight + startY - moveEvent.clientY, maxHeight));
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+    };
+    document.body.style.cursor = 'row-resize';
+    document.body.style.userSelect = 'none';
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  };
+
+  const resizePanelWithKeyboard = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    event.preventDefault();
+    const maxHeight = Math.max(
+      MIN_DEBUG_PANEL_HEIGHT,
+      (sectionRef.current?.clientHeight ?? window.innerHeight) - 140,
+    );
+    setPanelHeight((current) =>
+      clampDebugPanelHeight(current + (event.key === 'ArrowUp' ? 16 : -16), maxHeight),
+    );
+  };
+
+  const resetPanelHeight = () => {
+    const maxHeight = Math.max(
+      MIN_DEBUG_PANEL_HEIGHT,
+      (sectionRef.current?.clientHeight ?? window.innerHeight) - 140,
+    );
+    setPanelHeight(Math.min(DEFAULT_DEBUG_PANEL_HEIGHT, maxHeight));
+  };
   const statusText =
     status === 'running'
       ? 'Running…'
       : paused
-        ? `Paused · line ${frames[0]?.line ?? '—'}`
+        ? `Paused · line ${selectedFrame?.line ?? '—'}`
         : resultState === 'ok'
           ? 'Finished'
           : resultState === 'error'
@@ -427,6 +573,7 @@ export const PythonCodePane = forwardRef<
 
   return (
     <section
+      ref={sectionRef}
       aria-label="Python editor"
       className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-panel-border bg-panel"
     >
@@ -509,21 +656,42 @@ export const PythonCodePane = forwardRef<
 
       <div ref={hostRef} className="min-h-0 flex-1 overflow-hidden" />
 
-      <div className="shrink-0 border-t border-panel-border">
-        <div className="flex items-center gap-1 px-2 py-1.5">
-          {(['output', 'variables', 'stack'] as const).map((value) => (
+      <div
+        data-testid="debug-panel"
+        className="flex shrink-0 flex-col overflow-hidden border-t border-panel-border"
+        style={{ height: panelHeight, maxHeight: 'calc(100% - 140px)' }}
+      >
+        <div
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label="Resize debug panel"
+          aria-valuemin={MIN_DEBUG_PANEL_HEIGHT}
+          aria-valuemax={panelMaxHeight}
+          aria-valuenow={panelHeight}
+          tabIndex={0}
+          data-testid="debug-panel-resizer"
+          onPointerDown={beginPanelResize}
+          onKeyDown={resizePanelWithKeyboard}
+          onDoubleClick={resetPanelHeight}
+          title="Drag to resize; double-click to reset"
+          className="group flex h-2.5 shrink-0 cursor-row-resize touch-none items-center justify-center bg-panel transition-colors hover:bg-white/5 focus:bg-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-inset"
+        >
+          <span className="h-0.5 w-10 rounded-full bg-panel-border transition-colors group-hover:bg-accent/60 group-focus:bg-accent/60" />
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1 border-b border-panel-border px-2 py-1.5">
+          {(['output', 'debug'] as const).map((value) => (
             <button
               key={value}
               type="button"
               onClick={() => setTab(value)}
               className={cn(
-                'cursor-pointer rounded px-2 py-0.5 text-[11px] font-medium capitalize transition-colors',
+                'cursor-pointer rounded px-2 py-0.5 text-[11px] font-medium transition-colors',
                 tab === value ? 'bg-accent/20 text-accent' : 'text-muted hover:text-slate-200',
               )}
             >
-              {value}
-              {value === 'variables' && frames.length > 0 ? ` (${selectedFrame?.locals.length ?? 0})` : ''}
-              {value === 'stack' && frames.length > 0 ? ` (${frames.length})` : ''}
+              {value === 'debug' ? 'Debug' : 'Output'}
+              {value === 'debug' && frames.length > 0 ? ` (${frames.length})` : ''}
             </button>
           ))}
           {tab === 'output' && output && (
@@ -537,9 +705,9 @@ export const PythonCodePane = forwardRef<
           )}
         </div>
 
-        <div className="h-40 overflow-auto border-t border-panel-border bg-[#0b0d12]">
+        <div className="flex min-h-0 flex-1 flex-col border-t border-panel-border bg-[#0b0d12]">
           {tab === 'output' && (
-            <pre className="px-3 py-2 font-mono text-[12px] leading-relaxed whitespace-pre-wrap text-slate-200">
+            <pre className="min-h-0 flex-1 overflow-auto px-3 py-2 font-mono text-[12px] leading-relaxed whitespace-pre-wrap text-slate-200">
               {output || (
                 <span className="text-muted">
                   Run your solution or start a debug session — output appears here.
@@ -548,58 +716,65 @@ export const PythonCodePane = forwardRef<
             </pre>
           )}
 
-          {tab === 'variables' && (
-            <div className="px-3 py-2">
-              {!paused || !selectedFrame ? (
-                <p className="text-[11.5px] text-muted">
-                  Variables appear here when execution pauses.
-                </p>
-              ) : selectedFrame.locals.length === 0 ? (
-                <p className="text-[11.5px] text-muted">No local variables in this frame.</p>
-              ) : (
-                <table className="w-full text-left font-mono text-[11.5px]">
-                  <tbody>
-                    {selectedFrame.locals.map((local) => (
-                      <tr key={local.name} className="align-top">
-                        <td className="w-[38%] pr-3 text-sky-300">{local.name}</td>
-                        <td className="break-all whitespace-pre-wrap text-slate-200">
-                          {local.value}
-                          <span className="ml-2 text-[10px] text-muted">{local.type}</span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
-          )}
-
-          {tab === 'stack' && (
-            <div className="py-1">
-              {!paused || frames.length === 0 ? (
-                <p className="px-3 py-1 text-[11.5px] text-muted">
-                  The call stack appears here when execution pauses.
-                </p>
-              ) : (
-                frames.map((frame, index) => (
-                  <button
-                    key={`${frame.function}-${frame.line}-${index}`}
-                    type="button"
-                    onClick={() => setFrameIndex(index)}
-                    className={cn(
-                      'flex w-full cursor-pointer items-center gap-2 px-3 py-1 text-left font-mono text-[11.5px] transition-colors',
-                      index === frameIndex
-                        ? 'bg-accent/15 text-accent'
-                        : 'text-slate-300 hover:bg-white/5',
+          {tab === 'debug' &&
+            (!paused || !selectedFrame ? (
+              <p className="m-auto max-w-64 px-4 text-center text-[11.5px] leading-relaxed text-muted">
+                {status === 'running'
+                  ? 'Waiting for the debugger to pause…'
+                  : 'Start Debug and pause to see variables and the call stack together.'}
+              </p>
+            ) : (
+              <>
+                <section className="flex min-h-0 flex-[1.15] flex-col border-b border-panel-border">
+                  <div className="flex shrink-0 items-center justify-between gap-2 px-3 py-1">
+                    <span className="text-[10px] font-semibold tracking-wide text-muted uppercase">
+                      Variables
+                    </span>
+                    <span className="truncate text-[10px] text-muted">
+                      {selectedFrame.function} · {selectedFrame.locals.length}
+                    </span>
+                  </div>
+                  <div className="min-h-0 flex-1 overflow-auto px-3 pb-2">
+                    {selectedFrame.locals.length === 0 ? (
+                      <p className="text-[11px] text-muted">No local variables in this frame.</p>
+                    ) : (
+                      <LocalsTable frame={selectedFrame} />
                     )}
-                  >
-                    <span>{frame.function}</span>
-                    <span className="ml-auto text-[10.5px] text-muted">line {frame.line}</span>
-                  </button>
-                ))
-              )}
-            </div>
-          )}
+                  </div>
+                </section>
+
+                <section className="flex min-h-0 flex-1 flex-col">
+                  <div className="flex shrink-0 items-center justify-between gap-2 px-3 py-1">
+                    <span className="text-[10px] font-semibold tracking-wide text-muted uppercase">
+                      Call Stack
+                    </span>
+                    <span className="text-[10px] text-muted">Click a frame to inspect</span>
+                  </div>
+                  <div className="min-h-0 flex-1 overflow-auto pb-1">
+                    {frames.map((frame, index) => (
+                      <button
+                        key={`${frame.function}-${frame.line}-${index}`}
+                        type="button"
+                        data-testid={`stack-frame-${index}`}
+                        aria-current={index === frameIndex ? 'true' : undefined}
+                        onClick={() => selectFrame(index)}
+                        className={cn(
+                          'flex w-full cursor-pointer items-center gap-2 px-3 py-1 text-left font-mono text-[11.5px] transition-colors',
+                          index === frameIndex
+                            ? 'bg-accent/15 text-accent'
+                            : 'text-slate-300 hover:bg-white/5',
+                        )}
+                      >
+                        <span className="truncate">{frame.function}</span>
+                        <span className="ml-auto shrink-0 text-[10.5px] text-muted">
+                          line {frame.line}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              </>
+            ))}
         </div>
       </div>
 
