@@ -1,7 +1,8 @@
 'use client';
 
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
+import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
 import '@excalidraw/excalidraw/index.css';
 
 const Excalidraw = dynamic(
@@ -27,17 +28,42 @@ export function ExcalidrawCanvas({
   initialElements,
   onChange,
   readOnly = false,
+  fitContent = false,
+  hideToolbar = false,
 }: {
   initialElements: unknown[];
   onChange?: (elements: readonly unknown[]) => void;
   readOnly?: boolean;
+  fitContent?: boolean;
+  hideToolbar?: boolean;
 }) {
   const lastRef = useRef(JSON.stringify(initialElements));
   const interactedRef = useRef(false);
+  const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
+
+  useEffect(() => {
+    if (!fitContent || !api) return;
+    let frame = 0;
+    let attempts = 0;
+    const fit = () => {
+      const state = api.getAppState();
+      if ((state.width < 50 || state.height < 50) && attempts < 20) {
+        attempts += 1;
+        frame = requestAnimationFrame(fit);
+        return;
+      }
+      const elements = api.getSceneElements();
+      if (elements.length > 0) {
+        api.scrollToContent(elements, { fitToContent: true, animate: false });
+      }
+    };
+    frame = requestAnimationFrame(fit);
+    return () => cancelAnimationFrame(frame);
+  }, [api, fitContent]);
 
   return (
     <div
-      className="h-full w-full"
+      className={hideToolbar ? 'h-full w-full [&_.App-toolbar]:hidden' : 'h-full w-full'}
       onPointerDownCapture={() => {
         interactedRef.current = true;
       }}
@@ -48,6 +74,7 @@ export function ExcalidrawCanvas({
       <Excalidraw
         theme="dark"
         viewModeEnabled={readOnly}
+        excalidrawAPI={setApi}
         initialData={{ elements: initialElements as never }}
         onChange={(elements) => {
           if (readOnly || !onChange) return;

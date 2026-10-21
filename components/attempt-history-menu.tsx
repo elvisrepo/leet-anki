@@ -1,6 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { fetchAttemptCode, fetchAttemptScene } from '@/app/actions';
+import { ExcalidrawCanvas } from '@/components/excalidraw-canvas';
 import { cn } from '@/lib/cn';
 import type { AttemptSnapshotSummary } from '@/lib/attempts';
 import { formatDisplay } from '@/lib/dates';
@@ -20,15 +23,142 @@ const OUTCOME_DOT: Record<Outcome, string> = {
   fail: 'bg-red-500',
 };
 
+const PREVIEW_WIDTH = 480;
+const PREVIEW_HEIGHT = 360;
+const PREVIEW_GAP = 8;
+const PREVIEW_MARGIN = 8;
+const MIN_PREVIEW_WIDTH = 320;
+const PREVIEW_LINE_LIMIT = 200;
+const PREVIEW_MEDIA_QUERY = '(min-width: 768px)';
+
+type PreviewState =
+  | { status: 'loading'; attempt: AttemptSnapshotSummary }
+  | {
+      status: 'ready';
+      attempt: AttemptSnapshotSummary;
+      code?: string;
+      scene?: unknown;
+    }
+  | { status: 'error'; attempt: AttemptSnapshotSummary; error: string };
+
+interface PreviewPosition {
+  top: number;
+  left: number;
+  width: number;
+  height: number;
+}
+
+interface LoadResult {
+  ok: boolean;
+  error?: string;
+}
+
 function formatAttemptTime(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '';
   return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
-interface LoadResult {
-  ok: boolean;
-  error?: string;
+function AttemptPreviewCard({
+  kind,
+  preview,
+  pendingId,
+  onLoad,
+}: {
+  kind: 'code' | 'scene';
+  preview: PreviewState;
+  pendingId: number | null;
+  onLoad: (attempt: AttemptSnapshotSummary) => void;
+}) {
+  const time = formatAttemptTime(preview.attempt.attemptedAt);
+  const codeLines =
+    preview.status === 'ready' && preview.code !== undefined
+      ? preview.code.replace(/\r\n?/g, '\n').split('\n')
+      : [];
+  const shownLines = codeLines.slice(0, PREVIEW_LINE_LIMIT);
+  const truncated = codeLines.length > PREVIEW_LINE_LIMIT;
+  const sceneElements =
+    preview.status === 'ready' && preview.scene
+      ? ((preview.scene as { elements?: unknown[] }).elements ?? [])
+      : [];
+
+  return (
+    <div
+      role="region"
+      aria-label={`${kind === 'code' ? 'Code' : 'Sketch'} preview`}
+      className="flex h-full w-full flex-col overflow-hidden rounded-lg border border-panel-border bg-panel shadow-2xl"
+    >
+      <div className="flex items-start justify-between gap-3 border-b border-panel-border px-3 py-2">
+        <div className="min-w-0">
+          <p className="truncate text-[11px] font-medium text-slate-200">
+            {formatDisplay(preview.attempt.studyDate)}
+            {time && <span className="ml-1 text-[10px] text-muted">· {time}</span>}
+          </p>
+          <p className="text-[10px] text-muted">
+            {OUTCOME_LABEL[preview.attempt.outcome]} ·{' '}
+            {kind === 'code' ? 'Python solution' : 'Board sketch'}
+          </p>
+        </div>
+        <button
+          type="button"
+          data-testid={`${kind}-preview-load`}
+          disabled={preview.status !== 'ready' || pendingId !== null}
+          onClick={() => onLoad(preview.attempt)}
+          className="shrink-0 cursor-pointer rounded border border-panel-border px-2 py-1 text-[10px] font-medium text-slate-300 transition-colors hover:border-accent/60 hover:text-accent disabled:cursor-default disabled:opacity-40"
+        >
+          {pendingId === preview.attempt.id ? 'Loading…' : 'Load'}
+        </button>
+      </div>
+
+      {preview.status === 'loading' && (
+        <div className="flex min-h-0 flex-1 items-center justify-center gap-2 text-xs text-muted">
+          <span
+            aria-hidden="true"
+            className="h-3 w-3 animate-spin rounded-full border border-panel-border border-t-accent"
+          />
+          Loading {kind}…
+        </div>
+      )}
+      {preview.status === 'error' && (
+        <div className="flex min-h-0 flex-1 items-center justify-center px-4 text-center text-xs text-rose-300">
+          {preview.error}
+        </div>
+      )}
+      {preview.status === 'ready' && kind === 'code' && (
+        <div className="min-h-0 flex-1 overflow-auto bg-[#0b0d12]">
+          <pre className="min-w-max p-3 font-mono text-[11px] leading-[1.65] text-slate-300">
+            {shownLines.map((line, index) => (
+              <span key={index} className="block whitespace-pre">
+                <span className="mr-3 inline-block w-7 select-none text-right text-slate-600">
+                  {index + 1}
+                </span>
+                {line || ' '}
+              </span>
+            ))}
+          </pre>
+        </div>
+      )}
+      {preview.status === 'ready' && kind === 'scene' && (
+        <div className="relative min-h-0 flex-1">
+          <ExcalidrawCanvas
+            key={preview.attempt.id}
+            initialElements={sceneElements}
+            readOnly
+            fitContent
+            hideToolbar
+          />
+        </div>
+      )}
+      {preview.status === 'ready' && (
+        <div className="flex items-center justify-between gap-3 border-t border-panel-border px-3 py-1.5 text-[10px] text-muted">
+          <span>
+            {kind === 'code' ? `${codeLines.length} line${codeLines.length === 1 ? '' : 's'}` : 'Read-only preview'}
+          </span>
+          <span>{kind === 'code' && truncated ? `First ${PREVIEW_LINE_LIMIT} lines` : 'Click Load to restore'}</span>
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function AttemptHistoryMenu({
@@ -49,10 +179,18 @@ export function AttemptHistoryMenu({
   const [open, setOpen] = useState(false);
   const [pendingId, setPendingId] = useState<number | null>(null);
   const [error, setError] = useState('');
+  const [preview, setPreview] = useState<PreviewState | null>(null);
+  const [previewPosition, setPreviewPosition] = useState<PreviewPosition | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const previewRef = useRef<HTMLDivElement | null>(null);
   const openTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const previewRequestRef = useRef(0);
+  const codeCacheRef = useRef(new Map<number, string>());
+  const sceneCacheRef = useRef(new Map<number, unknown>());
   const openedByHoverRef = useRef(false);
 
   const clearTimers = () => {
@@ -62,17 +200,116 @@ export function AttemptHistoryMenu({
     closeTimerRef.current = null;
   };
 
+  const clearPreviewTimer = () => {
+    if (previewTimerRef.current) clearTimeout(previewTimerRef.current);
+    previewTimerRef.current = null;
+  };
+
+  const resetPreview = () => {
+    clearPreviewTimer();
+    previewRequestRef.current += 1;
+    setPreview(null);
+    setPreviewPosition(null);
+  };
+
   const close = () => {
     clearTimers();
+    resetPreview();
     openedByHoverRef.current = false;
     setOpen(false);
     setError('');
   };
 
+  const positionPreview = useCallback(() => {
+    const menu = menuRef.current;
+    if (!menu) return;
+    const rect = menu.getBoundingClientRect();
+    const viewportWidth = window.innerWidth;
+    const maxWidth = Math.min(PREVIEW_WIDTH, viewportWidth - PREVIEW_MARGIN * 2);
+    const leftSpace = rect.left - PREVIEW_MARGIN - PREVIEW_GAP;
+    const rightSpace = viewportWidth - rect.right - PREVIEW_MARGIN - PREVIEW_GAP;
+    const minWidth = Math.min(MIN_PREVIEW_WIDTH, maxWidth);
+    let width: number;
+    let left: number;
+    if (leftSpace >= minWidth) {
+      width = Math.min(maxWidth, leftSpace);
+      left = rect.left - PREVIEW_GAP - width;
+    } else if (rightSpace >= minWidth) {
+      width = Math.min(maxWidth, rightSpace);
+      left = rect.right + PREVIEW_GAP;
+    } else {
+      width = maxWidth;
+      left = Math.max(PREVIEW_MARGIN, viewportWidth - PREVIEW_MARGIN - width);
+    }
+    const height = Math.min(PREVIEW_HEIGHT, Math.max(160, window.innerHeight - PREVIEW_MARGIN * 2));
+    const top = Math.max(
+      PREVIEW_MARGIN,
+      Math.min(rect.top, window.innerHeight - height - PREVIEW_MARGIN),
+    );
+    setPreviewPosition({ top, left, width, height });
+  }, []);
+
+  const canPreview = () =>
+    typeof window !== 'undefined' && window.matchMedia(PREVIEW_MEDIA_QUERY).matches;
+
+  const showPreview = (attempt: AttemptSnapshotSummary) => {
+    if (!canPreview()) return;
+    const requestId = previewRequestRef.current + 1;
+    previewRequestRef.current = requestId;
+    positionPreview();
+
+    if (kind === 'code') {
+      const cached = codeCacheRef.current.get(attempt.id);
+      if (cached !== undefined) {
+        setPreview({ status: 'ready', attempt, code: cached });
+        return;
+      }
+      setPreview({ status: 'loading', attempt });
+      void fetchAttemptCode(attempt.id)
+        .then((result) => {
+          if (result.ok) codeCacheRef.current.set(attempt.id, result.code);
+          if (previewRequestRef.current !== requestId) return;
+          if (result.ok) setPreview({ status: 'ready', attempt, code: result.code });
+          else setPreview({ status: 'error', attempt, error: result.error });
+        })
+        .catch(() => {
+          if (previewRequestRef.current !== requestId) return;
+          setPreview({ status: 'error', attempt, error: 'Could not load the code preview.' });
+        });
+      return;
+    }
+
+    const cached = sceneCacheRef.current.get(attempt.id);
+    if (cached !== undefined) {
+      setPreview({ status: 'ready', attempt, scene: cached });
+      return;
+    }
+    setPreview({ status: 'loading', attempt });
+    void fetchAttemptScene(attempt.id)
+      .then((result) => {
+        if (result.ok) sceneCacheRef.current.set(attempt.id, result.scene);
+        if (previewRequestRef.current !== requestId) return;
+        if (result.ok) setPreview({ status: 'ready', attempt, scene: result.scene });
+        else setPreview({ status: 'error', attempt, error: result.error });
+      })
+      .catch(() => {
+        if (previewRequestRef.current !== requestId) return;
+        setPreview({ status: 'error', attempt, error: 'Could not load the sketch preview.' });
+      });
+  };
+
+  const schedulePreview = (attempt: AttemptSnapshotSummary) => {
+    if (!canPreview()) return;
+    clearPreviewTimer();
+    previewTimerRef.current = setTimeout(() => showPreview(attempt), 160);
+  };
+
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) close();
+      if (rootRef.current?.contains(event.target as Node)) return;
+      if (previewRef.current?.contains(event.target as Node)) return;
+      close();
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
@@ -89,8 +326,22 @@ export function AttemptHistoryMenu({
   }, [open]);
 
   useEffect(() => {
-    return () => clearTimers();
+    return () => {
+      clearTimers();
+      clearPreviewTimer();
+    };
   }, []);
+
+  useEffect(() => {
+    if (!preview) return;
+    const update = () => positionPreview();
+    window.addEventListener('resize', update);
+    window.addEventListener('scroll', update, true);
+    return () => {
+      window.removeEventListener('resize', update);
+      window.removeEventListener('scroll', update, true);
+    };
+  }, [preview, positionPreview]);
 
   const cancelClose = () => {
     if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
@@ -188,6 +439,7 @@ export function AttemptHistoryMenu({
       </button>
       {open && (
         <div
+          ref={menuRef}
           data-testid={`${kind}-history-menu`}
           role="group"
           aria-label={title}
@@ -220,6 +472,8 @@ export function AttemptHistoryMenu({
                 type="button"
                 data-testid={`${kind}-history-attempt-${attempt.id}`}
                 disabled={pendingId !== null}
+                onMouseEnter={() => schedulePreview(attempt)}
+                onFocus={() => showPreview(attempt)}
                 onClick={() => void select(attempt)}
                 className="flex w-full cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-left transition-colors hover:bg-white/5 disabled:cursor-default disabled:opacity-50"
               >
@@ -254,6 +508,31 @@ export function AttemptHistoryMenu({
           </p>
         </div>
       )}
+      {preview &&
+        previewPosition &&
+        createPortal(
+          <div
+            ref={previewRef}
+            data-testid={`${kind}-attempt-preview`}
+            className="fixed z-50 hidden md:flex"
+            style={{
+              top: previewPosition.top,
+              left: previewPosition.left,
+              width: previewPosition.width,
+              height: previewPosition.height,
+            }}
+            onMouseEnter={cancelClose}
+            onMouseLeave={closeSoon}
+          >
+            <AttemptPreviewCard
+              kind={kind}
+              preview={preview}
+              pendingId={pendingId}
+              onLoad={(attempt) => void select(attempt)}
+            />
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
