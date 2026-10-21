@@ -445,13 +445,14 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
 - **Scope:** Keep the Tech Interview Handbook's full during-interview checklist one click away without taking space from the scratch board.
 - **Acceptance:**
   - [x] *Framework* button sits beside the timer and shows the current step (`1/6` … `6/6`)
-  - [x] Full six-step checklist, including every check, explanatory note, input-clarification example, avoid item, and reference link from the article
+  - [x] Every word of the article's six during-interview steps is rendered verbatim, including every check, explanatory note, input-clarification example, avoid item, and inline link
+  - [x] Article links keep their original destinations and open in a new tab
   - [x] Scrollable dialog with a desktop step sidebar and a compact numbered stepper on tablet/mobile
   - [x] *Back* / *Next* plus direct step navigation; the last step offers *Restart*
   - [x] Step survives closing/reopening; Escape, the close button, and backdrop click close it; focus stays trapped and returns to the trigger
   - [x] No board space is consumed: the canvas fills the pane and the trigger aligns vertically with the timer
   - [x] No horizontal overflow at 390 / 768 / 1024 / 1440px
-  - As built: `components/interview-framework.tsx` holds the complete step content plus the header trigger and portaled dialog; `SolveWorkspace` places the trigger before `SolveTimer`, and `DesignBoard` uses `min-h-0 flex-1`. E2E `check-interview-framework.js` covers alignment with the timer, full step-2 and step-4 content, scrolling, navigation, focus return, and responsive dialog fit; screenshots at desktop, 1024, tablet, and mobile widths.
+  - As built: `lib/interview-framework.ts` stores the six article bodies verbatim, including nested lists, block-quote notes, and original link targets; `components/interview-framework.tsx` renders them through the header trigger and portaled dialog; `SolveWorkspace` places the trigger before `SolveTimer`, and `DesignBoard` uses `min-h-0 flex-1`. E2E `check-interview-framework.js` covers alignment with the timer, scrolling, navigation, focus return, and responsive dialog fit; `check-interview-framework-content.js` compares every step's rendered text and links against the live article. Screenshots at desktop, 1024, tablet, and mobile widths.
 
 ## Blocked on decisions
 
