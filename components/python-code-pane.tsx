@@ -28,9 +28,11 @@ import {
   type DecorationSet,
 } from '@codemirror/view';
 import { oneDark } from '@codemirror/theme-one-dark';
-import { saveProblemCodeDraft } from '@/app/actions';
+import { fetchAttemptCode, saveProblemCodeDraft } from '@/app/actions';
+import { AttemptHistoryMenu } from '@/components/attempt-history-menu';
 import { DebugVisualizeHelp } from '@/components/debug-visualize-help';
 import { PythonTutorDialog } from '@/components/python-tutor-dialog';
+import type { AttemptSnapshotSummary } from '@/lib/attempts';
 import { cn } from '@/lib/cn';
 import {
   abortPythonDebug,
@@ -189,8 +191,9 @@ export const PythonCodePane = forwardRef<
     problemId: number;
     initialCode: string | null;
     starterCode: string | null;
+    attempts: AttemptSnapshotSummary[];
   }
->(function PythonCodePane({ problemId, initialCode, starterCode }, ref) {
+>(function PythonCodePane({ problemId, initialCode, starterCode, attempts }, ref) {
   const sectionRef = useRef<HTMLElement | null>(null);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
@@ -202,6 +205,7 @@ export const PythonCodePane = forwardRef<
   const programmaticRef = useRef(false);
   const lockedRef = useRef(false);
   const breakpointsRef = useRef<number[]>([]);
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [breakpoints, setBreakpoints] = useState<number[]>([]);
   const [status, setStatus] = useState<Status>('idle');
@@ -267,13 +271,12 @@ export const PythonCodePane = forwardRef<
     if (!host) return;
 
     const initialDoc = seedRef.current;
-    let saveTimer: ReturnType<typeof setTimeout> | null = null;
 
     const scheduleSave = (text: string) => {
-      if (saveTimer) clearTimeout(saveTimer);
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
       setSaveState('saving');
-      saveTimer = setTimeout(() => {
-        saveTimer = null;
+      saveTimerRef.current = setTimeout(() => {
+        saveTimerRef.current = null;
         void saveProblemCodeDraft({ problemId, code: text }).then((result) => {
           setSaveState(result.ok ? 'saved' : 'error');
         });
@@ -311,8 +314,9 @@ export const PythonCodePane = forwardRef<
     viewRef.current = view;
 
     return () => {
-      if (saveTimer) {
-        clearTimeout(saveTimer);
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
         if (dirtyRef.current) {
           void saveProblemCodeDraft({ problemId, code: view.state.doc.toString() });
         }
@@ -525,24 +529,66 @@ export const PythonCodePane = forwardRef<
     }
   };
 
+  const cancelPendingSave = () => {
+    if (!saveTimerRef.current) return;
+    clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = null;
+  };
+
+  const clearRunState = () => {
+    setStatus('idle');
+    setResultState(null);
+    setOutput('');
+    setFrames([]);
+    setFrameIndex(0);
+    setLineHighlight(null);
+    setTab('output');
+  };
+
   const handleReset = () => {
     if (status === 'running' || status === 'paused') return;
     if (!window.confirm('Reset the editor to the starter code? Your current code will be replaced.')) return;
     const view = viewRef.current;
     if (!view) return;
+    cancelPendingSave();
     const text = starterCode ?? '';
     programmaticRef.current = true;
-    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
+    view.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: text },
+      selection: { anchor: 0 },
+      scrollIntoView: true,
+    });
     programmaticRef.current = false;
     dirtyRef.current = true;
-    setStatus('idle');
-    setResultState(null);
-    setOutput('');
-    setFrames([]);
-    setLineHighlight(null);
+    setSaveState('saving');
+    clearRunState();
     void saveProblemCodeDraft({ problemId, code: text }).then((result) => {
       setSaveState(result.ok ? 'saved' : 'error');
     });
+  };
+
+  const loadAttemptCode = async (attempt: AttemptSnapshotSummary) => {
+    if (status === 'running' || status === 'paused') {
+      return { ok: false, error: 'Stop the debugger before loading code.' };
+    }
+    const result = await fetchAttemptCode(attempt.id);
+    if (!result.ok) return result;
+    const view = viewRef.current;
+    if (!view) return { ok: false, error: 'The editor is not ready yet.' };
+    cancelPendingSave();
+    programmaticRef.current = true;
+    view.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: result.code },
+      selection: { anchor: 0 },
+      scrollIntoView: true,
+    });
+    programmaticRef.current = false;
+    dirtyRef.current = true;
+    setSaveState('saving');
+    clearRunState();
+    const saved = await saveProblemCodeDraft({ problemId, code: result.code });
+    setSaveState(saved.ok ? 'saved' : 'error');
+    return { ok: true };
   };
 
   const paused = status === 'paused';
@@ -629,7 +675,7 @@ export const PythonCodePane = forwardRef<
     >
       <div className="flex items-center justify-between gap-2 border-b border-panel-border px-3 py-2">
         <span className="text-xs font-semibold tracking-wide text-muted uppercase">Python 3</span>
-        <span className="flex items-center gap-2 text-[11px] text-muted">
+        <div className="flex items-center gap-2 text-[11px] text-muted">
           {saveState === 'saving' && <span>Saving…</span>}
           {saveState === 'saved' && <span>Saved</span>}
           {saveState === 'error' && <span className="text-rose-300">Save failed</span>}
@@ -668,16 +714,15 @@ export const PythonCodePane = forwardRef<
               A+
             </button>
           </span>
-          <button
-            type="button"
-            onClick={handleReset}
+          <AttemptHistoryMenu
+            attempts={attempts}
+            kind="code"
+            label="Load"
             disabled={status === 'running' || status === 'paused'}
-            title="Reset the editor to the starter code"
-            className="cursor-pointer rounded border border-panel-border px-1.5 py-0.5 transition-colors hover:border-slate-500 hover:text-slate-200 disabled:cursor-default disabled:opacity-40"
-          >
-            Reset code
-          </button>
-        </span>
+            onLoad={loadAttemptCode}
+            onReset={handleReset}
+          />
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5 border-b border-panel-border px-3 py-2">

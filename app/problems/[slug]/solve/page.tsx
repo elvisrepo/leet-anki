@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { SolveWorkspace } from '@/components/solve-workspace';
 import { getProblemCode, getProblemDescription, getProblemDetail } from '@/lib/queries';
+import type { AttemptSnapshotSummary } from '@/lib/attempts';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,6 +16,14 @@ export default async function SolvePage({ params }: { params: Promise<{ slug: st
     getProblemDescription(detail.id),
     getProblemCode(detail.id),
   ]);
+  const attempts: AttemptSnapshotSummary[] = detail.history.map((attempt) => ({
+    id: attempt.id,
+    studyDate: attempt.studyDate,
+    attemptedAt: attempt.attemptedAt.toISOString(),
+    outcome: attempt.outcome,
+    hasCode: attempt.hasCode,
+    hasScene: attempt.hasScene,
+  }));
 
   return (
     <SolveWorkspace
@@ -27,6 +36,7 @@ export default async function SolvePage({ params }: { params: Promise<{ slug: st
       initialScene={detail.boardScene}
       initialDescription={description}
       initialCode={code}
+      attempts={attempts}
     />
   );
 }

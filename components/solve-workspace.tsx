@@ -2,14 +2,17 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
-import { ensureProblemDescription } from '@/app/actions';
+import { ensureProblemDescription, fetchAttemptScene } from '@/app/actions';
 import { VideoRecorder, type VideoRecorderHandle } from '@/components/video-recorder';
 import { DifficultyBadge } from '@/components/badges';
-import { DesignBoard } from '@/components/design-board';
+import { AttemptHistoryMenu } from '@/components/attempt-history-menu';
+import { DesignBoard, type DesignBoardHandle } from '@/components/design-board';
 import { PythonCodePane, type PythonCodePaneHandle } from '@/components/python-code-pane';
 import { SolveTimer, type SolveTimerHandle } from '@/components/solve-timer';
 import { RatePanel } from '@/components/rate-panel';
+import type { AttemptSnapshotSummary } from '@/lib/attempts';
 import { cn } from '@/lib/cn';
+import { formatDisplay } from '@/lib/dates';
 import type { Difficulty } from '@/lib/db/schema';
 
 const SPLIT_STORAGE_KEY = 'leetanki:solve-split';
@@ -68,6 +71,7 @@ export function SolveWorkspace({
   initialScene,
   initialDescription,
   initialCode,
+  attempts,
 }: {
   problemId: number;
   slug: string;
@@ -78,6 +82,7 @@ export function SolveWorkspace({
   initialScene: unknown;
   initialDescription: { html: string; python3: string | null; fetchedAt: string } | null;
   initialCode: string | null;
+  attempts: AttemptSnapshotSummary[];
 }) {
   const [desc, setDesc] = useState<DescriptionState>(() =>
     initialDescription
@@ -111,6 +116,7 @@ export function SolveWorkspace({
   const timerRef = useRef<SolveTimerHandle | null>(null);
   const recorderRef = useRef<VideoRecorderHandle | null>(null);
   const codeRef = useRef<PythonCodePaneHandle | null>(null);
+  const boardRef = useRef<DesignBoardHandle | null>(null);
 
   const load = useCallback(
     async (force: boolean) => {
@@ -177,6 +183,22 @@ export function SolveWorkspace({
     const next = !codeOpen;
     setCodeOpenOverride(next);
     window.localStorage.setItem(CODE_OPEN_STORAGE_KEY, next ? '1' : '0');
+  };
+
+  const loadAttemptScene = async (attempt: AttemptSnapshotSummary) => {
+    const when = formatDisplay(attempt.studyDate);
+    if (
+      !window.confirm(
+        `Replace the current board with the sketch from ${when}? Your current sketch will be overwritten.`,
+      )
+    ) {
+      return { ok: false };
+    }
+    const result = await fetchAttemptScene(attempt.id);
+    if (!result.ok) return result;
+    const board = boardRef.current;
+    if (!board) return { ok: false, error: 'The board is not ready yet.' };
+    return board.loadScene(result.scene);
   };
 
   return (
@@ -266,7 +288,7 @@ export function SolveWorkspace({
           ))}
         </div>
 
-        <div ref={splitRef} className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        <div ref={splitRef} className="flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row">
           <section
             aria-label="Problem description"
             style={{ width: collapsed ? undefined : `${ratio * 100}%` }}
@@ -382,6 +404,12 @@ export function SolveWorkspace({
                   >
                     {codeOpen ? 'Hide code' : 'Show code'}
                   </button>
+                  <AttemptHistoryMenu
+                    attempts={attempts}
+                    kind="scene"
+                    label="History"
+                    onLoad={loadAttemptScene}
+                  />
                   <button
                     type="button"
                     onClick={() => {
@@ -396,6 +424,7 @@ export function SolveWorkspace({
                 </div>
               </div>
               <DesignBoard
+                ref={boardRef}
                 problemId={problemId}
                 initialScene={initialScene}
                 className="h-full min-h-0"
@@ -433,6 +462,7 @@ export function SolveWorkspace({
                 problemId={problemId}
                 initialCode={initialCode}
                 starterCode={desc.python3}
+                attempts={attempts}
               />
             </div>
           </div>
