@@ -4,9 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 import { pullActivityDraft, searchProblemsForLink, uploadJournalAsset } from '@/app/actions';
 import { ExcalidrawCanvas } from '@/components/excalidraw-canvas';
 import { EmbedView, ProblemCardView } from '@/components/journal-blocks';
+import { JournalRichText } from '@/components/journal-rich-text';
 import { PythonRunPanel } from '@/components/python-run-panel';
 import { Button } from '@/components/ui';
-import { cn } from '@/lib/cn';
 import { formatDisplay } from '@/lib/dates';
 import {
   CODE_LANGUAGES,
@@ -28,38 +28,6 @@ export interface JournalEditorActions {
   removeBlock: (id: string) => void;
   moveBlock: (id: string, dir: -1 | 1) => void;
   discoverCards: (cards: ProblemCard[]) => void;
-}
-
-function AutoTextarea({
-  value,
-  onChange,
-  placeholder,
-  className,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-  placeholder?: string;
-  className?: string;
-}) {
-  const ref = useRef<HTMLTextAreaElement>(null);
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight}px`;
-  }, [value]);
-
-  return (
-    <textarea
-      ref={ref}
-      rows={2}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      placeholder={placeholder}
-      className={cn('w-full resize-none outline-none', className)}
-    />
-  );
 }
 
 function BlockControls({
@@ -91,7 +59,7 @@ function BlockControls({
 }
 
 const BLOCK_LABELS: Record<JournalBlock['type'], string> = {
-  text: 'Text · markdown',
+  text: 'Text',
   code: 'Code',
   board: 'Drawing',
   image: 'Image',
@@ -250,13 +218,11 @@ export function JournalEditor({
             </div>
 
             {block.type === 'text' && (
-              <AutoTextarea
+              <JournalRichText
                 value={block.text}
                 onChange={(text) =>
                   actions.updateBlock(block.id, (b) => ({ ...b, text }) as JournalBlock)
                 }
-                placeholder="Write what you did, what you learned, what to revisit… (markdown: **bold**, ## heading, - list, ```code```)"
-                className="rounded-lg border border-panel-border bg-[#0b0d12] px-3 py-2 text-sm leading-relaxed text-slate-200 placeholder:text-slate-500 focus:border-accent"
               />
             )}
 

@@ -311,3 +311,207 @@ body {
 .framework-body ol li {
   margin: 0.3rem 0;
 }
+
+.journal-prose {
+  min-height: 4.25rem;
+  padding: 0.65rem 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.7;
+  color: #e2e8f0;
+  outline: none;
+  overflow-wrap: anywhere;
+}
+
+.journal-prose > :first-child {
+  margin-top: 0;
+}
+
+.journal-prose > :last-child {
+  margin-bottom: 0;
+}
+
+.journal-prose p {
+  margin: 0.55rem 0;
+}
+
+.journal-prose h1,
+.journal-prose h2,
+.journal-prose h3,
+.journal-prose h4,
+.journal-prose h5,
+.journal-prose h6 {
+  color: #fff;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.journal-prose h1 {
+  margin: 1rem 0 0.5rem;
+  font-size: 1.35rem;
+}
+
+.journal-prose h2 {
+  margin: 1rem 0 0.45rem;
+  font-size: 1.1rem;
+}
+
+.journal-prose h3 {
+  margin: 0.85rem 0 0.35rem;
+  font-size: 0.95rem;
+}
+
+.journal-prose h4 {
+  margin: 0.8rem 0 0.3rem;
+  font-size: 0.9rem;
+}
+
+.journal-prose h5 {
+  margin: 0.75rem 0 0.3rem;
+  font-size: 0.875rem;
+}
+
+.journal-prose h6 {
+  margin: 0.75rem 0 0.3rem;
+  font-size: 0.85rem;
+  color: #cbd5e1;
+}
+
+.journal-prose strong {
+  color: #fff;
+  font-weight: 600;
+}
+
+.journal-prose em {
+  color: #e2e8f0;
+}
+
+.journal-prose ul,
+.journal-prose ol {
+  margin: 0.55rem 0;
+  padding-left: 1.25rem;
+}
+
+.journal-prose ul {
+  list-style: disc;
+}
+
+.journal-prose ol {
+  list-style: decimal;
+}
+
+.journal-prose li {
+  margin: 0.2rem 0;
+}
+
+.journal-prose li > p {
+  margin: 0.15rem 0;
+}
+
+.journal-prose blockquote {
+  margin: 0.7rem 0;
+  padding-left: 0.8rem;
+  border-left: 2px solid #475569;
+  color: #cbd5e1;
+  font-style: italic;
+}
+
+.journal-prose code {
+  padding: 0.1rem 0.3rem;
+  border-radius: 0.3rem;
+  background: rgba(255, 255, 255, 0.1);
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 0.85em;
+  color: #e2e8f0;
+}
+
+.journal-prose pre {
+  margin: 0.7rem 0;
+  padding: 0.75rem;
+  overflow-x: auto;
+  border: 1px solid var(--panel-border);
+  border-radius: 0.5rem;
+  background: #0b0d12;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 0.8125rem;
+  line-height: 1.65;
+}
+
+.journal-prose pre code {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  font-size: inherit;
+  color: inherit;
+}
+
+.journal-prose a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.journal-prose hr {
+  margin: 1rem 0;
+  border-color: var(--panel-border);
+}
+
+.journal-prose img {
+  max-width: 100%;
+  margin: 0.75rem 0;
+  border-radius: 0.5rem;
+}
+
+.journal-prose table {
+  width: 100%;
+  margin: 0.75rem 0;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+
+.journal-prose th,
+.journal-prose td {
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--panel-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.journal-prose th {
+  background: rgba(255, 255, 255, 0.04);
+  color: #fff;
+  font-weight: 600;
+}
+
+.journal-prose .tableWrapper {
+  overflow-x: auto;
+}
+
+.journal-prose ul[data-type='taskList'] {
+  padding-left: 0;
+  list-style: none;
+}
+
+.journal-prose ul[data-type='taskList'] li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.journal-prose ul[data-type='taskList'] li > label {
+  flex: 0 0 auto;
+  margin-top: 0.2rem;
+}
+
+.journal-prose ul[data-type='taskList'] li > div {
+  min-width: 0;
+  flex: 1;
+}
+
+.journal-prose p.is-editor-empty:first-child::before,
+.journal-prose p.is-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: #64748b;
+  pointer-events: none;
+}

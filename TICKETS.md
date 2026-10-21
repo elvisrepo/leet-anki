@@ -454,6 +454,17 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
   - [x] No horizontal overflow at 390 / 768 / 1024 / 1440px
   - As built: `lib/interview-framework.ts` stores the six article bodies verbatim, including nested lists, block-quote notes, and original link targets; `components/interview-framework.tsx` renders them through the header trigger and portaled dialog; `SolveWorkspace` places the trigger before `SolveTimer`, and `DesignBoard` uses `min-h-0 flex-1`. E2E `check-interview-framework.js` covers alignment with the timer, scrolling, navigation, focus return, and responsive dialog fit; `check-interview-framework-content.js` compares every step's rendered text and links against the live article. Screenshots at desktop, 1024, tablet, and mobile widths.
 
+### T618 — Rich-text journal text blocks
+- **Scope:** Replace the plain Markdown textarea in journal entries with a WYSIWYG editor without changing the stored block model or the read view.
+- **Acceptance:**
+  - [x] Text blocks edit through Tiptap with a compact toolbar (bold, italic, strikethrough, heading, bulleted/numbered list, quote, inline code, link, clear)
+  - [x] Content is stored as Markdown in the existing `text` block, so the reader and entry previews keep working
+  - [x] Existing Markdown entries load in the editor, including headings, links, tables, task lists, images and fenced code
+  - [x] Toolbar state reflects the current selection; link edits use a URL prompt and support removing a link
+  - [x] Autosave still debounces at 1.5s and the editor works at 390px without horizontal overflow
+  - As built: `components/journal-rich-text.tsx` wraps `@tiptap/react` with StarterKit, Placeholder, Image, TableKit, TaskList/TaskItem and `tiptap-markdown` (`html: false`, Markdown source of truth); `.journal-prose` styles in `globals.css` mirror the reader typography; `journal-editor.tsx` renders it in place of `AutoTextarea`. E2E checked bold/list round-trip through the DB and reader, link edits, existing Markdown parsing (h1–h6, inline images, tables, task lists, fences), and mobile fit.
+  - Note: table column alignment, raw HTML, footnotes and definition lists normalize on edit; text, headings h1–h6, lists, quotes, code, links, images, task lists and table structure are preserved.
+
 ## Blocked on decisions
 
 | Ticket | Question | Default assumed by this list |
