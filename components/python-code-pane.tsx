@@ -7,6 +7,7 @@ import {
   useImperativeHandle,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
@@ -126,7 +127,7 @@ const editorTheme = EditorView.theme(
     '&': { height: '100%', color: '#e2e8f0', backgroundColor: '#0b0d12' },
     '.cm-scroller': {
       fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
-      fontSize: '12.5px',
+      fontSize: 'var(--editor-font-size, 12.5px)',
       lineHeight: '1.65',
     },
     '.cm-content': { padding: '8px 0', caretColor: '#e2e8f0' },
@@ -164,8 +165,18 @@ const DEBUG_PANEL_HEIGHT_KEY = 'python-debug-panel-height';
 const DEFAULT_DEBUG_PANEL_HEIGHT = 220;
 const MIN_DEBUG_PANEL_HEIGHT = 120;
 
+const EDITOR_FONT_SIZE_KEY = 'python-editor-font-size';
+const DEFAULT_EDITOR_FONT_SIZE = 12.5;
+const MIN_EDITOR_FONT_SIZE = 10;
+const MAX_EDITOR_FONT_SIZE = 22.5;
+const EDITOR_FONT_STEP = 1.25;
+
 function clampDebugPanelHeight(height: number, maxHeight: number): number {
   return Math.min(maxHeight, Math.max(MIN_DEBUG_PANEL_HEIGHT, height));
+}
+
+function clampEditorFontSize(size: number): number {
+  return Math.min(MAX_EDITOR_FONT_SIZE, Math.max(MIN_EDITOR_FONT_SIZE, size));
 }
 
 export interface PythonCodePaneHandle {
@@ -202,6 +213,8 @@ export const PythonCodePane = forwardRef<
   const [panelHeight, setPanelHeight] = useState(DEFAULT_DEBUG_PANEL_HEIGHT);
   const [panelMaxHeight, setPanelMaxHeight] = useState(DEFAULT_DEBUG_PANEL_HEIGHT);
   const panelHeightLoadedRef = useRef(false);
+  const [editorFontSize, setEditorFontSize] = useState(DEFAULT_EDITOR_FONT_SIZE);
+  const editorFontSizeLoadedRef = useRef(false);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [tutorCode, setTutorCode] = useState<string | null>(null);
 
@@ -387,6 +400,33 @@ export const PythonCodePane = forwardRef<
     return () => clearTimeout(timer);
   }, [panelHeight]);
 
+  useEffect(() => {
+    const animation = requestAnimationFrame(() => {
+      const raw = window.localStorage.getItem(EDITOR_FONT_SIZE_KEY);
+      const stored = raw === null ? null : Number(raw);
+      const next =
+        stored !== null && Number.isFinite(stored)
+          ? clampEditorFontSize(stored)
+          : DEFAULT_EDITOR_FONT_SIZE;
+      editorFontSizeLoadedRef.current = true;
+      setEditorFontSize(next);
+      window.localStorage.setItem(EDITOR_FONT_SIZE_KEY, String(next));
+    });
+    return () => cancelAnimationFrame(animation);
+  }, []);
+
+  useEffect(() => {
+    if (!editorFontSizeLoadedRef.current) return;
+    const timer = setTimeout(() => {
+      window.localStorage.setItem(EDITOR_FONT_SIZE_KEY, String(editorFontSize));
+    }, 120);
+    return () => clearTimeout(timer);
+  }, [editorFontSize]);
+
+  useEffect(() => {
+    viewRef.current?.requestMeasure();
+  }, [editorFontSize]);
+
   const setLineHighlight = (line: number | null, error = false, scroll = false) => {
     const view = viewRef.current;
     if (!view) return;
@@ -558,6 +598,15 @@ export const PythonCodePane = forwardRef<
     );
     setPanelHeight(Math.min(DEFAULT_DEBUG_PANEL_HEIGHT, maxHeight));
   };
+
+  const adjustEditorFontSize = (step: number) => {
+    setEditorFontSize((current) => clampEditorFontSize(current + step));
+  };
+
+  const editorFontPercent = Math.round((editorFontSize / DEFAULT_EDITOR_FONT_SIZE) * 100);
+  const editorStyle = {
+    '--editor-font-size': `${editorFontSize}px`,
+  } as CSSProperties;
   const statusText =
     status === 'running'
       ? 'Running…'
@@ -575,6 +624,7 @@ export const PythonCodePane = forwardRef<
     <section
       ref={sectionRef}
       aria-label="Python editor"
+      style={editorStyle}
       className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-panel-border bg-panel"
     >
       <div className="flex items-center justify-between gap-2 border-b border-panel-border px-3 py-2">
@@ -583,13 +633,49 @@ export const PythonCodePane = forwardRef<
           {saveState === 'saving' && <span>Saving…</span>}
           {saveState === 'saved' && <span>Saved</span>}
           {saveState === 'error' && <span className="text-rose-300">Save failed</span>}
+          <span
+            role="group"
+            aria-label="Editor text size"
+            className="flex items-center overflow-hidden rounded border border-panel-border"
+          >
+            <button
+              type="button"
+              data-testid="editor-font-decrease"
+              onClick={() => adjustEditorFontSize(-EDITOR_FONT_STEP)}
+              disabled={editorFontSize <= MIN_EDITOR_FONT_SIZE}
+              title="Decrease editor text size"
+              className="cursor-pointer px-1.5 py-0.5 text-[10.5px] leading-none text-slate-300 transition-colors hover:bg-white/5 disabled:cursor-default disabled:opacity-35"
+            >
+              A−
+            </button>
+            <button
+              type="button"
+              data-testid="editor-font-reset"
+              onClick={() => setEditorFontSize(DEFAULT_EDITOR_FONT_SIZE)}
+              title="Reset editor text size to 100%"
+              className="min-w-9 cursor-pointer border-x border-panel-border px-1.5 py-0.5 text-[10px] leading-none tabular-nums text-muted transition-colors hover:bg-white/5 hover:text-slate-200"
+            >
+              {editorFontPercent}%
+            </button>
+            <button
+              type="button"
+              data-testid="editor-font-increase"
+              onClick={() => adjustEditorFontSize(EDITOR_FONT_STEP)}
+              disabled={editorFontSize >= MAX_EDITOR_FONT_SIZE}
+              title="Increase editor text size"
+              className="cursor-pointer px-1.5 py-0.5 text-[10.5px] leading-none text-slate-300 transition-colors hover:bg-white/5 disabled:cursor-default disabled:opacity-35"
+            >
+              A+
+            </button>
+          </span>
           <button
             type="button"
             onClick={handleReset}
             disabled={status === 'running' || status === 'paused'}
+            title="Reset the editor to the starter code"
             className="cursor-pointer rounded border border-panel-border px-1.5 py-0.5 transition-colors hover:border-slate-500 hover:text-slate-200 disabled:cursor-default disabled:opacity-40"
           >
-            Reset
+            Reset code
           </button>
         </span>
       </div>
