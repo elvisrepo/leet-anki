@@ -19,6 +19,7 @@ import {
 } from '@codemirror/view';
 import { oneDark } from '@codemirror/theme-one-dark';
 import { saveProblemCodeDraft } from '@/app/actions';
+import { DebugVisualizeHelp } from '@/components/debug-visualize-help';
 import { PythonTutorDialog } from '@/components/python-tutor-dialog';
 import { cn } from '@/lib/cn';
 import {
@@ -473,6 +474,7 @@ export const PythonCodePane = forwardRef<
         >
           Visualize
         </button>
+        <DebugVisualizeHelp />
 
         {paused && (
           <>
