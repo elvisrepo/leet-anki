@@ -7,6 +7,7 @@ import { VideoRecorder, type VideoRecorderHandle } from '@/components/video-reco
 import { DifficultyBadge } from '@/components/badges';
 import { AttemptHistoryMenu } from '@/components/attempt-history-menu';
 import { DesignBoard, type DesignBoardHandle } from '@/components/design-board';
+import { InterviewFramework } from '@/components/interview-framework';
 import { PythonCodePane, type PythonCodePaneHandle } from '@/components/python-code-pane';
 import { SolveTimer, type SolveTimerHandle } from '@/components/solve-timer';
 import { RatePanel } from '@/components/rate-panel';
@@ -215,6 +216,7 @@ export function SolveWorkspace({
         <span className="text-xs text-muted">{topicName}</span>
 
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          <InterviewFramework />
           <SolveTimer
             key={`timer-${problemId}`}
             ref={timerRef}
@@ -427,7 +429,7 @@ export function SolveWorkspace({
                 ref={boardRef}
                 problemId={problemId}
                 initialScene={initialScene}
-                className="h-full min-h-0"
+                className="min-h-0 flex-1"
                 clearSignal={clearSignal}
                 onSceneChange={(scene) => {
                   latestSceneRef.current = scene;

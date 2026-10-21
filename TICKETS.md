@@ -441,6 +441,18 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
   - [x] No new query or migration: uses `getProblemDetail().history` (`hasCode`/`hasScene`) and the existing `fetchAttemptCode` / `fetchAttemptScene` actions
   - As built: `lib/attempts.ts` defines the serializable `AttemptSnapshotSummary`; `components/attempt-history-menu.tsx` is the shared hover/click menu plus a portaled side preview (line-numbered code, fitted read-only Excalidraw sketch, cached fetches, preview Load); `app/problems/[slug]/solve/page.tsx` maps history into summaries; `SolveWorkspace` wires the code and board menus; `PythonCodePane` loads a snapshot through CodeMirror and `saveProblemCodeDraft`; `DesignBoard` now exposes a `loadScene()` imperative handle and remounts `ExcalidrawCanvas` with the selected elements. E2E `check-attempt-history.js` covers desktop/mobile menu fit, hover/click, Escape and attempt listing; `check-attempt-preview.js` covers code/sketch previews, viewport fit and no-load-on-hover; `check-attempt-preview-load.js` loads both snapshots from the preview; `check-attempt-load.js` loads both snapshots and verifies the draft/board rows, restoring the original DB rows afterwards.
 
+### T617 — Interview framework in the solve workspace
+- **Scope:** Keep the Tech Interview Handbook's full during-interview checklist one click away without taking space from the scratch board.
+- **Acceptance:**
+  - [x] *Framework* button sits beside the timer and shows the current step (`1/6` … `6/6`)
+  - [x] Full six-step checklist, including every check, explanatory note, input-clarification example, avoid item, and reference link from the article
+  - [x] Scrollable dialog with a desktop step sidebar and a compact numbered stepper on tablet/mobile
+  - [x] *Back* / *Next* plus direct step navigation; the last step offers *Restart*
+  - [x] Step survives closing/reopening; Escape, the close button, and backdrop click close it; focus stays trapped and returns to the trigger
+  - [x] No board space is consumed: the canvas fills the pane and the trigger aligns vertically with the timer
+  - [x] No horizontal overflow at 390 / 768 / 1024 / 1440px
+  - As built: `components/interview-framework.tsx` holds the complete step content plus the header trigger and portaled dialog; `SolveWorkspace` places the trigger before `SolveTimer`, and `DesignBoard` uses `min-h-0 flex-1`. E2E `check-interview-framework.js` covers alignment with the timer, full step-2 and step-4 content, scrolling, navigation, focus return, and responsive dialog fit; screenshots at desktop, 1024, tablet, and mobile widths.
+
 ## Blocked on decisions
 
 | Ticket | Question | Default assumed by this list |
