@@ -19,6 +19,7 @@ import {
 } from '@codemirror/view';
 import { oneDark } from '@codemirror/theme-one-dark';
 import { saveProblemCodeDraft } from '@/app/actions';
+import { PythonTutorDialog } from '@/components/python-tutor-dialog';
 import { cn } from '@/lib/cn';
 import {
   abortPythonDebug,
@@ -162,6 +163,7 @@ export const PythonCodePane = forwardRef<
   const [frameIndex, setFrameIndex] = useState(0);
   const [tab, setTab] = useState<PanelTab>('output');
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [tutorCode, setTutorCode] = useState<string | null>(null);
 
   useImperativeHandle(
     ref,
@@ -461,6 +463,16 @@ export const PythonCodePane = forwardRef<
         >
           Debug
         </button>
+        <button
+          type="button"
+          data-testid="python-tutor-button"
+          onClick={() => setTutorCode(code())}
+          disabled={status === 'running'}
+          title="Step through this code in Python Tutor"
+          className="cursor-pointer rounded border border-sky-500/40 px-2 py-0.5 text-[11px] font-medium text-sky-300 transition-colors hover:bg-sky-500/10 disabled:cursor-default disabled:opacity-40"
+        >
+          Visualize
+        </button>
 
         {paused && (
           <>
@@ -588,6 +600,10 @@ export const PythonCodePane = forwardRef<
           )}
         </div>
       </div>
+
+      {tutorCode !== null && (
+        <PythonTutorDialog code={tutorCode} onClose={() => setTutorCode(null)} />
+      )}
     </section>
   );
 });

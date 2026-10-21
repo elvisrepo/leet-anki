@@ -6,4 +6,6 @@ This version has breaking changes — APIs, conventions, and file structure may 
 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
+For any feature, check whether there are already existing options which we could integrate in our app. We implement the features from scratch only if we can't integrate existing options.
+
 <!-- END:nextjs-agent-rules -->
