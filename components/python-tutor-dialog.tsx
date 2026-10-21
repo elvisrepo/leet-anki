@@ -85,7 +85,7 @@ export function PythonTutorDialog({ code, onClose }: { code: string; onClose: ()
             htmlFor="python-tutor-invocation"
             className="text-[11px] font-medium text-slate-200"
           >
-            Run call
+            Run call <span className="font-normal text-muted">(optional)</span>
           </label>
           <div className="mt-1 flex flex-col gap-2 sm:flex-row sm:items-start">
             <textarea

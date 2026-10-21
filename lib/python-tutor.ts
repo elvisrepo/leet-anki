@@ -17,10 +17,16 @@ export function buildTutorSource(code: string, invocation: string): string {
 
 export function suggestTutorInvocation(code: string): string {
   const method = findMainMethod(code);
-  if (!method) return '';
+  if (!method || hasTopLevelInvocation(code, method)) return '';
   const args = method.params.map(parameterPlaceholder).filter(Boolean).join(', ');
   const target = /class\s+Solution\b/.test(code) ? `Solution().${method.name}` : method.name;
   return `print(${target}(${args}))`;
+}
+
+function hasTopLevelInvocation(code: string, method: MainMethod): boolean {
+  const name = method.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const target = /class\s+Solution\b/.test(code) ? `(?:Solution\\(\\)\\.)?${name}` : name;
+  return new RegExp(`^(?:print\\s*\\(\\s*)?${target}\\s*\\(`, 'm').test(code);
 }
 
 export function buildPythonTutorUrl(

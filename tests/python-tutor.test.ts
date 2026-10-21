@@ -53,6 +53,21 @@ describe('python tutor integration', () => {
     );
   });
 
+  it('does not add a second call when the code already calls the function', () => {
+    const code = 'def solve(nums: list[int]):\n    return nums\n\nprint(solve([1, 2, 3]))\n';
+    expect(suggestTutorInvocation(code)).toBe('');
+    expect(suggestTutorInvocation('class Solution:\n    def solve(self, n: int) -> int:\n        return n\n\nprint(Solution().solve(2))')).toBe('');
+  });
+
+  it('ignores recursive and commented calls inside the body', () => {
+    const code = [
+      'def solve(n: int) -> int:',
+      '    # print(solve(n - 1))',
+      '    return solve(n - 1) if n else 0',
+    ].join('\n');
+    expect(suggestTutorInvocation(code)).toBe('print(solve(1))');
+  });
+
   it('returns an empty call when no public method exists', () => {
     expect(suggestTutorInvocation('class Solution:\n    def __init__(self):\n        pass')).toBe('');
     expect(suggestTutorInvocation('# just a comment')).toBe('');
