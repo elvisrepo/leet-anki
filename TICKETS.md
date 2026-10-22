@@ -465,6 +465,18 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
   - As built: `components/journal-rich-text.tsx` wraps `@tiptap/react` with StarterKit, Placeholder, Image, TableKit, TaskList/TaskItem and `tiptap-markdown` (`html: false`, Markdown source of truth); `.journal-prose` styles in `globals.css` mirror the reader typography; `journal-editor.tsx` renders it in place of `AutoTextarea`. E2E checked bold/list round-trip through the DB and reader, link edits, existing Markdown parsing (h1–h6, inline images, tables, task lists, fences), and mobile fit.
   - Note: table column alignment, raw HTML, footnotes and definition lists normalize on edit; text, headings h1–h6, lists, quotes, code, links, images, task lists and table structure are preserved.
 
+### T619 — Read-mode journal block focus toolbar
+- **Scope:** Make individual journal blocks actionable in the read view without leaving it or scanning the whole entry.
+- **Acceptance:**
+  - [x] Single click selects a block with an accent ring and a floating toolbar (move up/down, edit, delete, more)
+  - [x] First click on links/buttons/interactive blocks selects; once selected, links and buttons work normally
+  - [x] Double-click (or the pencil) opens edit mode focused on that block; text blocks focus Tiptap and code blocks focus the textarea, other block types scroll into view
+  - [x] More menu duplicates a block after its source and moves it to top/bottom; all actions autosave at 1.5s
+  - [x] Delete clears selection; Escape and outside clicks clear selection; toolbar hides when the block is removed
+  - [x] Video embeds shield the iframe until selected; toolbar and ring fit 390px without horizontal overflow
+  - As built: `components/journal-block-toolbar.tsx` draws inline SVG actions/menu; `components/journal-reader.tsx` owns selection, first-click suppression and the accent ring; `components/journal-entry-view.tsx` adds `focusBlockId`, `duplicateBlock` and `moveBlockTo`; `components/journal-editor.tsx` scrolls to and focuses the block, and `journal-rich-text.tsx` accepts `autoFocus`. E2E `journal-block-toolbar-look.js`, `journal-block-focus.js`, `journal-block-toolbar-e2e.js` and `journal-block-link.js` cover selection, focus, linked blocks, reorder, duplicate, delete, Escape/outside click and the 390px layout.
+  - Note: linked problem cards and video iframes use their normal click behavior; use the pencil to edit those blocks.
+
 ## Blocked on decisions
 
 | Ticket | Question | Default assumed by this list |

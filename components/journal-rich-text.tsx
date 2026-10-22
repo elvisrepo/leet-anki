@@ -174,9 +174,11 @@ function Toolbar({ editor }: { editor: Editor }) {
 export function JournalRichText({
   value,
   onChange,
+  autoFocus = false,
 }: {
   value: string;
   onChange: (value: string) => void;
+  autoFocus?: boolean;
 }) {
   const onChangeRef = useRef(onChange);
   useEffect(() => {
@@ -187,6 +189,7 @@ export function JournalRichText({
     extensions: EXTENSIONS,
     content: value,
     immediatelyRender: false,
+    autofocus: autoFocus ? 'end' : false,
     editorProps: {
       attributes: {
         class: 'journal-prose',

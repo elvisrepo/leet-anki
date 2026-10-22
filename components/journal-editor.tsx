@@ -73,12 +73,14 @@ export function JournalEditor({
   blocks,
   cards,
   actions,
+  focusBlockId,
 }: {
   entryDate: string;
   title: string;
   blocks: JournalBlock[];
   cards: Record<number, ProblemCard>;
   actions: JournalEditorActions;
+  focusBlockId?: string | null;
 }) {
   const [embedOpen, setEmbedOpen] = useState(false);
   const [embedUrl, setEmbedUrl] = useState('');
@@ -97,6 +99,17 @@ export function JournalEditor({
       if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (!focusBlockId) return;
+    const frame = requestAnimationFrame(() => {
+      const block = document.querySelector<HTMLElement>(
+        `[data-journal-block-id="${CSS.escape(focusBlockId)}"]`,
+      );
+      block?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusBlockId]);
 
   const uploadFiles = async (files: FileList | File[] | null) => {
     const file = files ? Array.from(files)[0] : undefined;
@@ -204,7 +217,7 @@ export function JournalEditor({
         )}
 
         {blocks.map((block, index) => (
-          <div key={block.id} className="group">
+          <div key={block.id} data-journal-block-id={block.id} className="group">
             <div className="mb-1 flex items-center justify-between">
               <span className="text-[10px] font-medium tracking-wider text-muted uppercase">
                 {BLOCK_LABELS[block.type]}
@@ -220,6 +233,7 @@ export function JournalEditor({
             {block.type === 'text' && (
               <JournalRichText
                 value={block.text}
+                autoFocus={focusBlockId === block.id}
                 onChange={(text) =>
                   actions.updateBlock(block.id, (b) => ({ ...b, text }) as JournalBlock)
                 }
@@ -248,6 +262,7 @@ export function JournalEditor({
                 </div>
                 <textarea
                   value={block.code}
+                  autoFocus={focusBlockId === block.id}
                   onChange={(e) =>
                     actions.updateBlock(
                       block.id,

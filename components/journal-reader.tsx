@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef, useState } from 'react';
 import Markdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
@@ -7,7 +8,9 @@ import hljs from 'highlight.js';
 import 'highlight.js/styles/github-dark.css';
 import { ExcalidrawCanvas } from '@/components/excalidraw-canvas';
 import { EmbedView, ProblemCardView } from '@/components/journal-blocks';
+import { JournalBlockToolbar } from '@/components/journal-block-toolbar';
 import { PythonRunPanel } from '@/components/python-run-panel';
+import { cn } from '@/lib/cn';
 import type { CodeBlock, JournalBlock } from '@/lib/journal';
 import type { ProblemCard } from '@/lib/queries';
 
@@ -60,6 +63,9 @@ const MARKDOWN_COMPONENTS: Components = {
     ),
 };
 
+const INTERACTIVE_SELECTOR =
+  'a, button, input, textarea, select, iframe, [role="button"], .excalidraw';
+
 function CodeBlockView({ block }: { block: CodeBlock }) {
   const language =
     block.language && block.language !== 'plaintext' && hljs.getLanguage(block.language)
@@ -83,69 +89,241 @@ function CodeBlockView({ block }: { block: CodeBlock }) {
   );
 }
 
+function BlockBody({
+  block,
+  cards,
+}: {
+  block: JournalBlock;
+  cards: Record<number, ProblemCard>;
+}) {
+  if (block.type === 'text') {
+    return (
+      <Markdown
+        remarkPlugins={[remarkGfm]}
+        rehypePlugins={[rehypeHighlight]}
+        components={MARKDOWN_COMPONENTS}
+      >
+        {block.text}
+      </Markdown>
+    );
+  }
+  if (block.type === 'code') {
+    return <CodeBlockView block={block} />;
+  }
+  if (block.type === 'board') {
+    return (
+      <div className="relative h-[420px] overflow-hidden rounded-lg border border-panel-border">
+        <ExcalidrawCanvas
+          readOnly
+          initialElements={
+            ((block.scene as { elements?: unknown } | null)?.elements ?? []) as unknown[]
+          }
+        />
+      </div>
+    );
+  }
+  if (block.type === 'image') {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={`/api/assets/${block.assetId}`}
+        alt=""
+        className="block max-w-full rounded-lg border border-panel-border"
+      />
+    );
+  }
+  if (block.type === 'embed') {
+    return <EmbedView block={block} />;
+  }
+  return <ProblemCardView block={block} card={cards[block.problemId]} />;
+}
+
+function ReaderBlock({
+  block,
+  cards,
+  index,
+  total,
+  selected,
+  selectedIdRef,
+  suppressClickRef,
+  onSelect,
+  onEdit,
+  onMove,
+  onRemove,
+  onDuplicate,
+  onMoveTo,
+}: {
+  block: JournalBlock;
+  cards: Record<number, ProblemCard>;
+  index: number;
+  total: number;
+  selected: boolean;
+  selectedIdRef: { current: string | null };
+  suppressClickRef: { current: string | null };
+  onSelect: (id: string) => void;
+  onEdit: (id: string) => void;
+  onMove: (id: string, dir: -1 | 1) => void;
+  onRemove: (id: string) => void;
+  onDuplicate: (id: string) => void;
+  onMoveTo: (id: string, position: 'top' | 'bottom') => void;
+}) {
+  return (
+    <div
+      data-journal-block
+      data-block-id={block.id}
+      data-selected={selected ? 'true' : undefined}
+      className="relative"
+      onPointerDownCapture={(event) => {
+        suppressClickRef.current = null;
+        const target = event.target as Element | null;
+        const interactive = target?.closest(INTERACTIVE_SELECTOR);
+        if (selectedIdRef.current !== block.id) {
+          if (interactive) suppressClickRef.current = block.id;
+          onSelect(block.id);
+        }
+      }}
+      onClickCapture={(event) => {
+        if (suppressClickRef.current !== block.id) return;
+        suppressClickRef.current = null;
+        event.preventDefault();
+        event.stopPropagation();
+      }}
+      onDoubleClick={(event) => {
+        const target = event.target as Element | null;
+        if (target?.closest(INTERACTIVE_SELECTOR)) return;
+        event.preventDefault();
+        onEdit(block.id);
+      }}
+    >
+      {selected && (
+        <JournalBlockToolbar
+          canMoveUp={index > 0}
+          canMoveDown={index < total - 1}
+          onMoveUp={() => onMove(block.id, -1)}
+          onMoveDown={() => onMove(block.id, 1)}
+          onEdit={() => onEdit(block.id)}
+          onRemove={() => onRemove(block.id)}
+          onDuplicate={() => onDuplicate(block.id)}
+          onMoveToTop={() => onMoveTo(block.id, 'top')}
+          onMoveToBottom={() => onMoveTo(block.id, 'bottom')}
+        />
+      )}
+
+      {block.type === 'embed' && (
+        <span
+          aria-hidden="true"
+          className={cn(
+            'absolute inset-0 z-10 rounded-lg',
+            selected ? 'pointer-events-none' : 'cursor-pointer',
+          )}
+        />
+      )}
+
+      <div
+        className={cn(
+          'relative rounded-xl',
+          block.type === 'image' && 'w-fit max-w-full',
+          selected && 'ring-2 ring-accent ring-offset-2 ring-offset-[#0b0d12]',
+        )}
+      >
+        <BlockBody block={block} cards={cards} />
+      </div>
+    </div>
+  );
+}
+
 export function JournalReader({
   blocks,
   cards,
+  onMoveBlock,
+  onRemoveBlock,
+  onEditBlock,
+  onDuplicateBlock,
+  onMoveBlockTo,
 }: {
   blocks: JournalBlock[];
   cards: Record<number, ProblemCard>;
+  onMoveBlock: (id: string, dir: -1 | 1) => void;
+  onRemoveBlock: (id: string) => void;
+  onEditBlock: (id: string) => void;
+  onDuplicateBlock: (id: string) => string | null;
+  onMoveBlockTo: (id: string, position: 'top' | 'bottom') => void;
 }) {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selectedIdRef = useRef<string | null>(null);
+  const suppressClickRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    selectedIdRef.current = selectedId;
+  }, [selectedId]);
+
+  useEffect(() => {
+    if (!selectedId) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Element | null;
+      if (!target?.closest('[data-journal-block]')) {
+        selectedIdRef.current = null;
+        setSelectedId(null);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      selectedIdRef.current = null;
+      setSelectedId(null);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [selectedId]);
+
+  const selectBlock = (id: string) => {
+    selectedIdRef.current = id;
+    setSelectedId(id);
+  };
+
+  const clearSelection = () => {
+    selectedIdRef.current = null;
+    setSelectedId(null);
+  };
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-10 pt-10">
       {blocks.length === 0 && (
         <p className="rounded-lg border border-dashed border-panel-border px-4 py-6 text-center text-sm text-muted">
           Empty entry — switch to Edit to add content.
         </p>
       )}
 
-      {blocks.map((block) => {
-        if (block.type === 'text') {
-          return (
-            <div key={block.id}>
-              <Markdown
-                remarkPlugins={[remarkGfm]}
-                rehypePlugins={[rehypeHighlight]}
-                components={MARKDOWN_COMPONENTS}
-              >
-                {block.text}
-              </Markdown>
-            </div>
-          );
-        }
-        if (block.type === 'code') {
-          return <CodeBlockView key={block.id} block={block} />;
-        }
-        if (block.type === 'board') {
-          return (
-            <div
-              key={block.id}
-              className="relative h-[420px] overflow-hidden rounded-lg border border-panel-border"
-            >
-              <ExcalidrawCanvas
-                readOnly
-                initialElements={
-                  ((block.scene as { elements?: unknown } | null)?.elements ?? []) as unknown[]
-                }
-              />
-            </div>
-          );
-        }
-        if (block.type === 'image') {
-          return (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              key={block.id}
-              src={`/api/assets/${block.assetId}`}
-              alt=""
-              className="max-w-full rounded-lg border border-panel-border"
-            />
-          );
-        }
-        if (block.type === 'embed') {
-          return <EmbedView key={block.id} block={block} />;
-        }
-        return <ProblemCardView key={block.id} block={block} card={cards[block.problemId]} />;
-      })}
+      {blocks.map((block, index) => (
+        <ReaderBlock
+          key={block.id}
+          block={block}
+          cards={cards}
+          index={index}
+          total={blocks.length}
+          selected={selectedId === block.id}
+          selectedIdRef={selectedIdRef}
+          suppressClickRef={suppressClickRef}
+          onSelect={selectBlock}
+          onEdit={(id) => {
+            clearSelection();
+            onEditBlock(id);
+          }}
+          onMove={onMoveBlock}
+          onRemove={(id) => {
+            onRemoveBlock(id);
+            if (selectedIdRef.current === id) clearSelection();
+          }}
+          onDuplicate={(id) => {
+            const nextId = onDuplicateBlock(id);
+            if (nextId) selectBlock(nextId);
+          }}
+          onMoveTo={onMoveBlockTo}
+        />
+      ))}
     </div>
   );
 }

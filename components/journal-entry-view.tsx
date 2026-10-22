@@ -27,6 +27,7 @@ export function JournalEntryView({
     Object.fromEntries(initialCards.map((card) => [card.id, card])),
   );
   const [status, setStatus] = useState<SaveStatus>('idle');
+  const [focusBlockId, setFocusBlockId] = useState<string | null>(null);
   const [deleting, startDelete] = useTransition();
 
   const blocksRef = useRef(blocks);
@@ -95,6 +96,39 @@ export function JournalEntryView({
       });
       touch();
     },
+    duplicateBlock: (id: string): string | null => {
+      const source = blocksRef.current.find((b) => b.id === id);
+      if (!source) return null;
+      const nextId = crypto.randomUUID();
+      const copy = { ...structuredClone(source), id: nextId } as JournalBlock;
+      setBlocks((prev) => {
+        const index = prev.findIndex((b) => b.id === id);
+        if (index < 0) return prev;
+        const next = [...prev];
+        next.splice(index + 1, 0, copy);
+        return next;
+      });
+      touch();
+      return nextId;
+    },
+    moveBlockTo: (id: string, position: 'top' | 'bottom') => {
+      setBlocks((prev) => {
+        const index = prev.findIndex((b) => b.id === id);
+        if (index < 0) return prev;
+        if (
+          (position === 'top' && index === 0) ||
+          (position === 'bottom' && index === prev.length - 1)
+        ) {
+          return prev;
+        }
+        const next = [...prev];
+        const [block] = next.splice(index, 1);
+        if (position === 'top') next.unshift(block);
+        else next.push(block);
+        return next;
+      });
+      touch();
+    },
     discoverCards: (discovered: ProblemCard[]) => {
       setCards((prev) => {
         const next = { ...prev };
@@ -110,6 +144,16 @@ export function JournalEntryView({
       await deleteEntry(entry.id);
       router.push('/journal');
     });
+  };
+
+  const editBlock = (id: string) => {
+    setFocusBlockId(id);
+    setMode('edit');
+  };
+
+  const toggleMode = () => {
+    setFocusBlockId(null);
+    setMode((current) => (current === 'read' ? 'edit' : 'read'));
   };
 
   return (
@@ -128,7 +172,7 @@ export function JournalEntryView({
           </span>
           <button
             type="button"
-            onClick={() => setMode((m) => (m === 'read' ? 'edit' : 'read'))}
+            onClick={toggleMode}
             className="cursor-pointer rounded-lg border border-panel-border px-3 py-1.5 text-xs text-slate-200 transition-colors hover:border-slate-500"
           >
             {mode === 'read' ? 'Edit' : 'Done'}
@@ -148,7 +192,15 @@ export function JournalEntryView({
         <div className="space-y-4">
           {title && <h1 className="text-2xl font-semibold tracking-tight text-white">{title}</h1>}
           <p className="text-xs text-muted">{formatDisplay(entry.entryDate)}</p>
-          <JournalReader blocks={blocks} cards={cards} />
+          <JournalReader
+            blocks={blocks}
+            cards={cards}
+            onMoveBlock={actions.moveBlock}
+            onRemoveBlock={actions.removeBlock}
+            onEditBlock={editBlock}
+            onDuplicateBlock={actions.duplicateBlock}
+            onMoveBlockTo={actions.moveBlockTo}
+          />
         </div>
       ) : (
         <JournalEditor
@@ -157,6 +209,7 @@ export function JournalEntryView({
           blocks={blocks}
           cards={cards}
           actions={actions}
+          focusBlockId={focusBlockId}
         />
       )}
     </div>
