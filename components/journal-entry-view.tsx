@@ -7,7 +7,7 @@ import { deleteEntry, saveEntry } from '@/app/actions';
 import { JournalEditor } from '@/components/journal-editor';
 import { JournalReader } from '@/components/journal-reader';
 import { formatDisplay } from '@/lib/dates';
-import type { JournalBlock } from '@/lib/journal';
+import { newCodeBlock, newTextBlock, type JournalBlock } from '@/lib/journal';
 import type { JournalEntry, ProblemCard } from '@/lib/queries';
 
 type SaveStatus = 'idle' | 'dirty' | 'saving' | 'saved' | 'error';
@@ -156,6 +156,19 @@ export function JournalEntryView({
     setMode((current) => (current === 'read' ? 'edit' : 'read'));
   };
 
+  const insertBlock = (id: string, position: 'before' | 'after', type: 'text' | 'code') => {
+    const block = type === 'text' ? newTextBlock() : newCodeBlock();
+    setBlocks((prev) => {
+      const index = prev.findIndex((item) => item.id === id);
+      if (index < 0) return prev;
+      const next = [...prev];
+      next.splice(index + (position === 'after' ? 1 : 0), 0, block);
+      return next;
+    });
+    touch();
+    editBlock(block.id);
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -200,6 +213,7 @@ export function JournalEntryView({
             onEditBlock={editBlock}
             onDuplicateBlock={actions.duplicateBlock}
             onMoveBlockTo={actions.moveBlockTo}
+            onInsertBlock={insertBlock}
           />
         </div>
       ) : (

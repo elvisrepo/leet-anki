@@ -93,7 +93,7 @@ export function JournalBlockToolbar({
       data-testid="journal-block-toolbar"
       role="toolbar"
       aria-label="Block actions"
-      className="absolute right-0 bottom-full z-30 mb-1 flex items-center gap-0.5 rounded-lg border border-panel-border bg-[#12141a] p-1 shadow-xl shadow-black/30"
+      className="absolute right-0 bottom-full z-30 mb-1 flex items-center gap-0.5 rounded-lg border border-panel-border bg-[#12141a] p-1 shadow-xl shadow-black/30 max-sm:mb-5"
       onDoubleClick={(event) => event.stopPropagation()}
     >
       <ToolButton

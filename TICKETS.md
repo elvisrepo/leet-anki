@@ -477,6 +477,15 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
   - As built: `components/journal-block-toolbar.tsx` draws inline SVG actions/menu; `components/journal-reader.tsx` owns selection, first-click suppression and the accent ring; `components/journal-entry-view.tsx` adds `focusBlockId`, `duplicateBlock` and `moveBlockTo`; `components/journal-editor.tsx` scrolls to and focuses the block, and `journal-rich-text.tsx` accepts `autoFocus`. E2E `journal-block-toolbar-look.js`, `journal-block-focus.js`, `journal-block-toolbar-e2e.js` and `journal-block-link.js` cover selection, focus, linked blocks, reorder, duplicate, delete, Escape/outside click and the 390px layout.
   - Note: linked problem cards and video iframes use their normal click behavior; use the pencil to edit those blocks.
 
+### T620 — Journal hover insertion controls
+- **Scope:** Add centered text/code insertion controls above and below read-mode blocks.
+- **Acceptance:**
+  - [x] Hover, keyboard focus or block selection reveals + Code / + Text pills at both edges with horizontal guide lines
+  - [x] Top controls insert before the block; bottom controls insert after it using the existing text/code constructors and editors
+  - [x] Insertion opens edit mode with the new block focused and preserves the existing autosave flow
+  - [x] Touch selection exposes the controls; at 390px the toolbar and insertion buttons do not overlap or overflow
+  - As built: `components/journal-block-insert.tsx` renders the shared edge controls; `JournalReader` places them around each block and excludes their clicks from first-click suppression; `JournalEntryView` splices in the new block and reuses edit focus. Browser verification covered all four type/position combinations, editor focus, persisted ordering, hidden/hover visibility and mobile fit.
+
 ## Blocked on decisions
 
 | Ticket | Question | Default assumed by this list |

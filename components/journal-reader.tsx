@@ -9,6 +9,7 @@ import 'highlight.js/styles/github-dark.css';
 import { ExcalidrawCanvas } from '@/components/excalidraw-canvas';
 import { EmbedView, ProblemCardView } from '@/components/journal-blocks';
 import { JournalBlockToolbar } from '@/components/journal-block-toolbar';
+import { JournalBlockInsert } from '@/components/journal-block-insert';
 import { PythonRunPanel } from '@/components/python-run-panel';
 import { cn } from '@/lib/cn';
 import type { CodeBlock, JournalBlock } from '@/lib/journal';
@@ -152,6 +153,7 @@ function ReaderBlock({
   onRemove,
   onDuplicate,
   onMoveTo,
+  onInsert,
 }: {
   block: JournalBlock;
   cards: Record<number, ProblemCard>;
@@ -166,16 +168,18 @@ function ReaderBlock({
   onRemove: (id: string) => void;
   onDuplicate: (id: string) => void;
   onMoveTo: (id: string, position: 'top' | 'bottom') => void;
+  onInsert: (id: string, position: 'before' | 'after', type: 'text' | 'code') => void;
 }) {
   return (
     <div
       data-journal-block
       data-block-id={block.id}
       data-selected={selected ? 'true' : undefined}
-      className="relative"
+      className="group/block relative"
       onPointerDownCapture={(event) => {
         suppressClickRef.current = null;
         const target = event.target as Element | null;
+        if (target?.closest('[data-journal-insert-actions]')) return;
         const interactive = target?.closest(INTERACTIVE_SELECTOR);
         if (selectedIdRef.current !== block.id) {
           if (interactive) suppressClickRef.current = block.id;
@@ -195,6 +199,7 @@ function ReaderBlock({
         onEdit(block.id);
       }}
     >
+      <JournalBlockInsert position="before" onInsert={(type) => onInsert(block.id, 'before', type)} />
       {selected && (
         <JournalBlockToolbar
           canMoveUp={index > 0}
@@ -222,12 +227,14 @@ function ReaderBlock({
       <div
         className={cn(
           'relative rounded-xl',
+          block.type === 'text' && 'px-2 py-3',
           block.type === 'image' && 'w-fit max-w-full',
           selected && 'ring-2 ring-accent ring-offset-2 ring-offset-[#0b0d12]',
         )}
       >
         <BlockBody block={block} cards={cards} />
       </div>
+      <JournalBlockInsert position="after" onInsert={(type) => onInsert(block.id, 'after', type)} />
     </div>
   );
 }
@@ -240,6 +247,7 @@ export function JournalReader({
   onEditBlock,
   onDuplicateBlock,
   onMoveBlockTo,
+  onInsertBlock,
 }: {
   blocks: JournalBlock[];
   cards: Record<number, ProblemCard>;
@@ -248,6 +256,7 @@ export function JournalReader({
   onEditBlock: (id: string) => void;
   onDuplicateBlock: (id: string) => string | null;
   onMoveBlockTo: (id: string, position: 'top' | 'bottom') => void;
+  onInsertBlock: (id: string, position: 'before' | 'after', type: 'text' | 'code') => void;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selectedIdRef = useRef<string | null>(null);
@@ -290,7 +299,7 @@ export function JournalReader({
   };
 
   return (
-    <div className="space-y-10 pt-10">
+    <div className="space-y-10 pt-10 pb-4 max-sm:space-y-14 max-sm:pt-14">
       {blocks.length === 0 && (
         <p className="rounded-lg border border-dashed border-panel-border px-4 py-6 text-center text-sm text-muted">
           Empty entry — switch to Edit to add content.
@@ -322,6 +331,7 @@ export function JournalReader({
             if (nextId) selectBlock(nextId);
           }}
           onMoveTo={onMoveBlockTo}
+          onInsert={onInsertBlock}
         />
       ))}
     </div>
