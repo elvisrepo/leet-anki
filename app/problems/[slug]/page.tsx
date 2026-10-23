@@ -4,8 +4,6 @@ import { DifficultyBadge, OutcomeBadge, PremiumBadge, StatusBadge } from '@/comp
 import { AttemptReplay } from '@/components/attempt-replay';
 import { AttemptCode } from '@/components/attempt-code';
 import { AttemptSketch } from '@/components/attempt-sketch';
-import { DesignBoard } from '@/components/design-board';
-import { DesignSession } from '@/components/design-session';
 import { NotesForm } from '@/components/notes-form';
 import { RatePanel } from '@/components/rate-panel';
 import { Card, CardTitle, EmptyState } from '@/components/ui';
@@ -14,6 +12,7 @@ import {
   relativeDayLabel,
   todayInTz,
 } from '@/lib/dates';
+import { DESIGN_RUBRIC_MAX, rubricTotal } from '@/lib/design';
 import { getProblemDetail, getSettings } from '@/lib/queries';
 import { formatDurationLabel } from '@/lib/solve-timer';
 
@@ -48,14 +47,21 @@ export default async function ProblemPage({
           </div>
         </div>
         <div className="flex items-center gap-2">
-          {!isDesign && detail.leetcodeUrl && (
+          {isDesign ? (
+            <Link
+              href={`/problems/${slug}/design`}
+              className="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#7a6bf0]"
+            >
+              Practice design →
+            </Link>
+          ) : detail.leetcodeUrl ? (
             <Link
               href={`/problems/${slug}/solve`}
               className="rounded-lg bg-accent/90 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-accent"
             >
               Solve
             </Link>
-          )}
+          ) : null}
           {detail.leetcodeUrl && (
             <a
               href={detail.leetcodeUrl}
@@ -79,26 +85,37 @@ export default async function ProblemPage({
         </div>
       </div>
 
-      {isDesign && (
-        <Card>
-          <CardTitle>Whiteboard</CardTitle>
-          <DesignBoard problemId={detail.id} initialScene={detail.boardScene} />
-          <p className="mt-2 text-xs text-muted">
-            Draw the architecture here while you work through the phases — the board autosaves.
-          </p>
-        </Card>
-      )}
-
       <div className="grid items-start gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
-          <Card>
-            <CardTitle>{isDesign ? 'Practice session' : 'Log an attempt'}</CardTitle>
-            {isDesign ? (
-              <DesignSession problemId={detail.id} followUps={detail.interviewPrompts} />
-            ) : (
+          {isDesign ? (
+            <Card className="border-accent/30 bg-gradient-to-br from-accent/[0.09] to-transparent">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="min-w-0 max-w-xl">
+                  <CardTitle className="mb-1">Practice workspace</CardTitle>
+                  <p className="text-sm leading-relaxed text-slate-300">
+                    Scope the problem, work the 40-minute delivery framework, draw on the
+                    whiteboard, and score the four rubric dimensions — all in one place.
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-2 text-[11px] text-muted">
+                    <span className="rounded-full bg-white/[0.05] px-2 py-1">7 phases</span>
+                    <span className="rounded-full bg-white/[0.05] px-2 py-1">Autosaved board</span>
+                    <span className="rounded-full bg-white/[0.05] px-2 py-1">Structured rubric</span>
+                  </div>
+                </div>
+                <Link
+                  href={`/problems/${slug}/design`}
+                  className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#7a6bf0]"
+                >
+                  Open workspace →
+                </Link>
+              </div>
+            </Card>
+          ) : (
+            <Card>
+              <CardTitle>Log an attempt</CardTitle>
               <RatePanel problemId={detail.id} />
-            )}
-          </Card>
+            </Card>
+          )}
 
           <Card>
             <CardTitle>Notes</CardTitle>
@@ -116,7 +133,11 @@ export default async function ProblemPage({
           <Card>
             <CardTitle>Attempt history</CardTitle>
             {detail.history.length === 0 ? (
-              <EmptyState>No attempts yet. Solve it, then log the outcome above.</EmptyState>
+              <EmptyState>
+                {isDesign
+                  ? 'No attempts yet. Open the workspace and log your first attempt.'
+                  : 'No attempts yet. Solve it, then log the outcome above.'}
+              </EmptyState>
             ) : (
               <ul className="divide-y divide-panel-border">
                 {detail.history.map((attempt) => (
@@ -139,6 +160,11 @@ export default async function ProblemPage({
                         {formatDurationLabel(
                           attempt.durationSeconds ?? attempt.recordingDurationSeconds ?? 0,
                         )}
+                      </span>
+                    )}
+                    {attempt.designReview && (
+                      <span className="shrink-0 rounded bg-accent/10 px-1.5 py-0.5 font-mono text-[10px] text-accent">
+                        {rubricTotal(attempt.designReview.rubric)}/{DESIGN_RUBRIC_MAX}
                       </span>
                     )}
                     {attempt.notes && (

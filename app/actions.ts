@@ -44,7 +44,7 @@ import {
 } from '@/lib/queries';
 import { fetchLeetcodeDescription, titleSlugFromUrl } from '@/lib/leetcode';
 import { createBackup, restoreBackup } from '@/lib/db-backup';
-import { sceneHasElements } from '@/lib/design';
+import { isDesignReview, sceneHasElements, type DesignReview } from '@/lib/design';
 import { schedule } from '@/lib/scheduler';
 import { sm2Schedule } from '@/lib/sm2';
 import { MAX_TIMER_SECONDS } from '@/lib/solve-timer';
@@ -74,6 +74,7 @@ export async function logAttempt(input: {
   code?: string;
   durationSeconds?: number;
   recordingId?: number;
+  designReview?: DesignReview;
 }): Promise<LogAttemptResult> {
   if (!Number.isInteger(input.problemId) || input.problemId <= 0) {
     return { ok: false, error: 'Invalid problem id' };
@@ -108,6 +109,9 @@ export async function logAttempt(input: {
     (!Number.isInteger(input.recordingId) || input.recordingId <= 0)
   ) {
     return { ok: false, error: 'Invalid recording' };
+  }
+  if (input.designReview !== undefined && !isDesignReview(input.designReview)) {
+    return { ok: false, error: 'Invalid design review' };
   }
 
   try {
@@ -172,6 +176,7 @@ export async function logAttempt(input: {
           notes: note,
           code,
           scene,
+          designReview: input.designReview ?? null,
         })
         .returning({ id: attempts.id });
 

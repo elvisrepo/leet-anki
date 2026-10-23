@@ -9,6 +9,7 @@ import {
   MAX_RECORDING_SECONDS,
 } from './recording';
 import { IMAGE_MIME_TYPES, MAX_IMAGE_BYTES, validateBlocks, type JournalBlock } from './journal';
+import { isDesignReview, type DesignReview } from './design';
 
 export type ExportOutcome = 'independent' | 'hints' | 'solution' | 'fail';
 export type ExportStatus = 'attempted' | 'solved' | 'mastered';
@@ -59,6 +60,8 @@ export interface ExportAttemptRow {
   scene?: Record<string, unknown> | null;
   /** Narration attached to this attempt; absent on backups created before audio. */
   audio?: ExportAttemptAudio | null;
+  /** Structured design self-review; absent on DSA attempts and older backups. */
+  designReview?: DesignReview | null;
 }
 
 export interface ExportBoardRow {
@@ -213,6 +216,13 @@ export function validateExport(input: unknown): ValidationResult {
         } else if (isRecord(row.scene) && JSON.stringify(row.scene).length > 4_000_000) {
           push(`attempts[${i}].scene exceeds the 4MB board limit`);
         }
+      }
+      if (
+        row.designReview !== undefined &&
+        row.designReview !== null &&
+        !isDesignReview(row.designReview)
+      ) {
+        push(`attempts[${i}].designReview is invalid`);
       }
       if (row.audio !== undefined && row.audio !== null) {
         if (!isRecord(row.audio)) {

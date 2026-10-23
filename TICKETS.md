@@ -283,6 +283,15 @@ Open questions (Q1–Q6) refer to PLAN.md §15.
   - [ ] ≥10 design questions seeded with follow-ups, in the order they should be practiced
   - [ ] Problems list can filter `track`
 
+### T506 — Three-pane design workspace
+- **Scope:** Turn the stacked design page into a focused practice workspace: framework/problem rail, Excalidraw board, scored rubric/probes/attempts rail.
+- **Acceptance:**
+  - [x] Dedicated `/problems/[slug]/design` route; overview page keeps progress/notes/history and links to it
+  - [x] HelloInterview-aligned 7-phase framework (5/2/5/4/10/12/2) with per-phase timer, deliverables, and 0–4 scored rubric across four dimensions
+  - [x] Structured review persists per attempt and the composed note stays editable
+  - [x] Rails resize with localStorage; mobile switches between Problem/Framework/Board/Review tabs
+- As built: `lib/design.ts` replaced the 5-phase/7-checkbox model with `DESIGN_PHASES` + four-category `DESIGN_RUBRIC`, `isDesignReview` validation, `composeDesignNote`, and `summarizeDesignReviews`; `components/design-workspace.tsx` + `design-framework-pane.tsx` + `design-review-pane.tsx` + `design-problem-pane.tsx` + `design-reference-gallery.tsx` (deleted `design-session.tsx`); `problems.description`/`reference_images` and `attempts.design_review` (migration `0013_heavy_kronos.sql`); `logAttempt` takes an optional validated `designReview`, JSON backup exports/imports it, and the design seed ships a prompt plus two reference SVGs (`public/design/`), locked until the first logged attempt. `SolveTimer` gained optional presets/default/label so design reuses it with 30/40/45m presets.
+
 ---
 
 ## Phase 6 — Journal (branch `journal`)

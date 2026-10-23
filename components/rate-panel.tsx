@@ -6,6 +6,7 @@ import { logAttempt, type LogAttemptResult } from '@/app/actions';
 import type { VideoRecordingSelection } from '@/components/video-recorder';
 import { cn } from '@/lib/cn';
 import type { Outcome } from '@/lib/db/schema';
+import type { DesignReview } from '@/lib/design';
 
 const OUTCOME_META: { outcome: Outcome; label: string; hint: string; className: string }[] = [
   {
@@ -40,6 +41,10 @@ export function RatePanel({
   getCode,
   getDurationSeconds,
   getRecordingId,
+  getDesignReview,
+  initialNote = '',
+  noteRows,
+  notePlaceholder = 'Optional note for this attempt (what tripped you up?)',
   onLogged,
 }: {
   problemId: number;
@@ -47,11 +52,15 @@ export function RatePanel({
   getCode?: () => string | undefined;
   getDurationSeconds?: () => number | undefined;
   getRecordingId?: () => Promise<VideoRecordingSelection>;
+  getDesignReview?: () => DesignReview | undefined;
+  initialNote?: string;
+  noteRows?: number;
+  notePlaceholder?: string;
   onLogged?: () => void;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [note, setNote] = useState('');
+  const [note, setNote] = useState(initialNote);
   const [result, setResult] = useState<LogAttemptResult | null>(null);
 
   const log = (outcome: Outcome) => {
@@ -69,6 +78,7 @@ export function RatePanel({
         const scene = getScene?.();
         const code = getCode?.();
         const durationSeconds = getDurationSeconds?.();
+        const designReview = getDesignReview?.();
         const res = await logAttempt({
           problemId,
           outcome,
@@ -77,6 +87,7 @@ export function RatePanel({
           code,
           durationSeconds,
           recordingId,
+          designReview,
         });
         setResult(res);
         if (res.ok) {
@@ -136,12 +147,22 @@ export function RatePanel({
         ))}
       </div>
 
-      <input
-        value={note}
-        onChange={(e) => setNote(e.target.value)}
-        placeholder="Optional note for this attempt (what tripped you up?)"
-        className="mt-3 w-full rounded-lg border border-panel-border bg-[#0b0d12] px-3 py-2 text-sm outline-none focus:border-accent"
-      />
+      {noteRows ? (
+        <textarea
+          rows={noteRows}
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          placeholder={notePlaceholder}
+          className="mt-3 w-full rounded-lg border border-panel-border bg-[#0b0d12] px-3 py-2 text-sm outline-none focus:border-accent"
+        />
+      ) : (
+        <input
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          placeholder={notePlaceholder}
+          className="mt-3 w-full rounded-lg border border-panel-border bg-[#0b0d12] px-3 py-2 text-sm outline-none focus:border-accent"
+        />
+      )}
 
       {result &&
         (result.ok ? (

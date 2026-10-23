@@ -49,10 +49,18 @@ export interface SolveTimerHandle {
 export function SolveTimer({
   problemId,
   leetcodeUrl,
+  presets = TIMER_PRESETS,
+  defaultMinutes = DEFAULT_TIMER_MINUTES,
+  expiredHint = 'Stuck? Check the hints or the solution, or keep going.',
+  timerLabel = 'Solve timer',
   ref,
 }: {
   problemId: number;
-  leetcodeUrl: string;
+  leetcodeUrl?: string;
+  presets?: readonly number[];
+  defaultMinutes?: number;
+  expiredHint?: string;
+  timerLabel?: string;
   ref?: Ref<SolveTimerHandle>;
 }) {
   const getRawTimer = useCallback(
@@ -62,7 +70,7 @@ export function SolveTimer({
   const rawTimer = useSyncExternalStore(subscribeToTimer, getRawTimer, () => null);
   const timer = useMemo(() => parseStoredTimer(rawTimer), [rawTimer]);
   const [now, setNow] = useState(() => Date.now());
-  const [selectedMinutes, setSelectedMinutes] = useState(DEFAULT_TIMER_MINUTES);
+  const [selectedMinutes, setSelectedMinutes] = useState(defaultMinutes);
 
   const keepGoingAt = timer?.keepGoingAt ?? null;
   const expired = timer !== null && keepGoingAt === null && isTimerExpired(timer, now);
@@ -129,7 +137,7 @@ export function SolveTimer({
     <>
       <div
         role="group"
-        aria-label="Solve timer"
+        aria-label={timerLabel}
         className={cn(
           'flex items-center gap-1 rounded-lg border bg-panel px-1.5 py-1 text-xs max-lg:mr-auto',
           expired ? 'border-amber-500/60' : 'border-panel-border',
@@ -140,7 +148,7 @@ export function SolveTimer({
             <span className="px-1 text-[10px] font-semibold tracking-wide text-muted uppercase">
               Timer
             </span>
-            {TIMER_PRESETS.map((minutes) => (
+            {presets.map((minutes) => (
               <button
                 key={minutes}
                 type="button"
@@ -202,9 +210,7 @@ export function SolveTimer({
           <p className="text-sm font-semibold text-amber-300">
             Time&apos;s up — {timerMinutes} minutes
           </p>
-          <p className="mt-1 text-xs leading-relaxed text-slate-300">
-            Stuck? Check the hints or the solution, or keep going.
-          </p>
+          <p className="mt-1 text-xs leading-relaxed text-slate-300">{expiredHint}</p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -213,14 +219,16 @@ export function SolveTimer({
             >
               Keep going
             </button>
-            <a
-              href={leetcodeUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="rounded-lg border border-amber-500/40 px-3 py-1.5 text-xs font-medium text-amber-200 transition-colors hover:bg-amber-500/10"
-            >
-              Hints / solution ↗
-            </a>
+            {leetcodeUrl && (
+              <a
+                href={leetcodeUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="rounded-lg border border-amber-500/40 px-3 py-1.5 text-xs font-medium text-amber-200 transition-colors hover:bg-amber-500/10"
+              >
+                Hints / solution ↗
+              </a>
+            )}
             <button
               type="button"
               onClick={stop}

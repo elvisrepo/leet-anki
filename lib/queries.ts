@@ -3,7 +3,7 @@ import type { DateStr } from './dates';
 import { computeCalendarMonth, type CalendarDayAttempt, type CalendarPayload } from './calendar';
 import type { AnalyticsRow, PatternMasteryRow } from './analytics';
 import type { ExportAttemptAudio, ExportPayload, ExportProgressRow } from './backup';
-import { sceneHasElements } from './design';
+import { sceneHasElements, type DesignReferenceImage, type DesignReview } from './design';
 import { entryPreview, newTextBlock, validateBlocks, type JournalBlock } from './journal';
 import { db } from './db/client';
 import { classifyTopic, type RoadmapData } from './roadmap';
@@ -567,6 +567,7 @@ export async function getExportPayload(): Promise<ExportPayload> {
       notes: attempts.notes,
       code: attempts.code,
       scene: attempts.scene,
+      designReview: attempts.designReview,
     })
     .from(attempts)
     .innerJoin(problems, eq(attempts.problemId, problems.id))
@@ -667,6 +668,7 @@ export async function getExportPayload(): Promise<ExportPayload> {
         notes: r.notes ?? null,
         code: r.code ?? null,
         scene: (r.scene as Record<string, unknown> | null) ?? null,
+        designReview: r.designReview ?? null,
         audio,
       };
     }),
@@ -764,6 +766,7 @@ export async function applyImportPayload(payload: ExportPayload): Promise<Import
           notes: row.notes,
           code: row.code ?? null,
           scene: row.scene ?? null,
+          designReview: row.designReview ?? null,
         },
         audio: row.audio ?? null,
       });
@@ -931,11 +934,14 @@ export interface AttemptTimelineEntry {
   recordingId: number | null;
   recordingDurationSeconds: number | null;
   recordingMimeType: string | null;
+  designReview: DesignReview | null;
 }
 
 export interface ProblemDetail extends ProblemListItem {
   topicId: number;
   interviewPrompts: string[];
+  description: string | null;
+  referenceImages: DesignReferenceImage[];
   boardScene: unknown | null;
   history: AttemptTimelineEntry[];
 }
@@ -946,6 +952,8 @@ export async function getProblemDetail(slug: string): Promise<ProblemDetail | nu
       ...problemSelection,
       topicId: problems.topicId,
       interviewPrompts: problems.interviewPrompts,
+      description: problems.description,
+      referenceImages: problems.referenceImages,
     })
     .from(problems)
     .innerJoin(topics, eq(problems.topicId, topics.id))
@@ -968,6 +976,7 @@ export async function getProblemDetail(slug: string): Promise<ProblemDetail | nu
         recordingId: attemptRecordings.id,
         recordingDurationSeconds: attemptRecordings.durationSeconds,
         recordingMimeType: attemptRecordings.mimeType,
+        designReview: attempts.designReview,
       })
       .from(attempts)
       .leftJoin(attemptRecordings, eq(attemptRecordings.attemptId, attempts.id))
@@ -984,6 +993,8 @@ export async function getProblemDetail(slug: string): Promise<ProblemDetail | nu
     ...mapProblemRow(row),
     topicId: row.topicId,
     interviewPrompts: row.interviewPrompts,
+    description: row.description,
+    referenceImages: row.referenceImages,
     boardScene: boardRow[0]?.scene ?? null,
     history,
   };

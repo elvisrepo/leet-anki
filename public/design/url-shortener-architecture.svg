@@ -1,0 +1,157 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="780" viewBox="0 0 1400 780" role="img" aria-labelledby="title desc">
+  <title id="title">URL shortener high-level architecture</title>
+  <desc id="desc">Clients reach an edge cache and API gateway. Redirect reads hit Redis and Postgres. Writes go through the link service, an ID generator, Postgres, and cache warming. Click events flow asynchronously through Kafka to an analytics store.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b0e15"/>
+      <stop offset="1" stop-color="#111725"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#65708a"/>
+    </marker>
+    <marker id="arrowAccent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#8b7cf7"/>
+    </marker>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="160%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#000" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+  <rect width="1400" height="780" fill="url(#bg)"/>
+  <text x="56" y="62" fill="#eef1f8" font-family="ui-sans-serif, system-ui, sans-serif" font-size="28" font-weight="650">URL SHORTENER</text>
+  <text x="56" y="90" fill="#7f8aa3" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" letter-spacing="2">HIGH-LEVEL ARCHITECTURE — REFERENCE</text>
+  <g font-family="ui-sans-serif, system-ui, sans-serif">
+    <g filter="url(#shadow)">
+      <rect x="56" y="150" width="210" height="118" rx="14" fill="#141b29" stroke="#2a3448"/>
+      <text x="76" y="182" fill="#7f8aa3" font-size="11" letter-spacing="1.6">CLIENTS</text>
+      <text x="76" y="210" fill="#eef1f8" font-size="18" font-weight="600">Browser</text>
+      <text x="76" y="234" fill="#9aa5bc" font-size="13">Share + open short links</text>
+    </g>
+    <g filter="url(#shadow)">
+      <rect x="56" y="300" width="210" height="105" rx="14" fill="#141b29" stroke="#2a3448"/>
+      <text x="76" y="332" fill="#7f8aa3" font-size="11" letter-spacing="1.6">CLIENTS</text>
+      <text x="76" y="360" fill="#eef1f8" font-size="18" font-weight="600">Mobile app</text>
+      <text x="76" y="384" fill="#9aa5bc" font-size="13">Same public API</text>
+    </g>
+
+    <g filter="url(#shadow)">
+      <rect x="340" y="195" width="225" height="170" rx="16" fill="#151c2b" stroke="#3b4a68"/>
+      <text x="362" y="228" fill="#7f8aa3" font-size="11" letter-spacing="1.6">EDGE</text>
+      <text x="362" y="257" fill="#eef1f8" font-size="19" font-weight="600">CDN + edge cache</text>
+      <text x="362" y="284" fill="#9aa5bc" font-size="13">Cache 302 responses by code</text>
+      <text x="362" y="306" fill="#9aa5bc" font-size="13">TLS, WAF, rate limiting</text>
+      <rect x="362" y="324" width="181" height="24" rx="6" fill="#1f2a3d"/>
+      <text x="372" y="341" fill="#8b7cf7" font-size="11" font-family="ui-monospace, Menlo, monospace">hit → 302, no origin</text>
+    </g>
+
+    <g filter="url(#shadow)">
+      <rect x="635" y="195" width="220" height="170" rx="16" fill="#151c2b" stroke="#3b4a68"/>
+      <text x="657" y="228" fill="#7f8aa3" font-size="11" letter-spacing="1.6">ENTRY POINT</text>
+      <text x="657" y="257" fill="#eef1f8" font-size="19" font-weight="600">API gateway</text>
+      <text x="657" y="284" fill="#9aa5bc" font-size="13">Auth, quotas, routing</text>
+      <text x="657" y="306" fill="#9aa5bc" font-size="13">Stateless, horizontally scaled</text>
+      <rect x="657" y="324" width="176" height="24" rx="6" fill="#1f2a3d"/>
+      <text x="667" y="341" fill="#8b7cf7" font-size="11" font-family="ui-monospace, Menlo, monospace">GET /{code} · POST /links</text>
+    </g>
+
+    <g filter="url(#shadow)">
+      <rect x="940" y="110" width="250" height="150" rx="16" fill="#171f31" stroke="#38bdf8" stroke-opacity="0.55"/>
+      <text x="962" y="143" fill="#7dd3fc" font-size="11" letter-spacing="1.6">READ PATH</text>
+      <text x="962" y="172" fill="#eef1f8" font-size="19" font-weight="600">Redirect service</text>
+      <text x="962" y="200" fill="#9aa5bc" font-size="13">Code → destination lookup</text>
+      <text x="962" y="222" fill="#9aa5bc" font-size="13">302 · no body · p99 &lt; 100 ms</text>
+      <text x="962" y="244" fill="#9aa5bc" font-size="13">Emits click event async</text>
+    </g>
+
+    <g filter="url(#shadow)">
+      <rect x="940" y="310" width="250" height="170" rx="16" fill="#171f31" stroke="#a78bfa" stroke-opacity="0.6"/>
+      <text x="962" y="343" fill="#c4b5fd" font-size="11" letter-spacing="1.6">WRITE PATH</text>
+      <text x="962" y="372" fill="#eef1f8" font-size="19" font-weight="600">Link service</text>
+      <text x="962" y="400" fill="#9aa5bc" font-size="13">Validate URL + custom alias</text>
+      <text x="962" y="422" fill="#9aa5bc" font-size="13">Create, expire, disable links</text>
+      <text x="962" y="444" fill="#9aa5bc" font-size="13">Owns the short-code contract</text>
+    </g>
+
+    <g filter="url(#shadow)">
+      <rect x="1260" y="370" width="90" height="90" rx="45" fill="#1b2334" stroke="#f59e0b" stroke-opacity="0.7"/>
+      <text x="1305" y="410" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="700">ID</text>
+      <text x="1305" y="430" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="700">GEN</text>
+      <text x="1305" y="448" text-anchor="middle" fill="#9aa5bc" font-size="9">counter</text>
+    </g>
+
+    <g filter="url(#shadow)">
+      <rect x="940" y="555" width="215" height="120" rx="16" fill="#141b29" stroke="#34d399" stroke-opacity="0.55"/>
+      <text x="960" y="586" fill="#6ee7b7" font-size="11" letter-spacing="1.6">CACHE</text>
+      <text x="960" y="615" fill="#eef1f8" font-size="18" font-weight="600">Redis</text>
+      <text x="960" y="639" fill="#9aa5bc" font-size="13">code → URL</text>
+      <text x="960" y="659" fill="#9aa5bc" font-size="13">TTL = link expiry, LRU</text>
+    </g>
+
+    <g filter="url(#shadow)">
+      <rect x="1210" y="540" width="150" height="145" rx="16" fill="#141b29" stroke="#60a5fa" stroke-opacity="0.5"/>
+      <text x="1230" y="571" fill="#93c5fd" font-size="11" letter-spacing="1.6">SYSTEM OF RECORD</text>
+      <text x="1230" y="600" fill="#eef1f8" font-size="18" font-weight="600">Postgres</text>
+      <text x="1230" y="624" fill="#9aa5bc" font-size="13">links</text>
+      <text x="1230" y="644" fill="#9aa5bc" font-size="13">users</text>
+      <text x="1230" y="664" fill="#9aa5bc" font-size="13">domains</text>
+    </g>
+
+    <g filter="url(#shadow)">
+      <rect x="635" y="540" width="215" height="145" rx="16" fill="#141b29" stroke="#f472b6" stroke-opacity="0.5"/>
+      <text x="655" y="571" fill="#f9a8d4" font-size="11" letter-spacing="1.6">ASYNC</text>
+      <text x="655" y="600" fill="#eef1f8" font-size="18" font-weight="600">Kafka</text>
+      <text x="655" y="624" fill="#9aa5bc" font-size="13">click events</text>
+      <text x="655" y="644" fill="#9aa5bc" font-size="13">partition by code</text>
+      <text x="655" y="664" fill="#9aa5bc" font-size="13">replayable buffer</text>
+    </g>
+
+    <g filter="url(#shadow)">
+      <rect x="340" y="540" width="220" height="145" rx="16" fill="#141b29" stroke="#f472b6" stroke-opacity="0.35"/>
+      <text x="360" y="571" fill="#f9a8d4" font-size="11" letter-spacing="1.6">ANALYTICS</text>
+      <text x="360" y="600" fill="#eef1f8" font-size="18" font-weight="600">Analytics worker</text>
+      <text x="360" y="624" fill="#9aa5bc" font-size="13">Aggregate clicks, referrers,</text>
+      <text x="360" y="644" fill="#9aa5bc" font-size="13">regions, unique visitors</text>
+      <text x="360" y="664" fill="#9aa5bc" font-size="13">Writes to analytical store</text>
+    </g>
+
+    <g filter="url(#shadow)">
+      <rect x="56" y="540" width="210" height="145" rx="16" fill="#141b29" stroke="#f472b6" stroke-opacity="0.35"/>
+      <text x="76" y="571" fill="#f9a8d4" font-size="11" letter-spacing="1.6">ANALYTICS</text>
+      <text x="76" y="600" fill="#eef1f8" font-size="18" font-weight="600">Column store</text>
+      <text x="76" y="624" fill="#9aa5bc" font-size="13">Click events at scale</text>
+      <text x="76" y="644" fill="#9aa5bc" font-size="13">Dashboard queries</text>
+      <text x="76" y="664" fill="#9aa5bc" font-size="13">Never on redirect path</text>
+    </g>
+
+    <g stroke="#65708a" stroke-width="1.6" fill="none" marker-end="url(#arrow)">
+      <path d="M 266 209 H 334"/>
+      <path d="M 266 352 C 300 352 300 300 334 288"/>
+      <path d="M 565 280 H 629"/>
+      <path d="M 855 252 C 890 252 900 200 934 194"/>
+      <path d="M 855 308 C 890 308 900 370 934 382"/>
+      <path d="M 1190 185 C 1225 185 1228 300 1190 360"/>
+      <path d="M 1190 370 H 1252"/>
+      <path d="M 1190 450 C 1210 450 1210 520 1210 558"/>
+      <path d="M 1155 602 H 1204"/>
+    </g>
+    <g stroke="#8b7cf7" stroke-width="1.8" fill="none" marker-end="url(#arrowAccent)">
+      <path d="M 1155 395 C 1190 395 1210 500 1210 534"/>
+      <path d="M 1210 480 C 1160 480 1120 480 1155 480" opacity="0"/>
+      <path d="M 1065 260 C 1065 310 1065 470 1065 549"/>
+    </g>
+    <g stroke="#f472b6" stroke-width="1.6" fill="none" marker-end="url(#arrow)" stroke-dasharray="5 5">
+      <path d="M 1065 480 C 1065 510 930 510 855 570"/>
+      <path d="M 635 612 H 565"/>
+    </g>
+    <g stroke="#34d399" stroke-width="1.6" fill="none" marker-end="url(#arrow)">
+      <path d="M 1065 480 C 1015 480 990 520 990 549"/>
+      <path d="M 1055 260 C 1010 260 990 480 990 544"/>
+    </g>
+  </g>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" fill="#7f8aa3">
+    <circle cx="60" cy="740" r="4" fill="#8b7cf7"/>
+    <text x="74" y="744">synchronous read/write</text>
+    <circle cx="276" cy="740" r="4" fill="#f472b6"/>
+    <text x="290" y="744">asynchronous event path</text>
+    <text x="1160" y="744" fill="#4f5b73">100:1 reads:writes</text>
+  </g>
+</svg>

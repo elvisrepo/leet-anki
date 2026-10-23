@@ -14,6 +14,7 @@ import {
   unique,
 } from 'drizzle-orm/pg-core';
 import type { JournalBlock } from '../journal';
+import type { DesignReferenceImage, DesignReview } from '../design';
 
 export const difficultyEnum = pgEnum('difficulty', ['easy', 'medium', 'hard']);
 export const outcomeEnum = pgEnum('outcome', ['independent', 'hints', 'solution', 'fail']);
@@ -53,6 +54,8 @@ export const problems = pgTable(
     isPremium: boolean('is_premium').notNull().default(false),
     patternTags: text('pattern_tags').array().notNull().default([]),
     interviewPrompts: text('interview_prompts').array().notNull().default([]),
+    description: text('description'),
+    referenceImages: jsonb('reference_images').$type<DesignReferenceImage[]>().notNull().default([]),
   },
   (t) => [unique('problems_topic_order_unique').on(t.topicId, t.orderInTopic)],
 );
@@ -100,6 +103,7 @@ export const attempts = pgTable(
     notes: text('notes'),
     code: text('code'),
     scene: jsonb('scene'),
+    designReview: jsonb('design_review').$type<DesignReview | null>(),
   },
   (t) => [
     index('attempts_problem_idx').on(t.problemId, t.attemptedAt),

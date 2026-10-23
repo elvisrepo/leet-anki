@@ -92,6 +92,13 @@
       "when": 1792505385790,
       "tag": "0012_kind_lily_hollister",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1792743884184,
+      "tag": "0013_heavy_kronos",
+      "breakpoints": true
     }
   ]
 }

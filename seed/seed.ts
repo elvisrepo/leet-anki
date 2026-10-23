@@ -28,6 +28,8 @@ interface SeedProblem {
   patternTags: string[];
   track?: 'dsa' | 'design';
   followUps?: string[];
+  description?: string;
+  referenceImages?: { label: string; url: string }[];
 }
 
 interface SeedData {
@@ -74,6 +76,8 @@ async function main() {
       isPremium: p.isPremium,
       patternTags: p.patternTags,
       interviewPrompts: p.followUps ?? [],
+      description: p.description ?? null,
+      referenceImages: p.referenceImages ?? [],
     };
     await db
       .insert(schema.problems)
@@ -91,6 +95,8 @@ async function main() {
           isPremium: values.isPremium,
           patternTags: values.patternTags,
           interviewPrompts: values.interviewPrompts,
+          description: values.description,
+          referenceImages: values.referenceImages,
         },
       });
     inserted++;

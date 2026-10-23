@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="780" viewBox="0 0 1400 780" role="img" aria-labelledby="title desc">
+  <title id="title">URL shortener read and write paths</title>
+  <desc id="desc">Write path: create link, validate, generate code, persist, warm cache. Read path: edge cache, Redis, Postgres fallback, redirect, and asynchronous click event.</desc>
+  <defs>
+    <linearGradient id="bg2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b0e15"/>
+      <stop offset="1" stop-color="#111725"/>
+    </linearGradient>
+    <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#65708a"/>
+    </marker>
+    <marker id="a2p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#a78bfa"/>
+    </marker>
+    <marker id="a2b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#38bdf8"/>
+    </marker>
+    <filter id="s2" x="-20%" y="-20%" width="140%" height="160%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#000" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+  <rect width="1400" height="780" fill="url(#bg2)"/>
+  <text x="56" y="62" fill="#eef1f8" font-family="ui-sans-serif, system-ui, sans-serif" font-size="28" font-weight="650">URL SHORTENER</text>
+  <text x="56" y="90" fill="#7f8aa3" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" letter-spacing="2">READ + WRITE PATHS — REFERENCE</text>
+
+  <g font-family="ui-sans-serif, system-ui, sans-serif">
+    <rect x="56" y="132" width="620" height="568" rx="20" fill="#10151f" stroke="#a78bfa" stroke-opacity="0.35"/>
+    <rect x="724" y="132" width="620" height="568" rx="20" fill="#10151f" stroke="#38bdf8" stroke-opacity="0.35"/>
+    <text x="86" y="176" fill="#c4b5fd" font-family="ui-monospace, Menlo, monospace" font-size="12" letter-spacing="2">WRITE PATH · 1 IN 100 REQUESTS</text>
+    <text x="754" y="176" fill="#7dd3fc" font-family="ui-monospace, Menlo, monospace" font-size="12" letter-spacing="2">READ PATH · 100 OUT OF 100 REQUESTS</text>
+
+    <g filter="url(#s2)">
+      <rect x="86" y="208" width="252" height="82" rx="12" fill="#161d2b" stroke="#2b354a"/>
+      <text x="104" y="236" fill="#7f8aa3" font-size="10" letter-spacing="1.4">01 · REQUEST</text>
+      <text x="104" y="260" fill="#eef1f8" font-size="16" font-weight="600">POST /links</text>
+      <text x="104" y="279" fill="#9aa5bc" font-size="12">{ longUrl, alias?, expiresAt? }</text>
+    </g>
+    <g filter="url(#s2)">
+      <rect x="390" y="208" width="252" height="82" rx="12" fill="#161d2b" stroke="#2b354a"/>
+      <text x="408" y="236" fill="#7f8aa3" font-size="10" letter-spacing="1.4">02 · VALIDATE</text>
+      <text x="408" y="260" fill="#eef1f8" font-size="16" font-weight="600">Auth + URL policy</text>
+      <text x="408" y="279" fill="#9aa5bc" font-size="12">malware, scheme, alias format</text>
+    </g>
+    <g filter="url(#s2)">
+      <rect x="86" y="330" width="252" height="82" rx="12" fill="#161d2b" stroke="#2b354a"/>
+      <text x="104" y="358" fill="#7f8aa3" font-size="10" letter-spacing="1.4">03 · ALLOCATE</text>
+      <text x="104" y="382" fill="#eef1f8" font-size="16" font-weight="600">Generate code</text>
+      <text x="104" y="401" fill="#9aa5bc" font-size="12">base62(counter) → 7 chars</text>
+    </g>
+    <g filter="url(#s2)">
+      <rect x="390" y="330" width="252" height="82" rx="12" fill="#161d2b" stroke="#2b354a"/>
+      <text x="408" y="358" fill="#7f8aa3" font-size="10" letter-spacing="1.4">04 · PERSIST</text>
+      <text x="408" y="382" fill="#eef1f8" font-size="16" font-weight="600">Insert link row</text>
+      <text x="408" y="401" fill="#9aa5bc" font-size="12">unique(code), owner_id</text>
+    </g>
+    <g filter="url(#s2)">
+      <rect x="86" y="452" width="252" height="82" rx="12" fill="#161d2b" stroke="#2b354a"/>
+      <text x="104" y="480" fill="#7f8aa3" font-size="10" letter-spacing="1.4">05 · WARM</text>
+      <text x="104" y="504" fill="#eef1f8" font-size="16" font-weight="600">Prime Redis</text>
+      <text x="104" y="523" fill="#9aa5bc" font-size="12">write-through, TTL = expiry</text>
+    </g>
+    <g filter="url(#s2)">
+      <rect x="390" y="452" width="252" height="82" rx="12" fill="#161d2b" stroke="#2b354a"/>
+      <text x="408" y="480" fill="#7f8aa3" font-size="10" letter-spacing="1.4">06 · RESPONSE</text>
+      <text x="408" y="504" fill="#eef1f8" font-size="16" font-weight="600">201 Created</text>
+      <text x="408" y="523" fill="#9aa5bc" font-size="12">{ shortUrl, code, expiresAt }</text>
+    </g>
+
+    <g filter="url(#s2)">
+      <rect x="754" y="208" width="252" height="82" rx="12" fill="#161d2b" stroke="#2b354a"/>
+      <text x="772" y="236" fill="#7f8aa3" font-size="10" letter-spacing="1.4">01 · REQUEST</text>
+      <text x="772" y="260" fill="#eef1f8" font-size="16" font-weight="600">GET /{code}</text>
+      <text x="772" y="279" fill="#9aa5bc" font-size="12">browser, QR scan, crawler</text>
+    </g>
+    <g filter="url(#s2)">
+      <rect x="1058" y="208" width="252" height="82" rx="12" fill="#161d2b" stroke="#2b354a"/>
+      <text x="1076" y="236" fill="#7f8aa3" font-size="10" letter-spacing="1.4">02 · EDGE</text>
+      <text x="1076" y="260" fill="#eef1f8" font-size="16" font-weight="600">CDN cache</text>
+      <text x="1076" y="279" fill="#9aa5bc" font-size="12">hit → 302, skip origin</text>
+    </g>
+    <g filter="url(#s2)">
+      <rect x="754" y="330" width="252" height="82" rx="12" fill="#161d2b" stroke="#2b354a"/>
+      <text x="772" y="358" fill="#7f8aa3" font-size="10" letter-spacing="1.4">03 · CACHE</text>
+      <text x="772" y="382" fill="#eef1f8" font-size="16" font-weight="600">Redis lookup</text>
+      <text x="772" y="401" fill="#9aa5bc" font-size="12">hot links, negative caching</text>
+    </g>
+    <g filter="url(#s2)">
+      <rect x="1058" y="330" width="252" height="82" rx="12" fill="#161d2b" stroke="#2b354a"/>
+      <text x="1076" y="358" fill="#7f8aa3" font-size="10" letter-spacing="1.4">04 · FALLBACK</text>
+      <text x="1076" y="382" fill="#eef1f8" font-size="16" font-weight="600">Postgres read</text>
+      <text x="1076" y="401" fill="#9aa5bc" font-size="12">miss → load + cache</text>
+    </g>
+    <g filter="url(#s2)">
+      <rect x="754" y="452" width="252" height="82" rx="12" fill="#161d2b" stroke="#2b354a"/>
+      <text x="772" y="480" fill="#7f8aa3" font-size="10" letter-spacing="1.4">05 · RESPONSE</text>
+      <text x="772" y="504" fill="#eef1f8" font-size="16" font-weight="600">302 Redirect</text>
+      <text x="772" y="523" fill="#9aa5bc" font-size="12">Location: dest, Cache-Control</text>
+    </g>
+    <g filter="url(#s2)">
+      <rect x="1058" y="452" width="252" height="82" rx="12" fill="#161d2b" stroke="#2b354a"/>
+      <text x="1076" y="480" fill="#7f8aa3" font-size="10" letter-spacing="1.4">06 · ASYNC</text>
+      <text x="1076" y="504" fill="#eef1f8" font-size="16" font-weight="600">Emit click event</text>
+      <text x="1076" y="523" fill="#9aa5bc" font-size="12">Kafka → analytics, fire-and-forget</text>
+    </g>
+
+    <g stroke="#a78bfa" stroke-width="1.6" fill="none" marker-end="url(#a2p)">
+      <path d="M 338 249 H 384"/>
+      <path d="M 338 371 H 384"/>
+    </g>
+    <g stroke="#65708a" stroke-width="1.6" fill="none" marker-end="url(#a2)">
+      <path d="M 516 290 C 360 300 240 320 212 324"/>
+      <path d="M 338 493 H 384"/>
+      <path d="M 516 290 C 560 310 560 420 516 447" stroke-dasharray="4 5"/>
+    </g>
+    <g stroke="#38bdf8" stroke-width="1.6" fill="none" marker-end="url(#a2b)">
+      <path d="M 1006 249 H 1052"/>
+      <path d="M 1006 371 H 1052"/>
+    </g>
+    <g stroke="#65708a" stroke-width="1.6" fill="none" marker-end="url(#a2)">
+      <path d="M 1184 290 C 1120 305 1006 320 920 324"/>
+      <path d="M 754 493 H 634" opacity="0"/>
+      <path d="M 1006 493 H 1052"/>
+      <path d="M 880 412 C 880 470 880 500 1000 528" stroke-dasharray="4 5"/>
+    </g>
+
+    <rect x="86" y="584" width="560" height="82" rx="12" fill="#131a27" stroke="#2b354a"/>
+    <text x="106" y="612" fill="#c4b5fd" font-size="11" letter-spacing="1.4">WRITE-SIDE TRADEOFFS</text>
+    <text x="106" y="636" fill="#c7d0e2" font-size="13">Counter gives collision-free codes; random needs retries. Partition ID allocation</text>
+    <text x="106" y="655" fill="#c7d0e2" font-size="13">before you need it. Custom alias is a second unique constraint.</text>
+
+    <rect x="754" y="584" width="560" height="82" rx="12" fill="#131a27" stroke="#2b354a"/>
+    <text x="774" y="612" fill="#7dd3fc" font-size="11" letter-spacing="1.4">READ-SIDE TRADEOFFS</text>
+    <text x="774" y="636" fill="#c7d0e2" font-size="13">Cache the code→URL mapping, not the chosen destination. Protect hot keys with</text>
+    <text x="774" y="655" fill="#c7d0e2" font-size="13">request coalescing and local cache tiers. Analytics never blocks the 302.</text>
+  </g>
+</svg>

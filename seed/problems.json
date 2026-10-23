@@ -2204,12 +2204,23 @@
         "estimation"
       ],
       "followUps": [
-        "Reads are 100:1 versus writes \u2014 where do you cache, and what hit-rate do you need?",
-        "How do you generate short codes \u2014 hash, counter, or random? What breaks with each approach?",
-        "One celebrity link takes 1M hits/min \u2014 how does the design survive that hot key?",
+        "Reads are 100:1 versus writes — where do you cache, and what hit-rate do you need?",
+        "How do you generate short codes — hash, counter, or random? What breaks with each approach?",
+        "One celebrity link takes 1M hits/min — how does the design survive that hot key?",
         "Expiring links: where does the TTL live and where does cleanup run?",
-        "Click analytics without slowing the redirect \u2014 where do events go?",
+        "Click analytics without slowing the redirect — where do events go?",
         "Multi-region deployment: which writes can conflict, and how do you resolve them?"
+      ],
+      "description": "Design a URL shortener that turns long URLs into short, shareable links and redirects visitors with low latency. Start with a clean API, then scale the read path, storage, and link generation to hundreds of millions of links.\n\nFunctional requirements\n- Create a short link for a long URL, optionally with a custom alias or expiration.\n- Redirect a short code to its destination and record a click event.\n- Let owners inspect basic click analytics and disable links.\n\nNon-functional requirements\n- Redirects p99 under 100 ms globally.\n- 100:1 read/write ratio, 100M new links/month, 10B redirects/month.\n- Short codes are unique, unguessable enough to prevent enumeration, and never collide.\n- The redirect path stays available if analytics or the management API is degraded.\n\nTreat the interviewer as the product owner. Ask clarifying questions before drawing, state your assumptions, and call out tradeoffs.",
+      "referenceImages": [
+        {
+          "label": "High-level architecture",
+          "url": "/design/url-shortener-architecture.svg"
+        },
+        {
+          "label": "Read and write paths",
+          "url": "/design/url-shortener-flows.svg"
+        }
       ]
     }
   ]
