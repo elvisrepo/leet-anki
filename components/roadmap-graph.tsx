@@ -15,6 +15,7 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { cn } from '@/lib/cn';
+import type { ProblemListSlug } from '@/lib/problem-lists';
 import { TOPIC_STATE_LABELS, type RoadmapData, type RoadmapNode, type TopicState } from '@/lib/roadmap';
 
 const NODE_WIDTH = 208;
@@ -46,6 +47,7 @@ function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
       className={cn(
         'relative flex h-14 w-52 items-center justify-center rounded-[10px] border bg-[#4b4a86] px-3 pb-3 text-center shadow-lg shadow-black/40 transition-all hover:brightness-110',
         style.border,
+        data.total === 0 && 'opacity-40',
         selected && 'ring-2 ring-accent',
       )}
     >
@@ -79,14 +81,14 @@ function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
 
 const nodeTypes = { topic: TopicNode } satisfies NodeTypes;
 
-function TopicPanel({ node, onClose }: { node: RoadmapNode; onClose: () => void }) {
+function TopicPanel({ node, list, onClose }: { node: RoadmapNode; list: ProblemListSlug; onClose: () => void }) {
   const style = STATE_STYLES[node.state];
   return (
     <div className="absolute top-3 right-3 z-10 w-64 rounded-xl border border-panel-border bg-panel/95 p-4 shadow-xl backdrop-blur">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="truncate text-sm font-semibold text-white">{node.label}</div>
-          <div className={cn('text-xs', style.text)}>{TOPIC_STATE_LABELS[node.state]}</div>
+          <div className={cn('text-xs', style.text)}>{node.total === 0 ? 'Not in this list' : TOPIC_STATE_LABELS[node.state]}</div>
         </div>
         <button
           type="button"
@@ -120,7 +122,9 @@ function TopicPanel({ node, onClose }: { node: RoadmapNode; onClose: () => void 
       </dl>
 
       <div className="mt-3 border-t border-panel-border pt-3">
-        {node.nextProblem ? (
+        {node.total === 0 ? (
+          <p className="text-xs text-muted">No problems from this topic in the selected list.</p>
+        ) : node.nextProblem ? (
           <>
             <div className="text-[10px] font-semibold tracking-wide text-muted uppercase">Next up</div>
             <Link
@@ -136,7 +140,7 @@ function TopicPanel({ node, onClose }: { node: RoadmapNode; onClose: () => void 
       </div>
 
       <Link
-        href={`/problems?topic=${node.id}`}
+        href={`/problems?list=${list}&topic=${node.id}`}
         className="mt-3 block rounded-lg border border-panel-border px-3 py-1.5 text-center text-xs font-medium text-slate-200 transition-colors hover:border-slate-500"
       >
         Filter problems
@@ -145,8 +149,9 @@ function TopicPanel({ node, onClose }: { node: RoadmapNode; onClose: () => void 
   );
 }
 
-export function RoadmapGraph({ roadmap }: { roadmap: RoadmapData }) {
-  const [selected, setSelected] = useState<RoadmapNode | null>(null);
+export function RoadmapGraph({ roadmap, list }: { roadmap: RoadmapData; list: ProblemListSlug }) {
+  const [selectedId, setSelected] = useState<string | null>(null);
+  const selected = roadmap.nodes.find((node) => node.id === selectedId);
 
   const nodes = useMemo<TopicFlowNode[]>(
     () =>
@@ -172,7 +177,7 @@ export function RoadmapGraph({ roadmap }: { roadmap: RoadmapData }) {
   );
 
   const onNodeClick = useCallback((_: React.MouseEvent, node: TopicFlowNode) => {
-    setSelected(node.data);
+    setSelected(node.id);
   }, []);
 
   const onPaneClick = useCallback(() => setSelected(null), []);
@@ -197,7 +202,7 @@ export function RoadmapGraph({ roadmap }: { roadmap: RoadmapData }) {
         <Background color="#232c40" gap={26} size={1.6} />
         <Controls showInteractive={false} />
       </ReactFlow>
-      {selected && <TopicPanel node={selected} onClose={() => setSelected(null)} />}
+      {selected && <TopicPanel node={selected} list={list} onClose={() => setSelected(null)} />}
     </div>
   );
 }

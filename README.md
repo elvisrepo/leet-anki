@@ -81,3 +81,18 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+## Problem lists
+
+The dashboard selector switches between NeetCode 150 and Blind 75. The URL's `list`
+parameter takes priority over the selection remembered in this browser. Problems,
+notes, attempts, solved status and review schedules are shared between lists.
+Roadmap counts, completion, next problems and new recommendations use the selected
+list; due reviews, calendar activity and streaks cover all study activity. Problems
+also offers **All problems (including system design)**.
+
+Run `npm run db:migrate` on existing installations: the additive migration creates
+and backfills both lists without changing existing problem IDs or progress.
+`npm run seed` also synchronizes list membership from `seed/problem-lists.json`.
+Blind 75 membership matches [NeetCode's list](https://neetcode.io/practice/practice/blind75),
+verified on 2026-10-23. All 75 entries reference existing NeetCode 150 problems.

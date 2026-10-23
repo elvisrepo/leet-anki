@@ -1,3 +1,6 @@
+import { cookies } from 'next/headers';
+import { ProblemListSelector } from '@/components/problem-list-selector';
+import { LIST_COOKIE, resolveProblemList, PROBLEM_LISTS, type ProblemListSlug } from '@/lib/problem-lists';
 import Link from 'next/link';
 import { DifficultyBadge } from '@/components/badges';
 import { CalendarWidget } from '@/components/calendar';
@@ -15,6 +18,7 @@ import {
 import {
   getCalendarPayload,
   getDashboardSummary,
+  getProblemListSummaries,
   getJournalEntryByDate,
   getRoadmap,
   getSettings,
@@ -23,16 +27,22 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-export default async function DashboardPage() {
+export default async function DashboardPage({ searchParams }: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const sp = await searchParams;
+  const list = resolveProblemList(sp.list, (await cookies()).get(LIST_COOKIE)?.value) as ProblemListSlug;
+  const listName = PROBLEM_LISTS.find((item) => item.slug === list)!.name;
   const appSettings = await getSettings();
   const today = todayInTz(appSettings.timezone);
   const { year, month } = monthOf(today);
-  const [summary, queue, roadmap, calendar, todayEntry] = await Promise.all([
-    getDashboardSummary(today),
-    getTodayQueue(today, appSettings.dailyReviewCap, appSettings.dailyNewTarget),
-    getRoadmap(today),
+  const [summary, queue, roadmap, calendar, todayEntry, listOptions] = await Promise.all([
+    getDashboardSummary(today, list),
+    getTodayQueue(today, appSettings.dailyReviewCap, appSettings.dailyNewTarget, list),
+    getRoadmap(today, list),
     getCalendarPayload(today, year, month),
     getJournalEntryByDate(today),
+    getProblemListSummaries(),
   ]);
 
   const previewReviews = queue.reviews.slice(0, 6);
@@ -59,7 +69,7 @@ export default async function DashboardPage() {
         <div className="min-w-0 space-y-6 lg:col-span-2">
           <Card>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-              <CardTitle className="mb-0">Roadmap</CardTitle>
+              <CardTitle className="mb-0">{listName} roadmap</CardTitle>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted">
                 <span className="flex items-center gap-1.5">
                   <span className="h-2 w-2 rounded-full bg-slate-500" />
@@ -79,13 +89,13 @@ export default async function DashboardPage() {
                 </span>
               </div>
             </div>
-            <RoadmapGraph roadmap={roadmap} />
+            <RoadmapGraph key={list} roadmap={roadmap} list={list} />
             <p className="mt-2 text-xs text-muted">Click a topic for stats and the next recommended problem.</p>
           </Card>
 
           <Card>
             <div className="mb-3 flex items-center justify-between">
-              <CardTitle className="mb-0">Due reviews</CardTitle>
+              <CardTitle className="mb-0">Due reviews · all lists</CardTitle>
               <span className="text-sm text-muted">
                 {queue.dueCount} due
                 {summary.overdue > 0 ? ` · ${summary.overdue} overdue` : ''}
@@ -128,9 +138,9 @@ export default async function DashboardPage() {
           </Card>
 
           <Card>
-            <CardTitle>Recommended new problems</CardTitle>
+            <CardTitle>Recommended new problems · {listName}</CardTitle>
             {queue.newProblems.length === 0 ? (
-              <EmptyState>All caught up — every problem has been attempted at least once.</EmptyState>
+              <EmptyState>All caught up — every problem in this list has been attempted at least once.</EmptyState>
             ) : (
               <ul className="divide-y divide-panel-border">
                 {queue.newProblems.map((p) => (
@@ -165,22 +175,25 @@ export default async function DashboardPage() {
             </Ring>
             <div className="mt-5 grid w-full grid-cols-3 gap-2 text-center">
               <div>
-                <div className="text-lg font-semibold text-emerald-400">{summary.solved.easy}</div>
+                <div className="text-lg font-semibold text-emerald-400">{summary.solved.easy}/{summary.difficultyTotals.easy}</div>
                 <div className="text-xs text-muted">Easy</div>
               </div>
               <div>
-                <div className="text-lg font-semibold text-amber-400">{summary.solved.medium}</div>
+                <div className="text-lg font-semibold text-amber-400">{summary.solved.medium}/{summary.difficultyTotals.medium}</div>
                 <div className="text-xs text-muted">Medium</div>
               </div>
               <div>
-                <div className="text-lg font-semibold text-rose-400">{summary.solved.hard}</div>
+                <div className="text-lg font-semibold text-rose-400">{summary.solved.hard}/{summary.difficultyTotals.hard}</div>
                 <div className="text-xs text-muted">Hard</div>
               </div>
+            </div>
+            <div className="mt-5 w-full">
+              <ProblemListSelector value={list} options={listOptions} />
             </div>
           </Card>
 
           <Card>
-            <CardTitle>Streak</CardTitle>
+            <CardTitle>Streak · all activity</CardTitle>
             <div className="flex items-end justify-between gap-4">
               <div>
                 <div className="text-4xl font-semibold text-white">
@@ -203,7 +216,7 @@ export default async function DashboardPage() {
           </Card>
 
           <Card>
-            <CardTitle>At a glance</CardTitle>
+            <CardTitle>At a glance · all lists</CardTitle>
             <dl className="space-y-2 text-sm">
               <div className="flex justify-between">
                 <dt className="text-muted">Due today</dt>

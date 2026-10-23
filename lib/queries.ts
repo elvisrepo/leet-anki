@@ -8,6 +8,7 @@ import { entryPreview, newTextBlock, validateBlocks, type JournalBlock } from '.
 import { db } from './db/client';
 import { classifyTopic, type RoadmapData } from './roadmap';
 import roadmapJson from '../seed/roadmap.json';
+import { PROBLEM_LISTS, type ProblemListFilter, type ProblemListSlug } from './problem-lists';
 import {
   attemptRecordings,
   attempts,
@@ -16,6 +17,8 @@ import {
   journalEntries,
   problemCode,
   problemDescriptions,
+  problemLists,
+  problemListMemberships,
   problems,
   progress,
   settings,
@@ -148,7 +151,34 @@ function mapProblemRow(row: RawProblemRow): ProblemListItem {
   };
 }
 
+/** EXISTS keeps one row per canonical problem, including problems shared by lists. */
+function inProblemList(list?: ProblemListFilter): SQL | undefined {
+  if (!list || list === 'all') return undefined;
+  return sql`exists (
+    select 1 from ${problemListMemberships}
+    inner join ${problemLists} on ${problemLists.id} = ${problemListMemberships.listId}
+    where ${problemListMemberships.problemId} = ${problems.id} and ${problemLists.slug} = ${list}
+  )`;
+}
+
+export async function getProblemListSummaries() {
+  const rows = await db.select({
+    slug: problemLists.slug,
+    total: count(problems.id),
+    solved: sql<number>`count(case when ${progress.solvedAt} is not null then 1 end)::int`,
+  }).from(problemLists)
+    .leftJoin(problemListMemberships, eq(problemListMemberships.listId, problemLists.id))
+    .leftJoin(problems, eq(problems.id, problemListMemberships.problemId))
+    .leftJoin(progress, eq(progress.problemId, problems.id))
+    .groupBy(problemLists.id);
+  return PROBLEM_LISTS.map((list) => {
+    const row = rows.find((row) => row.slug === list.slug);
+    return { ...list, solved: row?.solved ?? 0, total: Number(row?.total ?? 0) };
+  });
+}
+
 export interface ProblemFilters {
+  list?: ProblemListFilter;
   topic?: string;
   difficulty?: Difficulty;
   status?: Status;
@@ -160,7 +190,7 @@ export async function getProblemsWithProgress(
   today: DateStr,
   filters: ProblemFilters = {},
 ): Promise<ProblemListItem[]> {
-  const conditions = [];
+  const conditions: (SQL | undefined)[] = [inProblemList(filters.list)];
   if (filters.topic) conditions.push(eq(topics.slug, filters.topic));
   if (filters.difficulty) conditions.push(eq(problems.difficulty, filters.difficulty));
   if (filters.status) {
@@ -223,7 +253,7 @@ export interface TopicSummary {
   overdueCount: number;
 }
 
-export async function getTopicSummaries(today: DateStr): Promise<TopicSummary[]> {
+export async function getTopicSummaries(today: DateStr, list?: ProblemListFilter): Promise<TopicSummary[]> {
   const rows = await db
     .select({
       id: topics.id,
@@ -237,7 +267,7 @@ export async function getTopicSummaries(today: DateStr): Promise<TopicSummary[]>
       overdueCount: sql<number>`count(case when ${progress.nextReviewDate} < ${today}::date then 1 end)::int`,
     })
     .from(topics)
-    .leftJoin(problems, eq(problems.topicId, topics.id))
+    .leftJoin(problems, and(eq(problems.topicId, topics.id), inProblemList(list)))
     .leftJoin(progress, eq(progress.problemId, problems.id))
     .groupBy(topics.id)
     .orderBy(asc(topics.sortOrder));
@@ -245,7 +275,7 @@ export async function getTopicSummaries(today: DateStr): Promise<TopicSummary[]>
   return rows.map((r) => ({ ...r, total: Number(r.total) }));
 }
 
-async function getTopicNextUnsolved(): Promise<Map<string, { slug: string; title: string }>> {
+async function getTopicNextUnsolved(list?: ProblemListFilter): Promise<Map<string, { slug: string; title: string }>> {
   const rows = await db
     .selectDistinctOn([problems.topicId], {
       topicSlug: topics.slug,
@@ -255,16 +285,16 @@ async function getTopicNextUnsolved(): Promise<Map<string, { slug: string; title
     .from(problems)
     .innerJoin(topics, eq(problems.topicId, topics.id))
     .leftJoin(progress, eq(progress.problemId, problems.id))
-    .where(isNull(progress.solvedAt))
+    .where(and(isNull(progress.solvedAt), inProblemList(list)))
     .orderBy(problems.topicId, asc(problems.orderInTopic));
 
   return new Map(rows.map((r) => [r.topicSlug, { slug: r.slug, title: r.title }]));
 }
 
-export async function getRoadmap(today: DateStr): Promise<RoadmapData> {
+export async function getRoadmap(today: DateStr, list: ProblemListSlug = 'neetcode-150'): Promise<RoadmapData> {
   const [summaries, nextUnsolved] = await Promise.all([
-    getTopicSummaries(today),
-    getTopicNextUnsolved(),
+    getTopicSummaries(today, list),
+    getTopicNextUnsolved(list),
   ]);
 
   const bySlug = new Map(summaries.map((s) => [s.slug, s]));
@@ -348,6 +378,7 @@ export async function getTodayQueue(
   today: DateStr,
   reviewCap: number,
   newTarget: number,
+  list?: ProblemListFilter,
 ): Promise<TodayQueue> {
   const reviewRows = await db
     .select({
@@ -389,7 +420,7 @@ export async function getTodayQueue(
     .from(problems)
     .innerJoin(topics, eq(problems.topicId, topics.id))
     .leftJoin(progress, eq(progress.problemId, problems.id))
-    .where(isNull(progress.problemId))
+    .where(and(isNull(progress.problemId), inProblemList(list)))
     .orderBy(asc(topics.sortOrder), asc(problems.orderInTopic))
     .limit(newTarget);
 
@@ -866,7 +897,9 @@ export async function applyImportPayload(payload: ExportPayload): Promise<Import
   return imported.result;
 }
 
-export interface DashboardSummary {  totalProblems: number;
+export interface DashboardSummary {
+  totalProblems: number;
+  difficultyTotals: { easy: number; medium: number; hard: number };
   solved: { easy: number; medium: number; hard: number; total: number };
   byStatus: { attempted: number; solved: number; mastered: number };
   dueToday: number;
@@ -876,16 +909,20 @@ export interface DashboardSummary {  totalProblems: number;
   bestStreak: number;
 }
 
-export async function getDashboardSummary(today: DateStr): Promise<DashboardSummary> {
+export async function getDashboardSummary(today: DateStr, list?: ProblemListFilter): Promise<DashboardSummary> {
   const [diffCounts] = await db
     .select({
       easy: sql<number>`count(case when ${problems.difficulty} = 'easy' and ${progress.solvedAt} is not null then 1 end)::int`,
       medium: sql<number>`count(case when ${problems.difficulty} = 'medium' and ${progress.solvedAt} is not null then 1 end)::int`,
       hard: sql<number>`count(case when ${problems.difficulty} = 'hard' and ${progress.solvedAt} is not null then 1 end)::int`,
+      totalEasy: sql<number>`count(case when ${problems.difficulty} = 'easy' then 1 end)::int`,
+      totalMedium: sql<number>`count(case when ${problems.difficulty} = 'medium' then 1 end)::int`,
+      totalHard: sql<number>`count(case when ${problems.difficulty} = 'hard' then 1 end)::int`,
       totalProblems: count(problems.id),
     })
     .from(problems)
-    .leftJoin(progress, eq(progress.problemId, problems.id));
+    .leftJoin(progress, eq(progress.problemId, problems.id))
+    .where(inProblemList(list));
 
   const [statusCounts] = await db
     .select({
@@ -907,6 +944,7 @@ export async function getDashboardSummary(today: DateStr): Promise<DashboardSumm
 
   return {
     totalProblems: Number(diffCounts.totalProblems),
+    difficultyTotals: { easy: diffCounts.totalEasy, medium: diffCounts.totalMedium, hard: diffCounts.totalHard },
     solved: {
       easy: diffCounts.easy,
       medium: diffCounts.medium,

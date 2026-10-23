@@ -7,6 +7,7 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   real,
   serial,
   text,
@@ -85,6 +86,26 @@ export const progress = pgTable(
       .defaultNow(),
   },
   (t) => [index('progress_next_review_date_idx').on(t.nextReviewDate)],
+);
+
+export const problemLists = pgTable('problem_lists', {
+  id: serial('id').primaryKey(),
+  slug: text('slug').notNull().unique(),
+  name: text('name').notNull(),
+});
+
+export const problemListMemberships = pgTable(
+  'problem_list_memberships',
+  {
+    listId: integer('list_id').notNull().references(() => problemLists.id, { onDelete: 'cascade' }),
+    problemId: integer('problem_id').notNull().references(() => problems.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.listId, t.problemId] }),
+    unique('problem_list_position_unique').on(t.listId, t.position),
+    index('problem_list_memberships_problem_idx').on(t.problemId),
+  ],
 );
 
 export const attempts = pgTable(

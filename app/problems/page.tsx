@@ -1,9 +1,13 @@
+import { cookies } from 'next/headers';
+import { ProblemListSelector } from '@/components/problem-list-selector';
+import { LIST_COOKIE, resolveProblemList } from '@/lib/problem-lists';
 import Link from 'next/link';
 import { DifficultyBadge, PremiumBadge, StatusBadge } from '@/components/badges';
 import { Button, Card, EmptyState } from '@/components/ui';
 import { relativeDayLabel, todayInTz } from '@/lib/dates';
 import {
   getProblemsWithProgress,
+  getProblemListSummaries,
   getSettings,
   getTopicSummaries,
   type ProblemFilters,
@@ -48,8 +52,10 @@ export default async function ProblemsPage({
   const appSettings = await getSettings();
   const today = todayInTz(appSettings.timezone);
 
+  const list = resolveProblemList(sp.list, (await cookies()).get(LIST_COOKIE)?.value, true);
   const rawDue = first(sp.due);
   const filters: ProblemFilters = {
+    list,
     topic: first(sp.topic) || undefined,
     difficulty: asDifficulty(first(sp.difficulty)),
     status: asStatus(first(sp.status)),
@@ -57,8 +63,10 @@ export default async function ProblemsPage({
     q: first(sp.q) || undefined,
   };
 
-  const [rows, topicSummaries] = await Promise.all([
+  const [rows, topicSummaries, listOptions, globalSummary] = await Promise.all([
     getProblemsWithProgress(today, filters),
+    getTopicSummaries(today, list),
+    getProblemListSummaries(),
     getTopicSummaries(today),
   ]);
 
@@ -79,12 +87,20 @@ export default async function ProblemsPage({
       </div>
 
       <Card>
+        <div className="mb-4 max-w-sm">
+          <ProblemListSelector value={list} options={[...listOptions, {
+            slug: 'all', name: 'All problems (including system design)',
+            total: globalSummary.reduce((n, topic) => n + topic.total, 0),
+            solved: globalSummary.reduce((n, topic) => n + topic.solved, 0),
+          }]} />
+        </div>
         <form method="get" className="flex flex-wrap items-end gap-3">
+          <input type="hidden" name="list" value={list} />
           <label className="flex flex-col gap-1 text-xs text-muted">
             Topic
             <select name="topic" defaultValue={filters.topic ?? ''} className={selectClass}>
               <option value="">All topics</option>
-              {topicSummaries.map((t) => (
+              {topicSummaries.filter((t) => t.total > 0).map((t) => (
                 <option key={t.slug} value={t.slug}>
                   {t.name} ({t.solved}/{t.total})
                 </option>
@@ -140,7 +156,7 @@ export default async function ProblemsPage({
               Apply
             </Button>
             {hasFilters && (
-              <Link href="/problems" className="text-xs text-muted hover:text-slate-200">
+              <Link href={`/problems?list=${list}`} className="text-xs text-muted hover:text-slate-200">
                 Clear
               </Link>
             )}
