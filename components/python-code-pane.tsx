@@ -11,23 +11,9 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import { Compartment, EditorState, RangeSet, StateEffect, StateField, type Extension } from '@codemirror/state';
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
-import { python } from '@codemirror/lang-python';
-import { bracketMatching, indentOnInput } from '@codemirror/language';
-import {
-  Decoration,
-  EditorView,
-  GutterMarker,
-  drawSelection,
-  gutter,
-  highlightSpecialChars,
-  keymap,
-  lineNumbers,
-  placeholder,
-  type DecorationSet,
-} from '@codemirror/view';
-import { oneDark } from '@codemirror/theme-one-dark';
+import type * as Monaco from 'monaco-editor';
+import type { PythonLanguageStatus } from '@/lib/python-language-client';
+import { PYTHON_DOCUMENT_URI } from '@/lib/python-language-source';
 import { fetchAttemptCode, saveProblemCodeDraft } from '@/app/actions';
 import { AttemptHistoryMenu } from '@/components/attempt-history-menu';
 import { DebugVisualizeHelp } from '@/components/debug-visualize-help';
@@ -43,68 +29,6 @@ import {
   type DebugResponse,
   type DebugStepAction,
 } from '@/lib/python-debug';
-
-const setBreakpointLines = StateEffect.define<number[]>();
-const setDebugLine = StateEffect.define<{ line: number; error?: boolean } | null>();
-
-class BreakpointMarker extends GutterMarker {
-  elementClass = 'cm-breakpoint';
-}
-
-const breakpointMarker = new BreakpointMarker();
-
-const breakpointField = StateField.define<RangeSet<GutterMarker>>({
-  create: () => RangeSet.empty,
-  update(markers, tr) {
-    let next = markers.map(tr.changes);
-    for (const effect of tr.effects) {
-      if (!effect.is(setBreakpointLines)) continue;
-      const ranges = effect.value
-        .filter((line) => line >= 1 && line <= tr.state.doc.lines)
-        .sort((a, b) => a - b)
-        .map((line) => breakpointMarker.range(tr.state.doc.line(line).from));
-      next = RangeSet.of(ranges, true);
-    }
-    return next;
-  },
-});
-
-const debugLineField = StateField.define<DecorationSet>({
-  create: () => Decoration.none,
-  update(decorations, tr) {
-    let next = decorations.map(tr.changes);
-    for (const effect of tr.effects) {
-      if (!effect.is(setDebugLine)) continue;
-      if (!effect.value) {
-        next = Decoration.none;
-        continue;
-      }
-      const lineNumber = Math.min(Math.max(1, effect.value.line), tr.state.doc.lines);
-      const line = tr.state.doc.line(lineNumber);
-      next = Decoration.set([
-        Decoration.line({
-          class: effect.value.error ? 'cm-error-line' : 'cm-debug-line',
-        }).range(line.from),
-      ]);
-    }
-    return next;
-  },
-  provide: (field) => EditorView.decorations.from(field),
-});
-
-function breakpointGutter(onToggle: (line: number) => void): Extension {
-  return gutter({
-    class: 'cm-breakpoint-gutter',
-    markers: (view) => view.state.field(breakpointField),
-    initialSpacer: () => breakpointMarker,
-    domEventHandlers: {
-      mousedown(view, line) {
-        onToggle(view.state.doc.lineAt(line.from).number);
-        return true;
-      },
-    },
-  });
-}
 
 function LocalsTable({ frame }: { frame: DebugFrame }) {
   return (
@@ -124,41 +48,6 @@ function LocalsTable({ frame }: { frame: DebugFrame }) {
   );
 }
 
-const editorTheme = EditorView.theme(
-  {
-    '&': { height: '100%', color: '#e2e8f0', backgroundColor: '#0b0d12' },
-    '.cm-scroller': {
-      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
-      fontSize: 'var(--editor-font-size, 12.5px)',
-      lineHeight: '1.65',
-    },
-    '.cm-content': { padding: '8px 0', caretColor: '#e2e8f0' },
-    '.cm-gutters': { backgroundColor: '#0b0d12', border: 'none', color: '#4b5563' },
-    '.cm-lineNumbers .cm-gutterElement': { padding: '0 8px 0 10px' },
-    '.cm-breakpoint-gutter': { width: '16px' },
-    '.cm-breakpoint': { width: '16px', cursor: 'pointer' },
-    '.cm-breakpoint::before': {
-      content: '""',
-      display: 'block',
-      width: '8px',
-      height: '8px',
-      margin: '5px auto 0',
-      borderRadius: '9999px',
-      backgroundColor: '#f87171',
-    },
-    '.cm-debug-line': {
-      backgroundColor: 'rgba(245, 158, 11, 0.14)',
-      boxShadow: 'inset 2px 0 0 #f59e0b',
-    },
-    '.cm-error-line': {
-      backgroundColor: 'rgba(244, 63, 94, 0.12)',
-      boxShadow: 'inset 2px 0 0 #f43f5e',
-    },
-    '&.cm-focused': { outline: 'none' },
-  },
-  { dark: true },
-);
-
 type Status = 'idle' | 'running' | 'paused' | 'finished';
 type ResultState = 'ok' | 'error' | null;
 type PanelTab = 'output' | 'debug';
@@ -167,6 +56,7 @@ const DEBUG_PANEL_HEIGHT_KEY = 'python-debug-panel-height';
 const DEFAULT_DEBUG_PANEL_HEIGHT = 220;
 const MIN_DEBUG_PANEL_HEIGHT = 120;
 
+const AUTO_SUGGESTIONS_KEY = 'python-editor-auto-suggestions';
 const EDITOR_FONT_SIZE_KEY = 'python-editor-font-size';
 const DEFAULT_EDITOR_FONT_SIZE = 12.5;
 const MIN_EDITOR_FONT_SIZE = 10;
@@ -196,8 +86,14 @@ export const PythonCodePane = forwardRef<
 >(function PythonCodePane({ problemId, initialCode, starterCode, attempts }, ref) {
   const sectionRef = useRef<HTMLElement | null>(null);
   const hostRef = useRef<HTMLDivElement | null>(null);
-  const viewRef = useRef<EditorView | null>(null);
-  const [editableCompartment] = useState(() => new Compartment());
+  const viewRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
+  const monacoRef = useRef<typeof Monaco | null>(null);
+  const breakpointDecorationsRef = useRef<Monaco.editor.IEditorDecorationsCollection | null>(null);
+  const debugDecorationsRef = useRef<Monaco.editor.IEditorDecorationsCollection | null>(null);
+  const [editorReady, setEditorReady] = useState(0);
+  const [autoSuggestions, setAutoSuggestions] = useState(true);
+  const [languageStatus, setLanguageStatus] = useState<PythonLanguageStatus>('loading');
+  const [languageRetry, setLanguageRetry] = useState(0);
   const onToggleRef = useRef<(line: number) => void>(() => {});
   const seedRef = useRef(initialCode ?? starterCode ?? '');
   const [measured, setMeasured] = useState(false);
@@ -225,7 +121,7 @@ export const PythonCodePane = forwardRef<
   useImperativeHandle(
     ref,
     () => ({
-      getCode: () => viewRef.current?.state.doc.toString() ?? seedRef.current,
+      getCode: () => viewRef.current?.getValue() ?? seedRef.current,
     }),
     [],
   );
@@ -233,7 +129,14 @@ export const PythonCodePane = forwardRef<
   const applyBreakpoints = useCallback((next: number[]) => {
     breakpointsRef.current = next;
     setBreakpoints(next);
-    viewRef.current?.dispatch({ effects: setBreakpointLines.of(next) });
+    const monaco = monacoRef.current;
+    const model = viewRef.current?.getModel();
+    if (monaco && model) breakpointDecorationsRef.current?.set(next
+      .filter((line) => line >= 1 && line <= model.getLineCount())
+      .map((line) => ({
+        range: new monaco.Range(line, 1, line, 1),
+        options: { isWholeLine: true, glyphMarginClassName: 'leet-breakpoint', glyphMarginHoverMessage: { value: 'Breakpoint' } },
+      })));
   }, []);
 
   const toggleBreakpoint = useCallback(
@@ -266,71 +169,116 @@ export const PythonCodePane = forwardRef<
   }, []);
 
   useEffect(() => {
-    if (!measured) return;
+    if (!measured || !hostRef.current) return;
     const host = hostRef.current;
-    if (!host) return;
-
-    const initialDoc = seedRef.current;
-
-    const scheduleSave = (text: string) => {
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-      setSaveState('saving');
-      saveTimerRef.current = setTimeout(() => {
-        saveTimerRef.current = null;
-        void saveProblemCodeDraft({ problemId, code: text }).then((result) => {
-          setSaveState(result.ok ? 'saved' : 'error');
-        });
-      }, 700);
-    };
-
-    const view = new EditorView({
-      parent: host,
-      state: EditorState.create({
-        doc: initialDoc,
-        extensions: [
-          lineNumbers(),
-          highlightSpecialChars(),
-          history(),
-          drawSelection(),
-          indentOnInput(),
-          bracketMatching(),
-          python(),
-          oneDark,
-          editorTheme,
-          placeholder('Write your solution here…'),
-          keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
-          breakpointField,
-          debugLineField,
-          breakpointGutter((line) => onToggleRef.current(line)),
-          editableCompartment.of(EditorView.editable.of(true)),
-          EditorView.updateListener.of((update) => {
-            if (!update.docChanged || programmaticRef.current) return;
-            dirtyRef.current = true;
-            scheduleSave(update.state.doc.toString());
-          }),
-        ],
-      }),
-    });
-    viewRef.current = view;
-
-    return () => {
-      if (saveTimerRef.current) {
-        clearTimeout(saveTimerRef.current);
-        saveTimerRef.current = null;
-        if (dirtyRef.current) {
-          void saveProblemCodeDraft({ problemId, code: view.state.doc.toString() });
+    let cancelled = false;
+    let disposeEditor: (() => void) | undefined;
+    void import('@/lib/monaco-editor').then(({ monaco }) => {
+      if (cancelled) return;
+      monacoRef.current = monaco;
+      const model = monaco.editor.createModel(seedRef.current, 'python', monaco.Uri.parse(PYTHON_DOCUMENT_URI));
+      model.updateOptions({ tabSize: 4, insertSpaces: true, trimAutoWhitespace: true });
+      const view = monaco.editor.create(host, {
+        model, theme: 'leet-anki', automaticLayout: true,
+        fontSize: DEFAULT_EDITOR_FONT_SIZE, lineHeight: 21,
+        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+        minimap: { enabled: false }, glyphMargin: true, folding: true,
+        lineNumbersMinChars: 3, scrollBeyondLastLine: false,
+        padding: { top: 8, bottom: 8 }, tabSize: 4, insertSpaces: true,
+        detectIndentation: false, autoIndent: 'full',
+        autoClosingBrackets: 'always', autoClosingQuotes: 'always',
+        guides: { indentation: true, highlightActiveIndentation: true, bracketPairs: true },
+        bracketPairColorization: { enabled: true },
+        contextmenu: true, suggestOnTriggerCharacters: true,
+        wordBasedSuggestions: 'off', suggestSelection: 'first',
+        suggest: { showWords: false, preview: true, localityBonus: true },
+        readOnly: lockedRef.current,
+      });
+      viewRef.current = view;
+      breakpointDecorationsRef.current = view.createDecorationsCollection();
+      debugDecorationsRef.current = view.createDecorationsCollection();
+      const contentListener = model.onDidChangeContent(() => {
+        const moved = [...new Set(breakpointDecorationsRef.current?.getRanges().map((range) => range.startLineNumber) ?? [])];
+        if (moved.join(',') !== breakpointsRef.current.join(',')) {
+          breakpointsRef.current = moved;
+          setBreakpoints(moved);
         }
-      }
-      view.destroy();
-      viewRef.current = null;
-    };
-  }, [editableCompartment, measured, problemId]);
+        if (programmaticRef.current) return;
+        dirtyRef.current = true;
+        if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+        setSaveState('saving');
+        saveTimerRef.current = setTimeout(() => {
+          saveTimerRef.current = null;
+          void saveProblemCodeDraft({ problemId, code: model.getValue() }).then((result) => {
+            if (!cancelled) setSaveState(result.ok ? 'saved' : 'error');
+          });
+        }, 700);
+      });
+      const mouseListener = view.onMouseDown((event) => {
+        if (event.target.type === monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN && event.target.position) {
+          onToggleRef.current(event.target.position.lineNumber);
+        }
+      });
+      disposeEditor = () => {
+        if (saveTimerRef.current) {
+          clearTimeout(saveTimerRef.current);
+          saveTimerRef.current = null;
+          if (dirtyRef.current) void saveProblemCodeDraft({ problemId, code: model.getValue() });
+        }
+        contentListener.dispose();
+        mouseListener.dispose();
+        view.dispose();
+        model.dispose();
+        viewRef.current = null;
+        breakpointDecorationsRef.current = null;
+        debugDecorationsRef.current = null;
+      };
+      setEditorReady((value) => value + 1);
+    }).catch(() => {
+      if (!cancelled) setLanguageStatus('error');
+    });
+    return () => { cancelled = true; disposeEditor?.(); };
+  }, [measured, problemId]);
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      try { setAutoSuggestions(window.localStorage.getItem(AUTO_SUGGESTIONS_KEY) !== 'off'); }
+      catch { /* Storage can be unavailable in private browsing. */ }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.updateOptions({
+      quickSuggestions: autoSuggestions ? { other: 'on', comments: 'off', strings: 'off' } : false,
+      suggestOnTriggerCharacters: autoSuggestions,
+      parameterHints: { enabled: autoSuggestions },
+    });
+    if (!autoSuggestions) view.trigger('settings', 'hideSuggestWidget', {});
+  }, [autoSuggestions, editorReady]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    const monaco = monacoRef.current;
+    if (!editorReady || !view || !monaco) return;
+    let active = true;
+    let service: { dispose(): void } | undefined;
+    void import('@/lib/python-language-client').then(({ createPythonLanguageService }) => {
+      if (!active) return;
+      service = createPythonLanguageService(monaco, view, (next) => {
+        if (active) setLanguageStatus(next);
+      });
+    }).catch(() => { if (active) setLanguageStatus('error'); });
+    return () => { active = false; service?.dispose(); };
+  }, [editorReady, languageRetry]);
 
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
     const observer = new ResizeObserver(() => {
-      requestAnimationFrame(() => viewRef.current?.requestMeasure());
+      requestAnimationFrame(() => viewRef.current?.layout());
     });
     observer.observe(host);
     return () => observer.disconnect();
@@ -343,19 +291,17 @@ export const PythonCodePane = forwardRef<
       if (seedRef.current === '') seedRef.current = starterCode;
       return;
     }
-    if (view.state.doc.length !== 0) return;
+    if (view.getValue().length !== 0) return;
     programmaticRef.current = true;
-    view.dispatch({ changes: { from: 0, insert: starterCode } });
+    view.setValue(starterCode);
     programmaticRef.current = false;
-  }, [initialCode, starterCode]);
+  }, [editorReady, initialCode, starterCode]);
 
   useEffect(() => {
     const locked = status === 'running' || status === 'paused';
     lockedRef.current = locked;
-    viewRef.current?.dispatch({
-      effects: editableCompartment.reconfigure(EditorView.editable.of(!locked)),
-    });
-  }, [editableCompartment, status]);
+    viewRef.current?.updateOptions({ readOnly: locked });
+  }, [editorReady, status]);
 
   useEffect(() => {
     return () => {
@@ -428,25 +374,21 @@ export const PythonCodePane = forwardRef<
   }, [editorFontSize]);
 
   useEffect(() => {
-    viewRef.current?.requestMeasure();
-  }, [editorFontSize]);
+    viewRef.current?.updateOptions({ fontSize: editorFontSize });
+  }, [editorFontSize, editorReady]);
 
   const setLineHighlight = (line: number | null, error = false, scroll = false) => {
     const view = viewRef.current;
-    if (!view) return;
-    if (!line) {
-      view.dispatch({ effects: setDebugLine.of(null) });
-      return;
-    }
-    const lineNumber = Math.min(Math.max(1, line), view.state.doc.lines);
-    view.dispatch({
-      effects: [
-        setDebugLine.of({ line, error }),
-        ...(scroll
-          ? [EditorView.scrollIntoView(view.state.doc.line(lineNumber).from, { y: 'center' })]
-          : []),
-      ],
-    });
+    const monaco = monacoRef.current;
+    const model = view?.getModel();
+    if (!view || !monaco || !model) return;
+    if (!line) { debugDecorationsRef.current?.clear(); return; }
+    const lineNumber = Math.min(Math.max(1, line), model.getLineCount());
+    debugDecorationsRef.current?.set([{
+      range: new monaco.Range(lineNumber, 1, lineNumber, 1),
+      options: { isWholeLine: true, className: error ? 'leet-error-line' : 'leet-debug-line' },
+    }]);
+    if (scroll) view.revealLineInCenter(lineNumber);
   };
 
   const finish = (response: Extract<DebugResponse, { kind: 'finished' }>) => {
@@ -486,7 +428,7 @@ export const PythonCodePane = forwardRef<
     setLineHighlight(null);
   };
 
-  const code = () => viewRef.current?.state.doc.toString() ?? '';
+  const code = () => viewRef.current?.getValue() ?? '';
 
   const handleRun = async () => {
     if (status === 'running' || !code().trim()) return;
@@ -553,11 +495,11 @@ export const PythonCodePane = forwardRef<
     cancelPendingSave();
     const text = starterCode ?? '';
     programmaticRef.current = true;
-    view.dispatch({
-      changes: { from: 0, to: view.state.doc.length, insert: text },
-      selection: { anchor: 0 },
-      scrollIntoView: true,
-    });
+    view.pushUndoStop();
+    view.executeEdits('reset', [{ range: view.getModel()!.getFullModelRange(), text }]);
+    view.pushUndoStop();
+    view.setPosition({ lineNumber: 1, column: 1 });
+    view.revealLine(1);
     programmaticRef.current = false;
     dirtyRef.current = true;
     setSaveState('saving');
@@ -577,11 +519,11 @@ export const PythonCodePane = forwardRef<
     if (!view) return { ok: false, error: 'The editor is not ready yet.' };
     cancelPendingSave();
     programmaticRef.current = true;
-    view.dispatch({
-      changes: { from: 0, to: view.state.doc.length, insert: result.code },
-      selection: { anchor: 0 },
-      scrollIntoView: true,
-    });
+    view.pushUndoStop();
+    view.executeEdits('load-attempt', [{ range: view.getModel()!.getFullModelRange(), text: result.code }]);
+    view.pushUndoStop();
+    view.setPosition({ lineNumber: 1, column: 1 });
+    view.revealLine(1);
     programmaticRef.current = false;
     dirtyRef.current = true;
     setSaveState('saving');
@@ -674,7 +616,33 @@ export const PythonCodePane = forwardRef<
       className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-panel-border bg-panel"
     >
       <div className="flex items-center justify-between gap-2 border-b border-panel-border px-3 py-2">
-        <span className="text-xs font-semibold tracking-wide text-muted uppercase">Python 3</span>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="text-xs font-semibold tracking-wide text-muted uppercase">Python 3</span>
+          <button
+            type="button"
+            role="switch"
+            aria-label="Automatic code suggestions"
+            aria-checked={autoSuggestions}
+            data-testid="python-auto-suggestions"
+            title="Show suggestions while typing. When off, press Ctrl+Space for manual suggestions."
+            onClick={() => {
+              const next = !autoSuggestions;
+              setAutoSuggestions(next);
+              try { window.localStorage.setItem(AUTO_SUGGESTIONS_KEY, next ? 'on' : 'off'); }
+              catch { /* Keep the setting for this editor even when storage is unavailable. */ }
+            }}
+            className={cn('rounded border px-1.5 py-0.5 text-[10px] transition-colors', autoSuggestions ? 'border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/10' : 'border-panel-border text-muted hover:bg-white/5')}
+          >
+            Auto: {autoSuggestions ? 'On' : 'Off'}
+          </button>
+          <span data-testid="python-language-status" aria-live="polite" className="text-[10px] text-muted"
+            title="Python completions, hover information and live error highlighting run locally in your browser. Ctrl+Space opens suggestions; Tab or Enter accepts one.">
+            {languageStatus === 'loading' ? 'Loading suggestions…' : languageStatus === 'ready' ? 'Suggestions & checks ready' : 'Python checks unavailable'}
+          </span>
+          {languageStatus === 'error' && (
+            <button type="button" onClick={() => setLanguageRetry((n) => n + 1)} className="text-[10px] text-accent hover:underline">Retry</button>
+          )}
+        </div>
         <div className="flex items-center gap-2 text-[11px] text-muted">
           {saveState === 'saving' && <span>Saving…</span>}
           {saveState === 'saved' && <span>Saved</span>}

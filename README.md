@@ -58,6 +58,37 @@ Coding problems have a **Solve** button (problem page → *Solve*) that opens a 
 - **Video replay:** press *Record* in the workspace header, choose the tab/window to share and allow the microphone, then *Stop* and preview before logging. The video uploads when you log the attempt and stays attached to that attempt; history gets a *Replay* button with playback, seeking and download, plus the recording length when the attempt was logged without a timer. Starting a recording also starts the solve timer if it is idle, so logged attempts carry their elapsed time. Files live outside Postgres under `media/attempt-recordings` by default (`ATTEMPT_RECORDING_DIR` overrides), capped at 2 hours / 500MB each, and are deleted with their attempt. Recordings get seekable duration metadata and are written as stereo with a 120 Hz high-pass and an 80 Hz notch so low-frequency room and keyboard rumble is suppressed. The replay captures whatever is on screen, so clear the board/code first if you want a from-scratch replay.
 - On narrow screens the panes become Description / Board / Code tabs.
 
+## Python editor assistance
+
+The solve pane uses **Monaco Editor** (the VS Code editor) with browser-local
+**Pyright** through `monaco-pyright-lsp`. Right-click the code for Go to Definition,
+Peek, Rename Symbol (F2), Change All Occurrences, clipboard actions, and the
+command palette (F1). Python completions prioritize names in the current scope;
+unrelated auto-import suggestions are disabled. Hover code and error squiggles
+for Python type information and diagnostics.
+
+**Auto: On / Off** controls automatic suggestions and is remembered in this
+browser. When off, Ctrl+Space still requests suggestions manually. Tab or Enter
+accepts a selected suggestion. Python uses four-space indentation, automatic
+indentation after block headers, Tab/Shift+Tab indentation, matching brackets
+and quotes, and active indentation guides. Standard Monaco find/replace,
+multiple cursors, code folding, undo/redo, and keyboard commands are available.
+
+An editor-only import supplies common platform types (`List`, `Optional`,
+`ListNode`, `TreeNode`, and `Node`). This import is never saved or executed;
+standalone scripts still require their own imports and node definitions.
+Existing draft autosave, attempt history, recording, and Run/Debug controls are
+preserved. Debug breakpoints use Monaco's glyph margin and paused/error line
+decorations.
+
+`npm run prepare:python-language` builds Monaco's editor worker and copies the
+packaged Pyright worker and licenses into `public/monaco/` and
+`public/python-language/<version>/`. Installation, development and build scripts
+run this automatically; generated assets are ignored by Git. Both workers are
+served by this app. Language analysis runs locally without executing code or
+sending it to an external service. A loading status and Retry action handle
+worker startup failures.
+
 ## Backup & reset
 
 - **Full database backup:** `pnpm backup` dumps the Postgres database (custom format) to `backups/leet_anki-YYYY-MM-DD-HHMMSS.dump` and keeps the newest 14 (`BACKUP_DIR`, `BACKUP_KEEP`, `DB_CONTAINER`, `DB_USER`, `DB_NAME` env vars override the defaults). Replay videos are files outside Postgres, so copy `media/attempt-recordings` (or `ATTEMPT_RECORDING_DIR`) alongside the dump. Copy both off-machine for real safety — they live on the same disk as the database.

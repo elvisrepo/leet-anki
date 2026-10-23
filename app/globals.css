@@ -515,3 +515,11 @@ body {
   color: #64748b;
   pointer-events: none;
 }
+
+/* Monaco debugger decorations share the solve workspace's status colors. */
+.monaco-editor .leet-breakpoint::before {
+  content: ''; display: block; width: 8px; height: 8px;
+  margin: 6px auto; border-radius: 50%; background: #f87171;
+}
+.monaco-editor .leet-debug-line { background: rgb(245 158 11 / 14%); box-shadow: inset 2px 0 #f59e0b; }
+.monaco-editor .leet-error-line { background: rgb(244 63 94 / 12%); box-shadow: inset 2px 0 #f43f5e; }
