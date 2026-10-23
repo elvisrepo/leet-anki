@@ -117,7 +117,7 @@ workspace "LeetAnki" "C4 architecture of the coding practice, spaced repetition,
         pages -> persistence "Loads settings, catalog, progress, attempts, boards, and journal data" "TypeScript / Drizzle"
         pages -> rules "Computes dates and study presentation" "In-process"
         actions -> rules "Derives next review dates and progress state from an outcome" "In-process"
-        actions -> persistence "Commits attempts, progress, and study content" "TypeScript / Drizzle transactions"
+        actions -> persistence "Commits attempts, progress, study content, and solution block documents" "TypeScript / Drizzle transactions"
         actions -> content "Refreshes cached problem statements and starter code" "In-process"
         actions -> dataManagement "Validates/applies import or initiates a database backup/restore" "In-process"
         api -> persistence "Reads/writes recording metadata, journal assets, and queue/calendar data" "TypeScript / Drizzle"

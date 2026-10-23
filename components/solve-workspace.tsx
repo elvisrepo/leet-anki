@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { ensureProblemDescription, fetchAttemptScene } from '@/app/actions';
+import { ProblemSolution } from '@/components/problem-solution';
 import { VideoRecorder, type VideoRecorderHandle } from '@/components/video-recorder';
 import { DifficultyBadge } from '@/components/badges';
 import { AttemptHistoryMenu } from '@/components/attempt-history-menu';
@@ -69,6 +70,8 @@ export function SolveWorkspace({
   difficulty,
   topicName,
   leetcodeUrl,
+  initialSolution,
+  solutionCards,
   initialScene,
   initialDescription,
   initialCode,
@@ -80,6 +83,8 @@ export function SolveWorkspace({
   difficulty: Difficulty;
   topicName: string;
   leetcodeUrl: string;
+  initialSolution: import('@/lib/journal').JournalBlock[];
+  solutionCards: import('@/lib/queries').ProblemCard[];
   initialScene: unknown;
   initialDescription: { html: string; python3: string | null; fetchedAt: string } | null;
   initialCode: string | null;
@@ -106,6 +111,8 @@ export function SolveWorkspace({
   const storedCodeOpen = useSyncExternalStore(subscribeToStorage, readStoredCodeOpen, () => null);
   const [codeOpenOverride, setCodeOpenOverride] = useState<boolean | null>(null);
   const codeOpen = codeOpenOverride ?? storedCodeOpen !== '0';
+  const [solutionOpened, setSolutionOpened] = useState(false);
+  const [problemTab, setProblemTab] = useState<'description' | 'solution'>('description');
   const [collapsed, setCollapsed] = useState(false);
   const [mobileView, setMobileView] = useState<'description' | 'board' | 'code'>('description');
   const [showLog, setShowLog] = useState(false);
@@ -292,21 +299,43 @@ export function SolveWorkspace({
 
         <div ref={splitRef} className="flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row">
           <section
-            aria-label="Problem description"
+            aria-label="Problem information"
             style={{ width: collapsed ? undefined : `${ratio * 100}%` }}
             className={cn(
-              'flex min-h-0 flex-col overflow-hidden rounded-xl border border-panel-border bg-panel max-lg:w-full!',
+              'flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-panel-border bg-panel max-lg:w-full!',
               collapsed && 'lg:hidden',
               mobileView !== 'description' && 'max-lg:hidden',
               !collapsed && 'lg:mr-3',
             )}
           >
             <div className="flex items-center justify-between gap-2 border-b border-panel-border px-4 py-2">
-              <span className="text-xs font-semibold tracking-wide text-muted uppercase">
-                Description
-              </span>
+              <div role="tablist" aria-label="Problem information tabs" className="flex min-w-0 items-center gap-3">
+                {(['description', 'solution'] as const).map((tab) => (
+                  <button
+                    key={tab}
+                    id={`problem-${tab}-tab`}
+                    type="button"
+                    role="tab"
+                    aria-selected={problemTab === tab}
+                    aria-controls={`problem-${tab}-panel`}
+                    tabIndex={problemTab === tab ? 0 : -1}
+                    onClick={() => { if (tab === 'solution') setSolutionOpened(true); setProblemTab(tab); }}
+                    onKeyDown={(event) => {
+                      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+                      event.preventDefault();
+                      const next = event.key === 'Home' ? 'description' : event.key === 'End' ? 'solution' : tab === 'description' ? 'solution' : 'description';
+                      if (next === 'solution') setSolutionOpened(true);
+                      setProblemTab(next);
+                      document.getElementById(`problem-${next}-tab`)?.focus();
+                    }}
+                    className={cn('cursor-pointer border-b-2 py-0.5 text-xs font-semibold capitalize transition-colors', problemTab === tab ? 'border-accent text-accent' : 'border-transparent text-muted hover:text-slate-200')}
+                  >
+                    {tab}
+                  </button>
+                ))}
+              </div>
               <span className="flex items-center gap-2 text-[11px] text-muted">
-                {desc.status === 'ready' && (
+                {problemTab === 'description' && desc.status === 'ready' && (
                   <button
                     type="button"
                     onClick={() => void load(true)}
@@ -318,14 +347,21 @@ export function SolveWorkspace({
                 <button
                   type="button"
                   onClick={() => setCollapsed(true)}
-                  aria-label="Collapse description"
+                  aria-label="Collapse problem pane"
                   className="hidden cursor-pointer rounded border border-panel-border px-1.5 py-0.5 transition-colors hover:border-slate-500 hover:text-slate-200 lg:inline-block"
                 >
                   Collapse ‹
                 </button>
               </span>
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+            <div
+              id="problem-description-panel"
+              role="tabpanel"
+              aria-labelledby="problem-description-tab"
+              hidden={problemTab !== 'description'}
+              tabIndex={0}
+              className="min-h-0 flex-1 overflow-y-auto px-5 py-4"
+            >
               {desc.status === 'loading' && (
                 <p className="text-sm text-muted">Loading description from LeetCode…</p>
               )}
@@ -361,6 +397,16 @@ export function SolveWorkspace({
                 </>
               )}
             </div>
+            <div
+              id="problem-solution-panel"
+              role="tabpanel"
+              aria-labelledby="problem-solution-tab"
+              hidden={problemTab !== 'solution'}
+              tabIndex={0}
+              className="min-h-0 flex-1 overflow-y-auto px-5 py-4"
+            >
+              {solutionOpened && <ProblemSolution key={problemId} problemId={problemId} initialBlocks={initialSolution} initialCards={solutionCards} />}
+            </div>
           </section>
 
           <div
@@ -394,7 +440,7 @@ export function SolveWorkspace({
                     onClick={() => setCollapsed(false)}
                     className="hidden cursor-pointer rounded-lg border border-panel-border px-2.5 py-1 text-xs text-muted transition-colors hover:border-slate-500 hover:text-slate-200 lg:block"
                   >
-                    Show description ›
+                    Show problem ›
                   </button>
                 )}
                 <div className="ml-auto flex items-center gap-2">

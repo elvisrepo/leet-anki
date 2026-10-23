@@ -74,6 +74,7 @@ export function JournalEditor({
   cards,
   actions,
   focusBlockId,
+  solution = false,
 }: {
   entryDate: string;
   title: string;
@@ -81,6 +82,7 @@ export function JournalEditor({
   cards: Record<number, ProblemCard>;
   actions: JournalEditorActions;
   focusBlockId?: string | null;
+  solution?: boolean;
 }) {
   const [embedOpen, setEmbedOpen] = useState(false);
   const [embedUrl, setEmbedUrl] = useState('');
@@ -189,7 +191,7 @@ export function JournalEditor({
         }
       }}
     >
-      <div>
+      {!solution && <div>
         <input
           value={title}
           onChange={(e) => actions.setTitle(e.target.value)}
@@ -207,12 +209,13 @@ export function JournalEditor({
           </button>
           {notice && <span className="text-amber-400">{notice}</span>}
         </div>
-      </div>
+      </div>}
+      {solution && notice && <p role="status" className="text-xs text-amber-400">{notice}</p>}
 
       <div className="space-y-3">
         {blocks.length === 0 && (
           <p className="rounded-lg border border-dashed border-panel-border px-4 py-6 text-center text-sm text-muted">
-            Empty entry — add a text block below, or paste a screenshot anywhere on this page.
+            {solution ? 'Add a block to write your solution, or paste a screenshot.' : 'Empty entry — add a text block below, or paste a screenshot anywhere on this page.'}
           </p>
         )}
 

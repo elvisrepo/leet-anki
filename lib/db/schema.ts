@@ -195,6 +195,21 @@ export const problemDescriptions = pgTable('problem_descriptions', {
   fetchedAt: timestamp('fetched_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** Public LeetCode editorial cache, fetched only when the Solution tab is opened. */
+export const problemSolutions = pgTable('problem_solutions', {
+  problemId: integer('problem_id').primaryKey().references(() => problems.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  content: text('content').notNull(),
+  fetchedAt: timestamp('fetched_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** User-authored solution documents share the journal block model. */
+export const problemSolutionNotes = pgTable('problem_solution_notes', {
+  problemId: integer('problem_id').primaryKey().references(() => problems.id, { onDelete: 'cascade' }),
+  blocks: jsonb('blocks').$type<JournalBlock[]>().notNull().default([]),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 /** Working Python draft for a problem's solve workspace. */
 export const problemCode = pgTable('problem_code', {
   problemId: integer('problem_id')

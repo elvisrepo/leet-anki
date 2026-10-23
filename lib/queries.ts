@@ -17,6 +17,7 @@ import {
   journalEntries,
   problemCode,
   problemDescriptions,
+  problemSolutionNotes,
   problemLists,
   problemListMemberships,
   problems,
@@ -640,6 +641,9 @@ export async function getExportPayload(): Promise<ExportPayload> {
     .from(journalEntries)
     .orderBy(asc(journalEntries.entryDate), asc(journalEntries.id));
 
+  const solutionRows = await db.select({ problemSlug: problems.slug, blocks: problemSolutionNotes.blocks, updatedAt: problemSolutionNotes.updatedAt })
+    .from(problemSolutionNotes).innerJoin(problems, eq(problemSolutionNotes.problemId, problems.id)).orderBy(asc(problems.slug));
+
   const journalAssetRows = await db
     .select({ id: journalAssets.id, mimeType: journalAssets.mimeType, bytes: journalAssets.bytes })
     .from(journalAssets)
@@ -715,6 +719,7 @@ export async function getExportPayload(): Promise<ExportPayload> {
       createdAt: r.createdAt.toISOString(),
       updatedAt: r.updatedAt.toISOString(),
     })),
+    solutionNotes: solutionRows.map((row) => ({ ...row, updatedAt: row.updatedAt.toISOString() })),
     journalAssets: Object.fromEntries(
       journalAssetRows.map((r) => [
         String(r.id),
@@ -731,6 +736,7 @@ export interface ImportResult {
   boards?: number;
   /** Undefined when the backup has no journalEntries field (existing entries untouched). */
   journalEntries?: number;
+  solutionNotes?: number;
   skippedSlugs: string[];
 }
 
@@ -844,9 +850,12 @@ export async function applyImportPayload(payload: ExportPayload): Promise<Import
     }
 
     let journalCount = 0;
-    if (payload.journalEntries !== undefined) {
-      await tx.delete(journalEntries);
-      await tx.delete(journalAssets);
+    let solutionCount = 0;
+    if (payload.journalEntries !== undefined || payload.solutionNotes !== undefined) {
+      if (payload.journalEntries !== undefined) await tx.delete(journalEntries);
+      if (payload.solutionNotes !== undefined) await tx.delete(problemSolutionNotes);
+      // Keep assets belonging to documents omitted by an older backup.
+      // Imported image references are remapped to newly allocated asset IDs.
       const assetIdMap = new Map<number, number>();
       for (const [oldId, asset] of Object.entries(payload.journalAssets ?? {})) {
         const [row] = await tx
@@ -855,7 +864,7 @@ export async function applyImportPayload(payload: ExportPayload): Promise<Import
           .returning({ id: journalAssets.id });
         assetIdMap.set(Number(oldId), row.id);
       }
-      for (const entry of payload.journalEntries) {
+      for (const entry of payload.journalEntries ?? []) {
         const blocks = entry.blocks.map((block) =>
           block.type === 'image'
             ? { ...block, assetId: assetIdMap.get(block.assetId) ?? block.assetId }
@@ -870,6 +879,14 @@ export async function applyImportPayload(payload: ExportPayload): Promise<Import
         });
         journalCount++;
       }
+      for (const note of payload.solutionNotes ?? []) {
+        const problemId = idBySlug.get(note.problemSlug);
+        if (!problemId) { skipped.add(note.problemSlug); continue; }
+        const blocks = note.blocks.map((block) => block.type === 'image'
+          ? { ...block, assetId: assetIdMap.get(block.assetId) ?? block.assetId } : block);
+        await tx.insert(problemSolutionNotes).values({ problemId, blocks, updatedAt: new Date(note.updatedAt) });
+        solutionCount++;
+      }
     }
 
     await tx
@@ -883,6 +900,7 @@ export async function applyImportPayload(payload: ExportPayload): Promise<Import
         attempts: attemptValues.length,
         ...(payload.designBoards !== undefined ? { boards } : {}),
         ...(payload.journalEntries !== undefined ? { journalEntries: journalCount } : {}),
+        ...(payload.solutionNotes !== undefined ? { solutionNotes: solutionCount } : {}),
         skippedSlugs: [...skipped],
       } satisfies ImportResult,
       removedFiles,
@@ -1197,6 +1215,17 @@ export async function saveProblemDescription(
     });
 }
 
+export async function getSolutionNotes(problemId: number): Promise<JournalBlock[]> {
+  const [row] = await db.select().from(problemSolutionNotes).where(eq(problemSolutionNotes.problemId, problemId));
+  return row?.blocks ?? [];
+}
+
+export async function saveSolutionNotes(problemId: number, blocks: JournalBlock[]): Promise<void> {
+  await db.insert(problemSolutionNotes).values({ problemId, blocks }).onConflictDoUpdate({
+    target: problemSolutionNotes.problemId, set: { blocks, updatedAt: new Date() },
+  });
+}
+
 export async function getProblemCode(problemId: number): Promise<string | null> {
   const rows = await db
     .select({ code: problemCode.code })
@@ -1373,6 +1402,11 @@ export async function deleteOrphanJournalAssets(): Promise<number> {
       select 1
       from journal_entries
       cross join lateral jsonb_array_elements(journal_entries.blocks) as b
+      where b->>'type' = 'image'
+        and (b->>'assetId')::int = journal_assets.id
+    ) and not exists (
+      select 1 from problem_solution_notes
+      cross join lateral jsonb_array_elements(problem_solution_notes.blocks) as b
       where b->>'type' = 'image'
         and (b->>'assetId')::int = journal_assets.id
     )

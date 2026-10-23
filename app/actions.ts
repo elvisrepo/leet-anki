@@ -32,6 +32,7 @@ import {
   getAttemptCode,
   getAttemptScene,
   getProblemDescription,
+  saveSolutionNotes,
   getProblemLeetcodeUrl,
   getProblemsWithProgress,
   getSettings,
@@ -423,6 +424,19 @@ export async function ensureProblemDescription(input: {
   }
 }
 
+export async function saveProblemSolutionNotes(input: { problemId: number; blocks: unknown }): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!Number.isInteger(input.problemId) || input.problemId <= 0) return { ok: false, error: 'Invalid problem id' };
+  const validated = validateBlocks(input.blocks);
+  if (!validated.ok) return validated;
+  try {
+    await saveSolutionNotes(input.problemId, validated.blocks);
+    return { ok: true };
+  } catch (error) {
+    console.error('saveProblemSolutionNotes failed', error);
+    return { ok: false, error: 'Could not save your solution. Try again.' };
+  }
+}
+
 export type SaveProblemCodeResult = { ok: true } | { ok: false; error: string };
 
 /** Autosave the Python draft typed in the solve workspace. */
@@ -651,7 +665,7 @@ export async function previewImport(raw: string): Promise<PreviewImportResult> {
 }
 
 export type ApplyImportResult =
-  | { ok: true; progress: number; attempts: number; boards?: number; journalEntries?: number; skippedSlugs: string[] }
+  | { ok: true; progress: number; attempts: number; boards?: number; journalEntries?: number; solutionNotes?: number; skippedSlugs: string[] }
   | { ok: false; errors: string[] };
 
 export async function applyImport(raw: string): Promise<ApplyImportResult> {

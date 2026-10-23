@@ -44,6 +44,7 @@ export function ImportExport() {
             (applied.journalEntries !== undefined
               ? ` and ${applied.journalEntries} journal entries`
               : '') +
+            (applied.solutionNotes !== undefined ? ` and ${applied.solutionNotes} solution documents` : '') +
             (applied.skippedSlugs.length > 0
               ? ` · skipped ${applied.skippedSlugs.length} unknown problem(s)`
               : ''),
@@ -65,7 +66,7 @@ export function ImportExport() {
         </a>
         <span className="text-xs text-muted">
           Progress, attempts (including solution code and sketches), settings and design boards —
-          keyed by problem slug; journal entries come along with their images (embedded as base64).
+          keyed by problem slug; journal entries and solution documents include their images (embedded as base64).
           Video replays stay in the local recording folder and are not included.
         </span>
       </div>
@@ -94,12 +95,14 @@ export function ImportExport() {
               {state.preview.summary.journalEntries !== undefined
                 ? `${state.preview.summary.journalEntries} journal entries · `
                 : ''}
+              {state.preview.summary.solutionNotes !== undefined ? `${state.preview.summary.solutionNotes} solution documents · ` : ''}
               timezone {state.preview.summary.settings.timezone}
             </div>
             <p className="mt-2 text-amber-300">
               Import replaces all current progress and attempts (settings included)
               {state.preview.summary.boards !== undefined ? ', design boards' : ''}
-              {state.preview.summary.journalEntries !== undefined ? ' and journal entries' : ''}.
+              {state.preview.summary.journalEntries !== undefined ? ', journal entries' : ''}
+              {state.preview.summary.solutionNotes !== undefined ? ', and solution documents' : ''}.
             </p>
             <div className="mt-3 flex items-center gap-3">
               <Button size="sm" onClick={confirmImport} disabled={pending}>

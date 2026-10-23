@@ -93,6 +93,7 @@ export interface ExportPayload {
   attempts: ExportAttemptRow[];
   designBoards?: ExportBoardRow[];
   journalEntries?: ExportJournalEntryRow[];
+  solutionNotes?: { problemSlug: string; blocks: JournalBlock[]; updatedAt: string }[];
   /** Keyed by original asset id (stringified); image blocks reference these keys. */
   journalAssets?: Record<string, ExportJournalAssetRow>;
 }
@@ -104,6 +105,7 @@ export interface ImportSummary {
   boards?: number;
   /** Undefined when the backup predates journal export (import leaves entries untouched). */
   journalEntries?: number;
+  solutionNotes?: number;
   settings: ExportSettings;
 }
 
@@ -337,6 +339,22 @@ export function validateExport(input: unknown): ValidationResult {
     }
   }
 
+  if (input.solutionNotes !== undefined) {
+    if (!Array.isArray(input.solutionNotes)) push('solutionNotes must be an array');
+    else input.solutionNotes.forEach((row: unknown, i: number) => {
+      if (!isRecord(row)) return push(`solutionNotes[${i}] must be an object`);
+      if (typeof row.problemSlug !== 'string' || !row.problemSlug) push(`solutionNotes[${i}] needs a problemSlug`);
+      if (!isIsoTimestamp(row.updatedAt)) push(`solutionNotes[${i}] needs an updatedAt timestamp`);
+      const blocks = validateBlocks(row.blocks);
+      if (!blocks.ok) return push(`solutionNotes[${i}].blocks: ${blocks.error}`);
+      for (const block of blocks.blocks) {
+        if (block.type === 'image' && (!isRecord(input.journalAssets) || !isRecord(input.journalAssets[String(block.assetId)]))) {
+          push(`solutionNotes[${i}] references missing image asset ${block.assetId}`);
+        }
+      }
+    });
+  }
+
   if (errors.length > 0) return { ok: false, errors };
   return { ok: true, payload: input as unknown as ExportPayload };
 }
@@ -358,6 +376,7 @@ export function summarize(payload: ExportPayload): ImportSummary {
     boards: payload.designBoards === undefined ? undefined : payload.designBoards.length,
     journalEntries:
       payload.journalEntries === undefined ? undefined : payload.journalEntries.length,
+    solutionNotes: payload.solutionNotes?.length,
     settings: payload.settings,
   };
 }
