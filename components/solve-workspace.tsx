@@ -63,6 +63,8 @@ interface DescriptionState {
   error: string;
 }
 
+const PROBLEM_TABS = ['description', 'solution', 'framework'] as const;
+
 export function SolveWorkspace({
   problemId,
   slug,
@@ -112,7 +114,7 @@ export function SolveWorkspace({
   const [codeOpenOverride, setCodeOpenOverride] = useState<boolean | null>(null);
   const codeOpen = codeOpenOverride ?? storedCodeOpen !== '0';
   const [solutionOpened, setSolutionOpened] = useState(false);
-  const [problemTab, setProblemTab] = useState<'description' | 'solution'>('description');
+  const [problemTab, setProblemTab] = useState<(typeof PROBLEM_TABS)[number]>('description');
   const [collapsed, setCollapsed] = useState(false);
   const [mobileView, setMobileView] = useState<'description' | 'board' | 'code'>('description');
   const [showLog, setShowLog] = useState(false);
@@ -223,7 +225,6 @@ export function SolveWorkspace({
         <span className="text-xs text-muted">{topicName}</span>
 
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          <InterviewFramework />
           <SolveTimer
             key={`timer-${problemId}`}
             ref={timerRef}
@@ -308,9 +309,9 @@ export function SolveWorkspace({
               !collapsed && 'lg:mr-3',
             )}
           >
-            <div className="flex items-center justify-between gap-2 border-b border-panel-border px-4 py-2">
+            <div className="flex items-center justify-between gap-2 border-b border-panel-border px-3 py-2">
               <div role="tablist" aria-label="Problem information tabs" className="flex min-w-0 items-center gap-3">
-                {(['description', 'solution'] as const).map((tab) => (
+                {PROBLEM_TABS.map((tab) => (
                   <button
                     key={tab}
                     id={`problem-${tab}-tab`}
@@ -323,7 +324,10 @@ export function SolveWorkspace({
                     onKeyDown={(event) => {
                       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
                       event.preventDefault();
-                      const next = event.key === 'Home' ? 'description' : event.key === 'End' ? 'solution' : tab === 'description' ? 'solution' : 'description';
+                      const index = PROBLEM_TABS.indexOf(tab);
+                      const next = event.key === 'Home' ? PROBLEM_TABS[0]
+                        : event.key === 'End' ? PROBLEM_TABS[PROBLEM_TABS.length - 1]
+                        : PROBLEM_TABS[(index + (event.key === 'ArrowRight' ? 1 : -1) + PROBLEM_TABS.length) % PROBLEM_TABS.length];
                       if (next === 'solution') setSolutionOpened(true);
                       setProblemTab(next);
                       document.getElementById(`problem-${next}-tab`)?.focus();
@@ -406,6 +410,16 @@ export function SolveWorkspace({
               className="min-h-0 flex-1 overflow-y-auto px-5 py-4"
             >
               {solutionOpened && <ProblemSolution key={problemId} problemId={problemId} initialBlocks={initialSolution} initialCards={solutionCards} />}
+            </div>
+            <div
+              id="problem-framework-panel"
+              role="tabpanel"
+              aria-labelledby="problem-framework-tab"
+              hidden={problemTab !== 'framework'}
+              tabIndex={0}
+              className="min-h-0 flex-1 overflow-hidden"
+            >
+              <InterviewFramework />
             </div>
           </section>
 
