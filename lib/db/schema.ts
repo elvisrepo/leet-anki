@@ -292,3 +292,29 @@ export const knowledgeIndexState = pgTable('knowledge_index_state', {
   epoch: text('epoch').notNull().default(sql`gen_random_uuid()::text`),
   revision: bigint('revision', { mode: 'bigint' }).notNull().default(sql`0`),
 });
+
+/** Learning resources keep source files separate from notes and annotations. */
+export const studyResources = pgTable('study_resources', {
+  id: text('id').primaryKey(), title: text('title').notNull(), topic: text('topic').notNull().default(''),
+  kind: text('kind').$type<import('../study').StudyKind>().notNull(), sourceUrl: text('source_url'),
+  fileName: text('file_name'), byteSize: integer('byte_size').notNull().default(0), pageCount: integer('page_count'),
+  lastUnitId: text('last_unit_id'),
+  outlineImported: boolean('outline_imported').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+export const studyUnits = pgTable('study_units', {
+  id: text('id').primaryKey(), resourceId: text('resource_id').notNull().references(() => studyResources.id, { onDelete: 'cascade' }),
+  parentId: text('parent_id'), title: text('title').notNull(), sortOrder: integer('sort_order').notNull().default(0),
+  pageStart: integer('page_start'), pageEnd: integer('page_end'), sourceUrl: text('source_url'),
+  lastPage: integer('last_page').notNull().default(1), lastSeconds: integer('last_seconds').notNull().default(0),
+  lastVideoId: text('last_video_id'),
+  completed: boolean('completed').notNull().default(false), blocks: jsonb('blocks').$type<JournalBlock[]>().notNull().default([]),
+  tags: text('tags').array().notNull().default([]), updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [index('study_units_resource_idx').on(table.resourceId)]);
+export const studyAnnotations = pgTable('study_annotations', {
+  id: text('id').primaryKey(), resourceId: text('resource_id').notNull().references(() => studyResources.id, { onDelete: 'cascade' }),
+  unitId: text('unit_id').notNull().references(() => studyUnits.id, { onDelete: 'cascade' }),
+  page: integer('page').notNull(), text: text('text').notNull().default(''), comment: text('comment').notNull().default(''), color: text('color').notNull().default('#facc15'),
+  kind: text('kind').$type<'annotation' | 'bookmark'>().notNull().default('annotation'), data: jsonb('data').$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [index('study_annotations_resource_idx').on(table.resourceId)]);

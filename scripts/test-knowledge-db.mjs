@@ -22,13 +22,15 @@ try {
   await migrate(drizzle(client), { migrationsFolder: fileURLToPath(new URL('../drizzle', import.meta.url)) });
   await client.end();
   client = undefined;
-  const result = spawnSync(process.execPath, ['node_modules/vitest/vitest.mjs', 'run', 'tests/knowledge-db.test.ts'], {
+  for (const testFile of ['tests/knowledge-db.test.ts', 'tests/study-db.test.ts']) {
+  const result = spawnSync(process.execPath, ['node_modules/vitest/vitest.mjs', 'run', testFile], {
     cwd: root,
     env: { ...process.env, DATABASE_URL: url.toString(), KNOWLEDGE_ISOLATED_DB: '1' },
     stdio: 'inherit',
   });
   if (result.error) throw result.error;
-  process.exitCode = result.status ?? 1;
+  if (result.status !== 0) { process.exitCode = result.status ?? 1; break; }
+  }
 } finally {
   if (client) await client.end();
   if (created) await admin.unsafe(`drop database "${name}" with (force)`);

@@ -1,6 +1,6 @@
 import { and, asc, eq } from 'drizzle-orm';
 import { db } from './db/client';
-import { journalEntries, knowledgeNotes, knowledgeFolders, problemSolutionNotes } from './db/schema';
+import { journalEntries, knowledgeNotes, knowledgeFolders, problemSolutionNotes, studyUnits } from './db/schema';
 import { linkWikiMarkdown, type KnowledgeDocument } from './knowledge';
 import { flushKnowledgeIndex, getKnowledgeHeaders, knowledgeSnapshot, readKnowledgeSources, wikiSourceIds } from './knowledge-index';
 import type { JournalBlock } from './journal';
@@ -43,6 +43,7 @@ export async function pinWikiReferences(targets?: string[]): Promise<void> {
     const [kind, id] = document.id.split(':');
     if (kind === 'note') await db.update(knowledgeNotes).set({ blocks }).where(and(eq(knowledgeNotes.id, id), eq(knowledgeNotes.blocks, before)));
     if (kind === 'journal') await db.update(journalEntries).set({ blocks }).where(and(eq(journalEntries.id, Number(id)), eq(journalEntries.blocks, before)));
+    if (kind === 'study') await db.update(studyUnits).set({ blocks }).where(and(eq(studyUnits.id, id), eq(studyUnits.blocks, before)));
     if (kind === 'solution') await db.update(problemSolutionNotes).set({ blocks }).where(and(eq(problemSolutionNotes.problemId, Number(id)), eq(problemSolutionNotes.blocks, before)));
   }
   await flushKnowledgeIndex();

@@ -1,5 +1,5 @@
 import { fromMarkdown } from 'mdast-util-from-markdown';
-import { wikiReferences, type KnowledgeDocument } from './knowledge';
+import { canonicalDocumentHref, wikiReferences, type KnowledgeDocument } from './knowledge';
 import type { JournalBlock } from './journal';
 
 export interface DocumentReference { kind: 'wiki' | 'href' | 'problem'; target: string }
@@ -15,7 +15,7 @@ export function extractDocumentReferences(blocks: JournalBlock[]): DocumentRefer
     if (block.type !== 'text') continue;
     for (const ref of wikiReferences(block.text)) add('wiki', ref.target);
     const walk = (node: { type: string; url?: string; children?: unknown[] }) => {
-      if (node.type === 'link' && node.url && /^\/(notes|journal|problems)\//.test(node.url)) add('href', node.url);
+      if (node.type === 'link' && node.url && /^\/(notes|journal|problems|study)\//.test(node.url)) add('href', canonicalDocumentHref(node.url));
       for (const child of node.children ?? []) walk(child as Parameters<typeof walk>[0]);
     };
     walk(fromMarkdown(block.text));
@@ -51,7 +51,7 @@ export function parseKnowledgeCursor(cursor?: string | null) {
   return match ? { epoch: match[1], revision: BigInt(match[2]) } : null;
 }
 export function sortKnowledgeDocuments(documents: KnowledgeDocument[]): KnowledgeDocument[] {
-  const order = { note: 0, journal: 1, solution: 2, problem: 3 };
+  const order = { note: 0, journal: 1, solution: 2, problem: 3, study: 4 };
   return documents.sort((a, b) => order[a.kind] - order[b.kind] || b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id));
 }
 /** Keep object identities for documents untouched by a delta. */

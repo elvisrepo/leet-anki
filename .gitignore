@@ -57,3 +57,6 @@ __pycache__/
 /public/python-language/
 
 /public/monaco/
+
+# Generated, self-hosted PDF reader and worker assets
+/public/pdf-reader/

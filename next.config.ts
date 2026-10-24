@@ -7,7 +7,7 @@ const nextConfig: NextConfig = {
   cacheComponents: false,
   // A journal/note can contain up to 10 MB of JSON, including drawing image data.
   // Leave room for Server Action encoding; domain validators retain their limits.
-  experimental: { serverActions: { bodySizeLimit: '12mb' } },
+  experimental: { serverActions: { bodySizeLimit: '12mb' }, proxyClientMaxBodySize: '550mb' },
   turbopack: {
     rules: {
       "*.css": {

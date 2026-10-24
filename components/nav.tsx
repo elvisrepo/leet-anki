@@ -7,6 +7,7 @@ import { cn } from '@/lib/cn';
 
 const LINKS = [
   { href: '/', label: 'Dashboard', icon: 'grid' },
+  { href: '/study', label: 'Study', icon: 'book' },
   { href: '/journal', label: 'Journal', icon: 'book' },
   { href: '/notes', label: 'Notes', icon: 'book' },
   { href: '/problems', label: 'Problems', icon: 'list' },

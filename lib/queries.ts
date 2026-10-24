@@ -1,3 +1,5 @@
+import { exportStudy, prepareStudyRestore, restoreStudy } from './study-backup-storage';
+import { deleteStudyFile } from './study-storage';
 import { flushKnowledgeIndex } from './knowledge-index';
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lt, sql, type SQL } from 'drizzle-orm';
 import type { DateStr } from './dates';
@@ -668,6 +670,7 @@ export async function getExportPayload(): Promise<ExportPayload> {
   };
 
   return {
+    study: await exportStudy(),
     version: 1,
     exportedAt: new Date().toISOString(),
     settings: {
@@ -744,6 +747,7 @@ export async function getExportPayload(): Promise<ExportPayload> {
 }
 
 export interface ImportResult {
+  studyResources?: number;
   progress: number;
   attempts: number;
   /** Undefined when the backup has no designBoards field (existing boards untouched). */
@@ -756,6 +760,7 @@ export interface ImportResult {
 }
 
 export async function applyImportPayload(payload: ExportPayload): Promise<ImportResult> {
+  const staged = payload.study ? await prepareStudyRestore(payload.study) : null;
   const imported = await db.transaction(async (tx) => {
     const problemRows = await tx.select({ id: problems.id, slug: problems.slug }).from(problems);
     const idBySlug = new Map(problemRows.map((r) => [r.slug, r.id]));
@@ -864,15 +869,16 @@ export async function applyImportPayload(payload: ExportPayload): Promise<Import
       }
     }
 
+    const assetIdMap = new Map<number, number>();
+    let removedStudyFiles: string[] = [];
     let journalCount = 0;
     let solutionCount = 0;
-    if (payload.journalEntries !== undefined || payload.solutionNotes !== undefined || payload.knowledgeNotes !== undefined) {
+    if (payload.journalEntries !== undefined || payload.solutionNotes !== undefined || payload.knowledgeNotes !== undefined || payload.study !== undefined) {
       if (payload.journalEntries !== undefined) await tx.delete(journalEntries);
       if (payload.solutionNotes !== undefined) await tx.delete(problemSolutionNotes);
       if (payload.knowledgeNotes !== undefined) await tx.delete(knowledgeNotes);
       // Keep assets belonging to documents omitted by an older backup.
       // Imported image references are remapped to newly allocated asset IDs.
-      const assetIdMap = new Map<number, number>();
       for (const [oldId, asset] of Object.entries(payload.journalAssets ?? {})) {
         const [row] = await tx
           .insert(journalAssets)
@@ -911,6 +917,7 @@ export async function applyImportPayload(payload: ExportPayload): Promise<Import
       }
       if (payload.journalEntries !== undefined) await tx.execute(sql`select setval(pg_get_serial_sequence('journal_entries', 'id'), coalesce((select max(id) from journal_entries), 1), exists(select 1 from journal_entries))`);
     }
+    if (staged) removedStudyFiles = await restoreStudy(tx, staged, assetIdMap);
     if (payload.knowledgeFolders !== undefined) {
       await tx.delete(knowledgeFolders);
       for (const path of payload.knowledgeFolders) await tx.insert(knowledgeFolders).values({ path }).onConflictDoNothing();
@@ -924,6 +931,7 @@ export async function applyImportPayload(payload: ExportPayload): Promise<Import
 
     return {
       result: {
+        ...(payload.study ? { studyResources: payload.study.resources.length } : {}),
         progress: progressValues.length,
         attempts: attemptValues.length,
         ...(payload.designBoards !== undefined ? { boards } : {}),
@@ -932,12 +940,13 @@ export async function applyImportPayload(payload: ExportPayload): Promise<Import
         ...(payload.knowledgeNotes !== undefined ? { knowledgeNotes: payload.knowledgeNotes.length } : {}),
         skippedSlugs: [...skipped],
       } satisfies ImportResult,
-      removedFiles,
+      removedFiles, removedStudyFiles,
     };
-  });
+  }).catch(async (error) => { if (staged) await Promise.all(staged.stagedFiles.map((file) => deleteStudyFile(file))); throw error; });
 
   try {
     await deleteRecordingFiles(imported.removedFiles);
+    await Promise.all(imported.removedStudyFiles.map((file) => deleteStudyFile(file)));
   } catch (error) {
     console.error('Could not remove old recording files after import', error);
   }
@@ -1455,7 +1464,7 @@ export async function deleteOrphanJournalAssets(): Promise<number> {
       select 1 from knowledge_notes
       cross join lateral jsonb_array_elements(knowledge_notes.blocks) as b
       where b->>'type' = 'image' and (b->>'assetId')::int = journal_assets.id
-    )
+    ) and not exists (select 1 from study_units cross join lateral jsonb_array_elements(study_units.blocks) as b where b->>'type' = 'image' and (b->>'assetId')::int = journal_assets.id)
   `)) as unknown as { count?: number };
   return Number(result.count ?? 0);
 }

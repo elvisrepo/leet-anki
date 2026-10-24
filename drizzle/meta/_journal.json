@@ -141,6 +141,20 @@
       "when": 1792839194976,
       "tag": "0019_lying_luke_cage",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1792842878565,
+      "tag": "0020_nostalgic_the_professor",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1792852062616,
+      "tag": "0021_funny_sheva_callister",
+      "breakpoints": true
     }
   ]
 }

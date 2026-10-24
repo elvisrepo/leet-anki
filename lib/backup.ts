@@ -1,3 +1,5 @@
+import type { StudyBackup } from './study';
+import { validateStudyBackup } from './study-backup';
 /**
  * Export/import payload for JSON backup (T304).
  * Pure validation + shaping — no I/O, safe to unit test.
@@ -90,6 +92,7 @@ export interface ExportJournalAssetRow {
 }
 
 export interface ExportPayload {
+  study?: StudyBackup;
   version: 1;
   exportedAt: string;
   settings: ExportSettings;
@@ -105,6 +108,8 @@ export interface ExportPayload {
 }
 
 export interface ImportSummary {
+  studyResources?: number;
+  studyUnits?: number;
   progress: number;
   attempts: number;
   /** Undefined when the backup predates design boards (import leaves existing boards untouched). */
@@ -392,6 +397,7 @@ export function validateExport(input: unknown): ValidationResult {
     }
   }
 
+  if (input.study !== undefined) for (const error of validateStudyBackup(input.study, input.journalAssets)) push(error);
   if (errors.length > 0) return { ok: false, errors };
   return { ok: true, payload: input as unknown as ExportPayload };
 }
@@ -408,6 +414,8 @@ export function parseAndValidate(raw: string): ValidationResult {
 
 export function summarize(payload: ExportPayload): ImportSummary {
   return {
+    studyResources: payload.study?.resources.length,
+    studyUnits: payload.study?.units.length,
     progress: payload.progress.length,
     attempts: payload.attempts.length,
     boards: payload.designBoards === undefined ? undefined : payload.designBoards.length,

@@ -1,6 +1,6 @@
 import { and, arrayOverlaps, eq, gt, inArray, like, or, sql } from 'drizzle-orm';
 import { db } from './db/client';
-import { knowledgeDocumentIndex as catalog, knowledgeIndexDirty as dirty, knowledgeIndexState as state, knowledgeNotes, journalEntries, problemSolutionNotes, problems } from './db/schema';
+import { knowledgeDocumentIndex as catalog, knowledgeIndexDirty as dirty, knowledgeIndexState as state, knowledgeNotes, journalEntries, problemSolutionNotes, problems, studyUnits, studyResources } from './db/schema';
 import { blockSearchText, type KnowledgeDocument, type DocumentKind } from './knowledge';
 import { documentResolver, extractDocumentReferences, parseKnowledgeCursor, referenceKeys, sortKnowledgeDocuments, type DocumentReference, type KnowledgeDelta } from './knowledge-index-model';
 import type { JournalBlock } from './journal';
@@ -12,12 +12,14 @@ const numericIds = (ids: string[], prefix: string) => ids.filter((id) => id.star
 /** Only requested source rows are read; graph/search requests never read block bodies. */
 export async function readKnowledgeSources(tx: Transaction | typeof db, ids: string[]): Promise<SourceDocument[]> {
   const noteIds = ids.filter((id) => id.startsWith('note:')).map((id) => id.slice(5));
+  const unitIds = ids.filter((id) => id.startsWith('study:')).map((id) => id.slice(6));
   const journalIds = numericIds(ids, 'journal:'), solutionIds = numericIds(ids, 'solution:'), problemIds = numericIds(ids, 'problem:');
-  const [notes, journals, solutions, entries] = await Promise.all([
+  const [notes, journals, solutions, entries, units] = await Promise.all([
     noteIds.length ? tx.select().from(knowledgeNotes).where(inArray(knowledgeNotes.id, noteIds)) : [],
     journalIds.length ? tx.select().from(journalEntries).where(inArray(journalEntries.id, journalIds)) : [],
     solutionIds.length ? tx.select({ id: problemSolutionNotes.problemId, blocks: problemSolutionNotes.blocks, updatedAt: problemSolutionNotes.updatedAt, title: problems.title, slug: problems.slug, tags: problems.patternTags }).from(problemSolutionNotes).innerJoin(problems, eq(problems.id, problemSolutionNotes.problemId)).where(inArray(problemSolutionNotes.problemId, solutionIds)) : [],
     problemIds.length ? tx.select({ id: problems.id, title: problems.title, slug: problems.slug, tags: problems.patternTags, description: problems.description }).from(problems).where(inArray(problems.id, problemIds)) : [],
+    unitIds.length ? tx.select({ id: studyUnits.id, resourceId: studyUnits.resourceId, title: studyUnits.title, blocks: studyUnits.blocks, tags: studyUnits.tags, updatedAt: studyUnits.updatedAt, resourceTitle: studyResources.title, topic: studyResources.topic }).from(studyUnits).innerJoin(studyResources, eq(studyResources.id, studyUnits.resourceId)).where(inArray(studyUnits.id, unitIds)) : [],
   ]);
   const create = (id: string, kind: DocumentKind, title: string, href: string, blocks: JournalBlock[], updatedAt = '', folder = '', tags: string[] = [], searchText = blockSearchText(blocks)): SourceDocument => ({ document: { id, kind, title, href, folder, tags, searchText, updatedAt, outgoing: [], unresolved: [] }, blocks });
   return [
@@ -25,6 +27,7 @@ export async function readKnowledgeSources(tx: Transaction | typeof db, ids: str
     ...journals.map((row) => create(`journal:${row.id}`, 'journal', row.title || `Journal · ${row.entryDate}`, `/journal/${row.id}`, row.blocks, row.updatedAt.toISOString(), '', row.tags)),
     ...solutions.map((row) => create(`solution:${row.id}`, 'solution', `${row.title} · Solution`, `/problems/${row.slug}/solve?tab=solution`, row.blocks, row.updatedAt.toISOString(), '', row.tags)),
     ...entries.map((row) => create(`problem:${row.id}`, 'problem', row.title, `/problems/${row.slug}`, [], '', '', row.tags, row.description ?? '')),
+    ...units.map((row) => create(`study:${row.id}`, 'study', `${row.resourceTitle} · ${row.title}`, `/study/${row.resourceId}?unit=${row.id}`, row.blocks, row.updatedAt.toISOString(), '', row.tags, [blockSearchText(row.blocks), row.topic].filter(Boolean).join('\n'))),
   ];
 }
 function toDocument(row: Pick<typeof catalog.$inferSelect, 'id' | 'kind' | 'title' | 'href' | 'folder' | 'tags' | 'searchText' | 'sourceUpdatedAt' | 'outgoing' | 'unresolved'>, includeSearch = false): KnowledgeDocument {

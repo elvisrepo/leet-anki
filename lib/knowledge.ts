@@ -1,7 +1,7 @@
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import type { JournalBlock } from './journal';
 
-export type DocumentKind = 'note' | 'journal' | 'solution' | 'problem';
+export type DocumentKind = 'note' | 'journal' | 'solution' | 'problem' | 'study';
 export interface KnowledgeDocument {
   id: string;
   title: string;
@@ -57,6 +57,12 @@ export function linkWikiMarkdown(markdown: string, documents: KnowledgeDocument[
   return result;
 }
 
+/** Page/timestamp references still point to the same chapter document in the link graph. */
+export function canonicalDocumentHref(href: string): string {
+  if (!href.startsWith('/study/')) return href;
+  try { const url = new URL(href, 'http://study.local'); const unit = url.searchParams.get('unit'); return unit ? `${url.pathname}?unit=${encodeURIComponent(unit)}` : url.pathname; } catch { return href; }
+}
+
 export function documentLinks(blocks: JournalBlock[], documents: KnowledgeDocument[]): { outgoing: string[]; unresolved: string[] } {
   const outgoing = new Set<string>();
   const unresolved = new Set<string>();
@@ -70,8 +76,8 @@ export function documentLinks(blocks: JournalBlock[], documents: KnowledgeDocume
     }
     const walk = (node: { type: string; url?: string; children?: unknown[] }) => {
       if (node.type === 'link' && node.url) {
-        if (byHref.has(node.url)) outgoing.add(byHref.get(node.url)!);
-        else if (/^\/(notes|journal|problems)\//.test(node.url)) unresolved.add(node.url);
+        if (byHref.has(canonicalDocumentHref(node.url))) outgoing.add(byHref.get(canonicalDocumentHref(node.url))!);
+        else if (/^\/(notes|journal|problems|study)\//.test(node.url)) unresolved.add(node.url);
       }
       for (const child of node.children ?? []) walk(child as Parameters<typeof walk>[0]);
     };

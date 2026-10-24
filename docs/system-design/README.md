@@ -6,6 +6,8 @@
 
 [Journal workspace](journal-workspace.md) covers timeline organization, tags, pins, navigation, and autosave.
 
+[Study workspace](study-workspace.md) documents PDF books, video/course resources, chapter notes, annotations, source references, and PDF-inclusive JSON backups.
+
 | View | Scope |
 | --- | --- |
 | `C1-SystemContext` | Learner, maintainer, application, and external integrations |

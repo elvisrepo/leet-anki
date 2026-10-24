@@ -107,7 +107,7 @@ export async function ensureWikiNote(target: string): Promise<{ ok: true; href: 
     const existing = resolveDocument(title, documents);
     if (existing) return { ok: true, href: existing.href };
     if (documents.filter((doc) => doc.title.toLocaleLowerCase() === title.toLocaleLowerCase()).length > 1) return { ok: false, error: 'Several documents have that title. Choose one using [[ autocomplete.' };
-    if (/^(note:|journal:|solution:|problem:|\/)/.test(title)) return { ok: false, error: 'That document no longer exists. Choose another note.' };
+    if (/^(note:|journal:|solution:|problem:|study:|\/)/.test(title)) return { ok: false, error: 'That document no longer exists. Choose another note.' };
     const id = await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${title.toLocaleLowerCase()}, 0))`);
       const rows = await tx.select({ id: knowledgeNotes.id }).from(knowledgeNotes).where(sql`lower(${knowledgeNotes.title}) = ${title.toLocaleLowerCase()}`);

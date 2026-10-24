@@ -1,0 +1,86 @@
+import { and, asc, eq, sql } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
+import { db } from './db/client';
+import { studyResources, studyUnits, studyAnnotations } from './db/schema';
+import { canonicalizeDocumentBlocks, pinWikiReferences } from './knowledge-queries';
+import { flushKnowledgeIndex } from './knowledge-index';
+import { normalizeTags } from './knowledge';
+import { MAX_PDF_BYTES, orderedStudyUnits, safeSourceUrl, youtubeId, youtubePlaylistId, type StudyKind, type StudyResource, type StudyUnit, type StudyAnnotation } from './study';
+import { validateBlocks } from './journal';
+const resourceDto = (row: typeof studyResources.$inferSelect): StudyResource => ({ ...row, createdAt: row.createdAt.toISOString() });
+const unitDto = (row: typeof studyUnits.$inferSelect): StudyUnit => ({ ...row, updatedAt: row.updatedAt.toISOString() });
+export async function listStudyResources() { return (await db.select().from(studyResources).orderBy(asc(studyResources.topic), asc(studyResources.title))).map(resourceDto); }
+export async function getStudyResource(id: string) { const [row] = await db.select().from(studyResources).where(eq(studyResources.id, id)); return row ? resourceDto(row) : null; }
+export async function listStudyUnits(resourceId: string) {
+  const rows = await db.select({ id: studyUnits.id, resourceId: studyUnits.resourceId, parentId: studyUnits.parentId, title: studyUnits.title, sortOrder: studyUnits.sortOrder, pageStart: studyUnits.pageStart, pageEnd: studyUnits.pageEnd, sourceUrl: studyUnits.sourceUrl, lastPage: studyUnits.lastPage, lastSeconds: studyUnits.lastSeconds, lastVideoId: studyUnits.lastVideoId, completed: studyUnits.completed, tags: studyUnits.tags, updatedAt: studyUnits.updatedAt }).from(studyUnits).where(eq(studyUnits.resourceId, resourceId)).orderBy(asc(studyUnits.sortOrder));
+  return rows.map((row) => ({ ...row, updatedAt: row.updatedAt.toISOString() }));
+}
+export async function getStudyUnit(id: string, resourceId?: string) { const [row] = await db.select().from(studyUnits).where(and(eq(studyUnits.id, id), resourceId ? eq(studyUnits.resourceId, resourceId) : undefined)); return row ? unitDto(row) : null; }
+export async function listStudyAnnotations(resourceId: string): Promise<StudyAnnotation[]> { return (await db.select().from(studyAnnotations).where(eq(studyAnnotations.resourceId, resourceId)).orderBy(asc(studyAnnotations.page), asc(studyAnnotations.createdAt))).map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })); }
+export async function createStudyResource(input: { title: string; topic?: string; kind: StudyKind; sourceUrl?: string; fileName?: string; byteSize?: number }) {
+  const title = input.title.trim(); if (!title || title.length > 200) throw new Error('Choose a title up to 200 characters');
+  if (!['pdf', 'youtube', 'external'].includes(input.kind)) throw new Error('Invalid material type');
+  if (input.kind === 'pdf' && (!input.fileName || !/^[a-f0-9-]{36}\.pdf$/i.test(input.fileName) || !Number.isSafeInteger(input.byteSize) || !input.byteSize || input.byteSize > MAX_PDF_BYTES)) throw new Error('Upload a PDF before creating a book');
+  const sourceUrl = input.sourceUrl ? safeSourceUrl(input.sourceUrl) : null;
+  if (input.kind !== 'pdf' && !sourceUrl) throw new Error('Enter an http or https course URL');
+  if (input.kind === 'youtube' && !youtubeId(sourceUrl!) && !youtubePlaylistId(sourceUrl!)) throw new Error('Enter a YouTube video or playlist URL');
+  const id = randomUUID(), unitId = randomUUID();
+  await db.transaction(async (tx) => {
+    await tx.insert(studyResources).values({ id, title, topic: input.topic?.trim().slice(0, 100) ?? '', kind: input.kind, sourceUrl, fileName: input.fileName ?? null, byteSize: input.byteSize ?? 0 });
+    await tx.insert(studyUnits).values({ id: unitId, resourceId: id, title: input.kind === 'pdf' ? 'Book notes' : 'Course notes', sortOrder: -1 });
+  });
+  await flushKnowledgeIndex(); return { id, unitId };
+}
+export async function saveStudyBlocks(id: string, input: { blocks: unknown; tags: string[] }) {
+  const valid = validateBlocks(input.blocks); if (!valid.ok) throw new Error(valid.error);
+  if (!Array.isArray(input.tags) || input.tags.some((tag) => typeof tag !== 'string')) throw new Error('Invalid tags');
+  const blocks = await canonicalizeDocumentBlocks(valid.blocks);
+  const rows = await db.update(studyUnits).set({ blocks, tags: normalizeTags(input.tags), updatedAt: new Date() }).where(eq(studyUnits.id, id)).returning({ id: studyUnits.id });
+  if (!rows.length) throw new Error('Study notes no longer exist'); await flushKnowledgeIndex();
+}
+export async function editStudyUnit(resourceId: string, input: { id?: string; title: string; parentId: string | null; pageStart: number | null; pageEnd: number | null; sourceUrl: string | null }) {
+  const resource = await getStudyResource(resourceId); if (!resource) throw new Error('Material no longer exists');
+  const units = await listStudyUnits(resourceId), title = input.title.trim();
+  if (!title || title.length > 200) throw new Error('Choose a title up to 200 characters');
+  if (input.id && !units.some((unit) => unit.id === input.id)) throw new Error('Chapter or lesson no longer exists');
+  if (input.parentId && !units.some((unit) => unit.id === input.parentId)) throw new Error('Choose a module in this material');
+  const seen = new Set(input.id ? [input.id] : []); let parent = input.parentId;
+  while (parent) { if (seen.has(parent)) throw new Error('A chapter cannot be placed inside itself'); seen.add(parent); if (seen.size > 33) throw new Error('Keep the hierarchy under 32 levels'); parent = units.find((unit) => unit.id === parent)?.parentId ?? null; }
+  for (const page of [input.pageStart, input.pageEnd]) if (page !== null && (!Number.isSafeInteger(page) || page < 1 || (resource.pageCount && page > resource.pageCount))) throw new Error('Choose a page within the PDF');
+  if (input.pageStart && input.pageEnd && input.pageStart > input.pageEnd) throw new Error('End page must follow the start page');
+  const sourceUrl = input.sourceUrl ? safeSourceUrl(input.sourceUrl) : null;
+  if (input.sourceUrl && !sourceUrl) throw new Error('Enter an http or https lesson URL');
+  if (resource.kind === 'youtube' && sourceUrl && !youtubeId(sourceUrl) && !youtubePlaylistId(sourceUrl)) throw new Error('Enter a YouTube video or playlist URL');
+  const candidate = units.map((unit) => ({ ...unit, parentId: unit.id === input.id ? input.parentId : unit.parentId }));
+  const tree = input.id ? candidate : [...candidate, { id: 'pending', parentId: input.parentId, sortOrder: 0 }];
+  if (orderedStudyUnits(tree).length !== tree.length) throw new Error('Keep the hierarchy under 32 levels');
+  const before = units.find((unit) => unit.id === input.id);
+  if (before && before.title !== title) await pinWikiReferences([`${resource.title} · ${before.title}`]);
+  const values = { title, parentId: input.parentId, pageStart: input.pageStart, pageEnd: input.pageEnd, sourceUrl, updatedAt: new Date() };
+  const id = input.id ?? randomUUID();
+  if (input.id) await db.update(studyUnits).set(values).where(and(eq(studyUnits.id, id), eq(studyUnits.resourceId, resourceId)));
+  else await db.insert(studyUnits).values({ ...values, id, resourceId, sortOrder: Math.max(0, ...units.map((unit) => unit.sortOrder)) + 1 });
+  await flushKnowledgeIndex(); return id;
+}
+export async function initializeStudyPdf(resourceId: string, pageCount: number, outline: { title: string; page: number; parent: number | null }[]) {
+  if (!Number.isSafeInteger(pageCount) || pageCount < 1 || pageCount > 100000 || !Array.isArray(outline) || outline.length > 1000) throw new Error('Invalid PDF outline');
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${resourceId}, 1))`);
+    const [resource] = await tx.select().from(studyResources).where(eq(studyResources.id, resourceId));
+    if (!resource || resource.kind !== 'pdf') throw new Error('PDF not found');
+    if (resource.outlineImported) return;
+    const existing = await tx.select({ id: studyUnits.id }).from(studyUnits).where(eq(studyUnits.resourceId, resourceId));
+    for (const [index, entry] of outline.entries()) if (typeof entry.title !== 'string' || !entry.title.trim() || !Number.isSafeInteger(entry.page) || entry.page < 1 || entry.page > pageCount || (entry.parent !== null && (!Number.isSafeInteger(entry.parent) || entry.parent < 0 || entry.parent >= index))) throw new Error('Invalid PDF outline entry');
+    const depths: number[] = []; for (const item of outline) { const depth = item.parent === null ? 0 : depths[item.parent] + 1; if (depth > 32) throw new Error('Keep the hierarchy under 32 levels'); depths.push(depth); }
+    const ids = outline.map(() => randomUUID());
+    // Preserve manual organization if chapters were already created before the PDF finished loading.
+    if (existing.length <= 1) for (const [index, item] of outline.entries()) {
+      if (typeof item.title !== 'string' || !item.title.trim() || !Number.isSafeInteger(item.page) || item.page < 1 || item.page > pageCount || (item.parent !== null && (!Number.isInteger(item.parent) || item.parent < 0 || item.parent >= index))) throw new Error('Invalid PDF outline entry');
+      const depth = (at: number): number => depths[at];
+      const next = outline.find((entry, at) => at > index && depth(at) <= depth(index) && entry.page > item.page);
+      await tx.insert(studyUnits).values({ id: ids[index], resourceId, title: item.title.trim().slice(0, 200), parentId: item.parent === null ? null : ids[item.parent], sortOrder: index, pageStart: item.page, pageEnd: next ? next.page - 1 : pageCount });
+    }
+    await tx.update(studyResources).set({ pageCount, outlineImported: true }).where(eq(studyResources.id, resourceId));
+  });
+  await flushKnowledgeIndex();
+}

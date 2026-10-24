@@ -67,7 +67,7 @@ export function DbBackup({ backups }: { backups: BackupFile[] }) {
           {pending && !restoring ? 'Backing up…' : 'Create backup'}
         </Button>
         <span className="text-xs text-muted">
-          Full Postgres dump (journal images and attempt sketches included), saved to{' '}
+          Postgres dump (journal images and attempt sketches included; uploaded PDF files are separate—use JSON export to include them), saved to{' '}
           <code className="rounded bg-white/5 px-1 py-0.5">backups/</code> on this machine. The newest
           14 are kept.
         </span>

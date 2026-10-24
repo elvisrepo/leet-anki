@@ -2,7 +2,8 @@
 
 import { useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { applyImport, previewImport } from '@/app/actions';
+import { parseAndValidate, summarize } from '@/lib/backup';
+import type { ApplyImportResult } from '@/app/actions';
 import { notifyKnowledgeChanged } from './knowledge-context';
 import { Button } from '@/components/ui';
 import type { PreviewImportResult } from '@/app/actions';
@@ -22,9 +23,11 @@ export function ImportExport() {
   function onFileChange(file: File | undefined) {
     if (!file) return;
     setResult(null);
+    if (file.size > 500_000_000) { setState({ phase: 'error', fileName: file.name, errors: ['Backup exceeds the 500 MB import limit.'] }); return; }
     file.text().then((raw) => {
       startTransition(async () => {
-        const preview = await previewImport(raw);
+        const parsed = parseAndValidate(raw);
+        const preview = parsed.ok ? { ok: true as const, summary: summarize(parsed.payload), exportedAt: parsed.payload.exportedAt } : parsed;
         if (preview.ok) {
           setState({ phase: 'previewed', fileName: file.name, raw, preview });
         } else {
@@ -37,7 +40,8 @@ export function ImportExport() {
   function confirmImport() {
     if (state.phase !== 'previewed') return;
     startTransition(async () => {
-      const applied = await applyImport(state.raw);
+      let applied: ApplyImportResult;
+      try { const response = await fetch('/api/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: state.raw }); applied = await response.json(); } catch { applied = { ok: false, errors: ['Could not upload backup. Try again.'] }; }
       if (applied.ok) {
         notifyKnowledgeChanged();
         setResult(
@@ -48,6 +52,7 @@ export function ImportExport() {
               : '') +
             (applied.solutionNotes !== undefined ? ` and ${applied.solutionNotes} solution documents` : '') +
             (applied.knowledgeNotes !== undefined ? ` and ${applied.knowledgeNotes} notes` : '') +
+            (applied.studyResources !== undefined ? ` and ${applied.studyResources} study materials` : '') +
             (applied.skippedSlugs.length > 0
               ? ` · skipped ${applied.skippedSlugs.length} unknown problem(s)`
               : ''),
@@ -70,7 +75,7 @@ export function ImportExport() {
         <span className="text-xs text-muted">
           Progress, attempts (including solution code and sketches), settings and design boards —
           keyed by problem slug; journal entries and solution documents include their images (embedded as base64).
-          Video replays stay in the local recording folder and are not included.
+          Study materials include uploaded PDFs, chapter notes, positions, and annotations. Video replays stay in the local recording folder and are not included.
         </span>
       </div>
 
@@ -100,6 +105,7 @@ export function ImportExport() {
                 : ''}
               {state.preview.summary.solutionNotes !== undefined ? `${state.preview.summary.solutionNotes} solution documents · ` : ''}
               {state.preview.summary.knowledgeNotes !== undefined ? `${state.preview.summary.knowledgeNotes} notes · ` : ''}
+              {state.preview.summary.studyResources !== undefined ? `${state.preview.summary.studyResources} study materials · ` : ''}
               timezone {state.preview.summary.settings.timezone}
             </div>
             <p className="mt-2 text-amber-300">
@@ -107,7 +113,8 @@ export function ImportExport() {
               {state.preview.summary.boards !== undefined ? ', design boards' : ''}
               {state.preview.summary.journalEntries !== undefined ? ', journal entries' : ''}
               {state.preview.summary.solutionNotes !== undefined ? ', solution documents' : ''}
-              {state.preview.summary.knowledgeNotes !== undefined ? ', and notes' : ''}.
+              {state.preview.summary.knowledgeNotes !== undefined ? ', notes' : ''}
+              {state.preview.summary.studyResources !== undefined ? ', and study materials including their files and notes' : ''}.
             </p>
             <div className="mt-3 flex items-center gap-3">
               <Button size="sm" onClick={confirmImport} disabled={pending}>

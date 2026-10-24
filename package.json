@@ -19,15 +19,17 @@
     "restore": "tsx scripts/restore.ts",
     "remind": "tsx scripts/remind.ts",
     "prepare:python-language": "node scripts/prepare-python-language.mjs",
-    "predev": "npm run prepare:python-language",
-    "prebuild": "npm run prepare:python-language",
-    "postinstall": "npm run prepare:python-language"
+    "predev": "npm run prepare:python-language && npm run prepare:pdf-reader",
+    "prebuild": "npm run prepare:python-language && npm run prepare:pdf-reader",
+    "postinstall": "npm run prepare:python-language && npm run prepare:pdf-reader",
+    "prepare:pdf-reader": "node scripts/prepare-pdf-reader.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/lang-python": "^6.2.1",
     "@codemirror/language": "^6.13.1",
     "@codemirror/state": "^6.7.6",
+    "@embedpdf/react-pdf-viewer": "2.15.1",
     "@excalidraw/excalidraw": "^0.18.1",
     "@tiptap/core": "3.32.0",
     "@tiptap/extension-image": "3.32.0",
