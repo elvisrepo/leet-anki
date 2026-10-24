@@ -240,3 +240,18 @@ export const journalAssets = pgTable('journal_assets', {
   bytes: bytea('bytes').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** Standalone notes use the journal's block/asset model and stable portable IDs. */
+export const knowledgeNotes = pgTable('knowledge_notes', {
+  id: text('id').primaryKey(),
+  title: text('title').notNull(),
+  folder: text('folder').notNull().default(''),
+  tags: text('tags').array().notNull().default([]),
+  blocks: jsonb('blocks').$type<JournalBlock[]>().notNull().default([]),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const knowledgeFolders = pgTable('knowledge_folders', {
+  path: text('path').primaryKey(),
+});

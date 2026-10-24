@@ -1,0 +1,120 @@
+'use server';
+
+import { eq, like, or, sql } from 'drizzle-orm';
+import { db } from '@/lib/db/client';
+import { knowledgeFolders, knowledgeNotes } from '@/lib/db/schema';
+import { canonicalizeDocumentBlocks, pinWikiReferences } from '@/lib/knowledge-queries';
+import { normalizeFolder, normalizeTags } from '@/lib/knowledge';
+import { validateBlocks } from '@/lib/journal';
+import { revalidatePath } from 'next/cache';
+
+export async function createNote(title = 'Untitled', folder = ''): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  try {
+    const path = normalizeFolder(folder);
+    const id = crypto.randomUUID();
+    await db.transaction(async (tx) => {
+      if (path) await tx.insert(knowledgeFolders).values({ path }).onConflictDoNothing();
+      await tx.insert(knowledgeNotes).values({ id, title: title.trim().slice(0, 200) || 'Untitled', folder: path });
+    });
+    await pinWikiReferences();
+    revalidatePath('/notes', 'layout');
+    return { ok: true, id };
+  } catch { return { ok: false, error: 'Could not create the note.' }; }
+}
+
+export async function saveNote(input: { id: string; title: string; folder: string; tags: string[]; blocks: unknown }): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (typeof input.title !== 'string' || typeof input.folder !== 'string' || !Array.isArray(input.tags) || input.tags.some((tag) => typeof tag !== 'string')) return { ok: false, error: 'Invalid note metadata.' };
+  const valid = validateBlocks(input.blocks);
+  if (!valid.ok) return valid;
+  try {
+    const folder = normalizeFolder(input.folder);
+    const [existing] = await db.select({ title: knowledgeNotes.title }).from(knowledgeNotes).where(eq(knowledgeNotes.id, input.id));
+    if (existing && existing.title !== input.title.trim()) await pinWikiReferences();
+    const blocks = await canonicalizeDocumentBlocks(valid.blocks);
+    const updated = await db.transaction(async (tx) => {
+      if (folder) await tx.insert(knowledgeFolders).values({ path: folder }).onConflictDoNothing();
+      return tx.update(knowledgeNotes).set({ title: input.title.trim().slice(0, 200) || 'Untitled', folder, tags: normalizeTags(input.tags), blocks, updatedAt: new Date() }).where(eq(knowledgeNotes.id, input.id)).returning({ id: knowledgeNotes.id });
+    });
+    if (!updated.length) return { ok: false, error: 'Note no longer exists.' };
+    revalidatePath('/notes', 'layout');
+    return { ok: true };
+  } catch (error) { return { ok: false, error: error instanceof Error && error.message.startsWith('Choose a folder path') ? error.message : 'Could not save the note. Try again.' }; }
+}
+
+export async function deleteNote(id: string): Promise<{ ok: boolean; error?: string }> {
+  try {
+    await db.delete(knowledgeNotes).where(eq(knowledgeNotes.id, id));
+    revalidatePath('/notes', 'layout');
+    return { ok: true };
+  } catch { return { ok: false, error: 'Could not delete the note.' }; }
+}
+
+export async function createFolder(value: string): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const path = normalizeFolder(value);
+    if (!path) return { ok: false, error: 'Enter a folder name.' };
+    await db.insert(knowledgeFolders).values({ path }).onConflictDoNothing();
+    revalidatePath('/notes', 'layout');
+    return { ok: true };
+  } catch (error) { return { ok: false, error: error instanceof Error ? error.message : 'Could not create the folder.' }; }
+}
+
+export async function renameFolder(from: string, to: string): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const oldPath = normalizeFolder(from), newPath = normalizeFolder(to);
+    if (!oldPath || !newPath || oldPath === newPath) return { ok: false, error: 'Choose a different folder name.' };
+    if (newPath.startsWith(`${oldPath}/`)) return { ok: false, error: 'A folder cannot be moved inside itself.' };
+    await db.transaction(async (tx) => {
+      const folders = await tx.select().from(knowledgeFolders);
+      if (folders.some((row) => row.path === newPath || row.path.startsWith(`${newPath}/`))) throw new Error('A folder with that name already exists.');
+      const notes = await tx.select({ id: knowledgeNotes.id, folder: knowledgeNotes.folder }).from(knowledgeNotes);
+      for (const row of folders.filter((row) => row.path === oldPath || row.path.startsWith(`${oldPath}/`))) {
+        await tx.delete(knowledgeFolders).where(eq(knowledgeFolders.path, row.path));
+        await tx.insert(knowledgeFolders).values({ path: newPath + row.path.slice(oldPath.length) }).onConflictDoNothing();
+      }
+      for (const row of notes.filter((row) => row.folder === oldPath || row.folder.startsWith(`${oldPath}/`))) {
+        await tx.update(knowledgeNotes).set({ folder: newPath + row.folder.slice(oldPath.length) }).where(eq(knowledgeNotes.id, row.id));
+      }
+    });
+    revalidatePath('/notes', 'layout');
+    return { ok: true };
+  } catch (error) { return { ok: false, error: error instanceof Error ? error.message : 'Could not rename the folder.' }; }
+}
+
+export async function deleteFolder(value: string): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const path = normalizeFolder(value);
+    const rows = await db.select({ id: knowledgeNotes.id }).from(knowledgeNotes).where(or(eq(knowledgeNotes.folder, path), like(knowledgeNotes.folder, `${path.replace(/[\\%_]/g, '\\$&')}/%`))).limit(1);
+    if (rows.length) return { ok: false, error: 'Move the notes out of this folder before deleting it.' };
+    await db.delete(knowledgeFolders).where(or(eq(knowledgeFolders.path, path), like(knowledgeFolders.path, `${path.replace(/[\\%_]/g, '\\$&')}/%`)));
+    revalidatePath('/notes', 'layout');
+    return { ok: true };
+  } catch { return { ok: false, error: 'Could not delete the folder.' }; }
+}
+
+/** Space-completion is idempotent, including requests from separate editor blocks/tabs. */
+export async function ensureWikiNote(target: string): Promise<{ ok: true; href: string } | { ok: false; error: string }> {
+  const title = typeof target === 'string' ? target.trim() : '';
+  if (!title || title.length > 200) return { ok: false, error: 'Choose a note title between 1 and 200 characters.' };
+  try {
+    const { getKnowledgeDocuments } = await import('@/lib/knowledge-queries');
+    const { resolveDocument } = await import('@/lib/knowledge');
+    const documents = await getKnowledgeDocuments();
+    const existing = resolveDocument(title, documents);
+    if (existing) return { ok: true, href: existing.href };
+    if (documents.filter((doc) => doc.title.toLocaleLowerCase() === title.toLocaleLowerCase()).length > 1) return { ok: false, error: 'Several documents have that title. Choose one using [[ autocomplete.' };
+    if (/^(note:|journal:|solution:|problem:|\/)/.test(title)) return { ok: false, error: 'That document no longer exists. Choose another note.' };
+    const id = await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${title.toLocaleLowerCase()}, 0))`);
+      const rows = await tx.select({ id: knowledgeNotes.id }).from(knowledgeNotes).where(sql`lower(${knowledgeNotes.title}) = ${title.toLocaleLowerCase()}`);
+      if (rows.length > 1) throw new Error('Ambiguous title');
+      if (rows[0]) return rows[0].id;
+      const id = crypto.randomUUID();
+      await tx.insert(knowledgeNotes).values({ id, title });
+      return id;
+    });
+    await pinWikiReferences();
+    revalidatePath('/notes', 'layout');
+    return { ok: true, href: `/notes/${id}` };
+  } catch { return { ok: false, error: 'Could not create the note link. Your text was kept; try again.' }; }
+}

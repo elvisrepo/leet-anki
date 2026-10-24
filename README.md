@@ -43,6 +43,16 @@ A free-form log of what you did, under the **Journal** tab:
 - The list page has a **calendar**: days with entries are marked (entry counts in the tooltip) and clicking a day filters the list to it ("Show all" clears it). An empty past day offers New entry buttons dated that day; month switching is instant and offline (client-side over the fetched list).
 - Entries and their images are included in JSON export/import (with image bytes embedded as base64) and are preserved by `pnpm reset`.
 
+## Connected notes
+
+- Open **Notes** for standalone block documents, nested folders, tags, and search across note/journal/solution text and code. Notes reuse the journal's rich text, runnable code, drawings, image uploads, videos, and problem cards.
+- Type `[[` in **Write** mode to search documents or create a new note. Selecting text and typing `[[` surrounds it with paired brackets. Pressing Space immediately after a completed `[[Title]]` creates the note if needed and converts it to a stable link; an existing matching document is reused. Ctrl/Cmd-click a link to follow it while editing. Selecting a suggestion inserts a stable internal link. **Markdown** mode shows source beside a live preview; `[[Title]]`, `[[note:id|alias]]`, and ordinary internal Markdown links are recognized. Duplicate titles require selecting the intended document; links inside code or escaped syntax stay literal.
+- Connections panels show outgoing links, backlinks, and unresolved references on notes, journal entries, and solutions. Renaming a note preserves saved links. Solutions open directly in their tab when followed from Notes.
+- **Graph** reuses React Flow with a D3 force layout: choose the global graph or a document's local graph, filter by type/tag/folder/search, and click a node to open it. The graph and backlinks are derived from the same document references.
+- Notes, folders, tags, stable IDs, and images are included in JSON/database backups. Backups that predate notes leave existing notes untouched. New journal exports preserve entry IDs so internal links survive restore.
+- `npm run test:knowledge-db` creates a disposable local database for reference/image/backup restore checks, then drops it; it requires a PostgreSQL account with CREATE DATABASE permission.
+- The catalog is loaded on demand and searched in the browser; graph/reference data is refreshed after saves. Images continue to live in `journal_assets`. Apply the new migration with `npm run db:migrate`.
+
 ## Solve workspace
 
 Coding problems have a **Solve** button (problem page → *Solve*) that opens a split-screen workspace:

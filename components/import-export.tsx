@@ -3,6 +3,7 @@
 import { useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { applyImport, previewImport } from '@/app/actions';
+import { notifyKnowledgeChanged } from './knowledge-context';
 import { Button } from '@/components/ui';
 import type { PreviewImportResult } from '@/app/actions';
 
@@ -38,6 +39,7 @@ export function ImportExport() {
     startTransition(async () => {
       const applied = await applyImport(state.raw);
       if (applied.ok) {
+        notifyKnowledgeChanged();
         setResult(
           `Imported ${applied.progress} progress rows and ${applied.attempts} attempts` +
             (applied.boards !== undefined ? ` and ${applied.boards} design boards` : '') +
@@ -45,6 +47,7 @@ export function ImportExport() {
               ? ` and ${applied.journalEntries} journal entries`
               : '') +
             (applied.solutionNotes !== undefined ? ` and ${applied.solutionNotes} solution documents` : '') +
+            (applied.knowledgeNotes !== undefined ? ` and ${applied.knowledgeNotes} notes` : '') +
             (applied.skippedSlugs.length > 0
               ? ` · skipped ${applied.skippedSlugs.length} unknown problem(s)`
               : ''),
@@ -96,13 +99,15 @@ export function ImportExport() {
                 ? `${state.preview.summary.journalEntries} journal entries · `
                 : ''}
               {state.preview.summary.solutionNotes !== undefined ? `${state.preview.summary.solutionNotes} solution documents · ` : ''}
+              {state.preview.summary.knowledgeNotes !== undefined ? `${state.preview.summary.knowledgeNotes} notes · ` : ''}
               timezone {state.preview.summary.settings.timezone}
             </div>
             <p className="mt-2 text-amber-300">
               Import replaces all current progress and attempts (settings included)
               {state.preview.summary.boards !== undefined ? ', design boards' : ''}
               {state.preview.summary.journalEntries !== undefined ? ', journal entries' : ''}
-              {state.preview.summary.solutionNotes !== undefined ? ', and solution documents' : ''}.
+              {state.preview.summary.solutionNotes !== undefined ? ', solution documents' : ''}
+              {state.preview.summary.knowledgeNotes !== undefined ? ', and notes' : ''}.
             </p>
             <div className="mt-3 flex items-center gap-3">
               <Button size="sm" onClick={confirmImport} disabled={pending}>

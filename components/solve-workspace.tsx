@@ -66,6 +66,7 @@ interface DescriptionState {
 const PROBLEM_TABS = ['description', 'solution', 'framework'] as const;
 
 export function SolveWorkspace({
+  initialTab = 'description',
   problemId,
   slug,
   title,
@@ -79,6 +80,7 @@ export function SolveWorkspace({
   initialCode,
   attempts,
 }: {
+  initialTab?: 'description' | 'solution';
   problemId: number;
   slug: string;
   title: string;
@@ -113,8 +115,8 @@ export function SolveWorkspace({
   const storedCodeOpen = useSyncExternalStore(subscribeToStorage, readStoredCodeOpen, () => null);
   const [codeOpenOverride, setCodeOpenOverride] = useState<boolean | null>(null);
   const codeOpen = codeOpenOverride ?? storedCodeOpen !== '0';
-  const [solutionOpened, setSolutionOpened] = useState(false);
-  const [problemTab, setProblemTab] = useState<(typeof PROBLEM_TABS)[number]>('description');
+  const [solutionOpened, setSolutionOpened] = useState(initialTab === 'solution');
+  const [problemTab, setProblemTab] = useState<(typeof PROBLEM_TABS)[number]>(initialTab);
   const [collapsed, setCollapsed] = useState(false);
   const [mobileView, setMobileView] = useState<'description' | 'board' | 'code'>('description');
   const [showLog, setShowLog] = useState(false);

@@ -1,9 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import Markdown, { type Components } from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import rehypeHighlight from 'rehype-highlight';
+import { type Components } from 'react-markdown';
+import { KnowledgeMarkdown } from './knowledge-markdown';
 import hljs from 'highlight.js';
 import 'highlight.js/styles/github-dark.css';
 import { ExcalidrawCanvas } from '@/components/excalidraw-canvas';
@@ -99,13 +98,9 @@ function BlockBody({
 }) {
   if (block.type === 'text') {
     return (
-      <Markdown
-        remarkPlugins={[remarkGfm]}
-        rehypePlugins={[rehypeHighlight]}
-        components={MARKDOWN_COMPONENTS}
-      >
+      <KnowledgeMarkdown components={MARKDOWN_COMPONENTS}>
         {block.text}
-      </Markdown>
+      </KnowledgeMarkdown>
     );
   }
   if (block.type === 'code') {

@@ -10,6 +10,7 @@ import {
 } from './recording';
 import { IMAGE_MIME_TYPES, MAX_IMAGE_BYTES, validateBlocks, type JournalBlock } from './journal';
 import { isDesignReview, type DesignReview } from './design';
+import { normalizeFolder } from './knowledge';
 
 export type ExportOutcome = 'independent' | 'hints' | 'solution' | 'fail';
 export type ExportStatus = 'attempted' | 'solved' | 'mastered';
@@ -71,6 +72,7 @@ export interface ExportBoardRow {
 }
 
 export interface ExportJournalEntryRow {
+  id?: number;
   entryDate: string;
   title: string | null;
   /** Image blocks reference `journalAssets` by their original asset id. */
@@ -96,6 +98,8 @@ export interface ExportPayload {
   solutionNotes?: { problemSlug: string; blocks: JournalBlock[]; updatedAt: string }[];
   /** Keyed by original asset id (stringified); image blocks reference these keys. */
   journalAssets?: Record<string, ExportJournalAssetRow>;
+  knowledgeNotes?: { id: string; title: string; folder: string; tags: string[]; blocks: JournalBlock[]; createdAt: string; updatedAt: string }[];
+  knowledgeFolders?: string[];
 }
 
 export interface ImportSummary {
@@ -106,6 +110,7 @@ export interface ImportSummary {
   /** Undefined when the backup predates journal export (import leaves entries untouched). */
   journalEntries?: number;
   solutionNotes?: number;
+  knowledgeNotes?: number;
   settings: ExportSettings;
 }
 
@@ -314,6 +319,7 @@ export function validateExport(input: unknown): ValidationResult {
     } else {
       input.journalEntries.forEach((row: unknown, i: number) => {
         if (!isRecord(row)) return push(`journalEntries[${i}] must be an object`);
+        if (row.id !== undefined && (!Number.isInteger(row.id) || (row.id as number) <= 0)) push(`journalEntries[${i}].id must be a positive integer`);
         if (!isIsoDate(row.entryDate)) push(`journalEntries[${i}].entryDate must be YYYY-MM-DD`);
         if (!isNullableString(row.title)) push(`journalEntries[${i}].title must be null or string`);
         if (!isIsoTimestamp(row.createdAt)) {
@@ -355,6 +361,33 @@ export function validateExport(input: unknown): ValidationResult {
     });
   }
 
+  if (input.knowledgeFolders !== undefined) {
+    if (!Array.isArray(input.knowledgeFolders)) push('knowledgeFolders must be an array');
+    else for (const path of input.knowledgeFolders) {
+      try { if (typeof path !== 'string' || !path || normalizeFolder(path) !== path) push('Invalid knowledge folder path'); }
+      catch { push('Invalid knowledge folder path'); }
+    }
+  }
+  if (input.knowledgeNotes !== undefined) {
+    if (!Array.isArray(input.knowledgeNotes)) push('knowledgeNotes must be an array');
+    else {
+      const ids = new Set<string>();
+      input.knowledgeNotes.forEach((row: unknown, i: number) => {
+        if (!isRecord(row)) return push(`knowledgeNotes[${i}] must be an object`);
+        if (typeof row.id !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(row.id) || ids.has(row.id)) push(`knowledgeNotes[${i}] needs a unique stable id`);
+        else ids.add(row.id);
+        if (typeof row.title !== 'string' || !row.title.trim() || row.title.length > 200) push(`knowledgeNotes[${i}] needs a title under 200 characters`);
+        try { if (typeof row.folder !== 'string' || normalizeFolder(row.folder) !== row.folder) push(`knowledgeNotes[${i}] has an invalid folder`); }
+        catch { push(`knowledgeNotes[${i}] has an invalid folder`); }
+        if (!Array.isArray(row.tags) || row.tags.length > 30 || row.tags.some((tag) => typeof tag !== 'string' || tag.length > 50)) push(`knowledgeNotes[${i}] has invalid tags`);
+        if (!isIsoTimestamp(row.createdAt) || !isIsoTimestamp(row.updatedAt)) push(`knowledgeNotes[${i}] has invalid timestamps`);
+        const blocks = validateBlocks(row.blocks);
+        if (!blocks.ok) return push(`knowledgeNotes[${i}].blocks: ${blocks.error}`);
+        for (const block of blocks.blocks) if (block.type === 'image' && (!isRecord(input.journalAssets) || !isRecord(input.journalAssets[String(block.assetId)]))) push(`knowledgeNotes[${i}] references missing image asset ${block.assetId}`);
+      });
+    }
+  }
+
   if (errors.length > 0) return { ok: false, errors };
   return { ok: true, payload: input as unknown as ExportPayload };
 }
@@ -377,6 +410,7 @@ export function summarize(payload: ExportPayload): ImportSummary {
     journalEntries:
       payload.journalEntries === undefined ? undefined : payload.journalEntries.length,
     solutionNotes: payload.solutionNotes?.length,
+    knowledgeNotes: payload.knowledgeNotes?.length,
     settings: payload.settings,
   };
 }

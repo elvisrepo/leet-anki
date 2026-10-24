@@ -8,6 +8,7 @@ import { cn } from '@/lib/cn';
 const LINKS = [
   { href: '/', label: 'Dashboard', icon: 'grid' },
   { href: '/journal', label: 'Journal', icon: 'book' },
+  { href: '/notes', label: 'Notes', icon: 'book' },
   { href: '/problems', label: 'Problems', icon: 'list' },
   { href: '/review', label: 'Review', icon: 'rotate' },
   { href: '/interview', label: 'Interview', icon: 'timer' },
@@ -77,10 +78,10 @@ export function Nav({ gateOn }: { gateOn: boolean }) {
   return (
     <header className="border-b border-panel-border bg-[#0e1117]">
       <nav className="flex w-full items-center gap-6 px-4 py-3 text-sm md:px-6">
-        <Link href="/" className="text-base font-semibold tracking-tight text-white">
+        <Link href="/" className="shrink-0 text-base font-semibold tracking-tight text-white">
           leet<span className="text-accent">anki</span>
         </Link>
-        <div className="hidden items-center gap-1 md:flex">
+        <div className="hidden min-w-0 items-center gap-1 overflow-x-auto md:flex">
           {LINKS.map((link) => {
             const active = isActive(pathname, link.href);
             return (
@@ -122,7 +123,7 @@ export function TabBar() {
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       aria-label="Primary"
     >
-      <div className="grid grid-cols-6">
+      <div className="flex overflow-x-auto">
         {LINKS.map((link) => {
           const active = isActive(pathname, link.href);
           return (
@@ -130,7 +131,7 @@ export function TabBar() {
               key={link.href}
               href={link.href}
               className={cn(
-                'flex flex-col items-center gap-0.5 py-2 text-[10px] font-medium transition-colors',
+                'flex min-w-[58px] flex-1 flex-col items-center gap-0.5 py-2 text-[10px] font-medium transition-colors',
                 active ? 'text-accent' : 'text-muted',
               )}
             >

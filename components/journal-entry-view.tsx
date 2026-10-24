@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { deleteEntry, saveEntry } from '@/app/actions';
+import { DocumentConnections } from './document-connections';
+import { notifyKnowledgeChanged } from './knowledge-context';
 import { JournalEditor } from '@/components/journal-editor';
 import { JournalReader } from '@/components/journal-reader';
 import { formatDisplay } from '@/lib/dates';
@@ -50,7 +52,7 @@ export function JournalEntryView({
       id: entry.id,
       title: titleRef.current.trim() ? titleRef.current : null,
       blocks: blocksRef.current,
-    }).then((res) => setStatus(res.ok ? 'saved' : 'error'));
+    }).then((res) => { setStatus(res.ok ? 'saved' : 'error'); if (res.ok) notifyKnowledgeChanged(); });
   };
 
   useEffect(() => {
@@ -226,6 +228,7 @@ export function JournalEntryView({
           focusBlockId={focusBlockId}
         />
       )}
+      <DocumentConnections documentId={`journal:${entry.id}`} />
     </div>
   );
 }

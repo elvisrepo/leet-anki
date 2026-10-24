@@ -1,0 +1,27 @@
+'use client';
+import { useMemo } from 'react';
+import { useRouter } from 'next/navigation';
+import { Background, Controls, ReactFlow, type Node } from '@xyflow/react';
+import { forceCenter, forceLink, forceManyBody, forceSimulation, type SimulationNodeDatum } from 'd3-force';
+import type { KnowledgeDocument } from '@/lib/knowledge';
+import '@xyflow/react/dist/style.css';
+
+const colors = { note: '#8b7cf7', journal: '#38bdf8', solution: '#34d399', problem: '#fbbf24' };
+export default function KnowledgeGraph({ documents, focus }: { documents: KnowledgeDocument[]; focus?: string }) {
+  const router = useRouter();
+  const { nodes, edges } = useMemo(() => {
+    const ids = new Set(documents.map((doc) => doc.id));
+    const links = documents.flatMap((doc) => doc.outgoing.filter((id) => ids.has(id)).map((target) => ({ source: doc.id, target })));
+    const points: (SimulationNodeDatum & { id: string })[] = documents.map((doc) => ({ id: doc.id }));
+    const simulation = forceSimulation(points).force('charge', forceManyBody().strength(-600))
+      .force('link', forceLink<SimulationNodeDatum & { id: string }, { source: string; target: string }>(links.map((link) => ({ ...link }))).id((point) => point.id).distance(180))
+      .force('center', forceCenter(0, 0)).stop();
+    simulation.tick(180);
+    const nodes: Node[] = documents.map((doc, index) => ({ id: doc.id, position: { x: points[index].x ?? 0, y: points[index].y ?? 0 }, data: { label: doc.title }, style: { background: '#12151d', color: '#e6e9ef', border: `${doc.id === focus ? 3 : 1}px solid ${colors[doc.kind]}`, borderRadius: 10, fontSize: 11, width: 150 }, ariaLabel: `${doc.kind}: ${doc.title}` }));
+    return { nodes, edges: links.map((link) => ({ id: `${link.source}->${link.target}`, ...link, style: { stroke: '#55516d' } })) };
+  }, [documents, focus]);
+  return <div data-testid="knowledge-graph" className="relative h-[65dvh] min-h-96 w-full overflow-hidden rounded-xl border border-panel-border bg-[#0b0d12]">
+    <ReactFlow key={documents.map((doc) => doc.id).join(',') + focus} nodes={nodes} edges={edges} fitView fitViewOptions={{ padding: 0.2 }} minZoom={0.08} maxZoom={2} nodesConnectable={false} nodesDraggable={false} onNodeClick={(_event, node) => { const doc = documents.find((item) => item.id === node.id); if (doc) router.push(doc.href); }} colorMode="dark"><Background /><Controls showInteractive={false} /></ReactFlow>
+    {!documents.length && <p className="absolute inset-0 flex items-center justify-center text-sm text-muted">No documents match these filters.</p>}
+  </div>;
+}

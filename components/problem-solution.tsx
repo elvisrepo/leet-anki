@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { saveProblemSolutionNotes } from '@/app/actions';
 import { JournalEditor, type JournalEditorActions } from '@/components/journal-editor';
 import type { JournalBlock } from '@/lib/journal';
+import { DocumentConnections } from './document-connections';
+import { notifyKnowledgeChanged } from './knowledge-context';
 import type { ProblemCard } from '@/lib/queries';
 
 type Status = 'idle' | 'dirty' | 'saving' | 'saved' | 'error';
@@ -38,6 +40,7 @@ export function ProblemSolution({ problemId, initialBlocks, initialCards }: {
         savedRevision.current = version;
       }
       if (mounted.current) setStatus('saved');
+      notifyKnowledgeChanged();
     } catch (failure) {
       if (mounted.current) {
         setError(failure instanceof Error ? failure.message : 'Could not save your solution.');
@@ -101,6 +104,7 @@ export function ProblemSolution({ problemId, initialBlocks, initialCards }: {
         </>}
       </div>
       <JournalEditor solution entryDate="" title="" blocks={blocks} cards={cards} actions={actions} />
+      <DocumentConnections documentId={`solution:${problemId}`} />
     </div>
   );
 }

@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Image from '@tiptap/extension-image';
@@ -10,6 +11,9 @@ import TaskItem from '@tiptap/extension-task-item';
 import TaskList from '@tiptap/extension-task-list';
 import { Markdown, type MarkdownStorage } from 'tiptap-markdown';
 import { cn } from '@/lib/cn';
+import { wikiSuggestion } from '@/lib/wiki-suggestion';
+import { useKnowledge, notifyKnowledgeChanged } from './knowledge-context';
+import { KnowledgeMarkdown } from './knowledge-markdown';
 
 const PLACEHOLDER = 'Write what you did, what you learned, what to revisit…';
 
@@ -180,37 +184,64 @@ export function JournalRichText({
   onChange: (value: string) => void;
   autoFocus?: boolean;
 }) {
+  const router = useRouter();
+  const [linkError, setLinkError] = useState('');
+  const [mode, setMode] = useState<'write' | 'markdown' | 'preview'>('write');
+  const { documents } = useKnowledge();
   const onChangeRef = useRef(onChange);
   useEffect(() => {
     onChangeRef.current = onChange;
   }, [onChange]);
 
   const editor = useEditor({
-    extensions: EXTENSIONS,
+    extensions: [...EXTENSIONS, wikiSuggestion(notifyKnowledgeChanged, setLinkError)],
     content: value,
     immediatelyRender: false,
     autofocus: autoFocus ? 'end' : false,
     editorProps: {
+      handleClick: (_view, _position, event) => {
+        if (!event.ctrlKey && !event.metaKey) return false;
+        const anchor = event.target instanceof Element ? event.target.closest('a[href]') : null;
+        const href = anchor?.getAttribute('href');
+        if (!href || !/^\/(notes|journal|problems)\//.test(href)) return false;
+        event.preventDefault();
+        router.push(href);
+        return true;
+      },
       attributes: {
         class: 'journal-prose',
-        'aria-label': 'Journal text block',
+        'aria-label': 'Text block',
         spellcheck: 'true',
       },
     },
     onUpdate: ({ editor }) => onChangeRef.current(markdownOf(editor)),
   });
 
+  useEffect(() => {
+    editor?.commands.setWikiDocuments(documents);
+  }, [editor, documents]);
+
+  const switchMode = (next: typeof mode) => {
+    if (mode !== 'write' && next === 'write') editor?.commands.setContent(value, { emitUpdate: false });
+    setMode(next);
+  };
+
   return (
-    <div
-      data-testid="journal-rich-text"
-      className="overflow-hidden rounded-lg border border-panel-border bg-[#0b0d12] focus-within:border-accent"
-    >
-      {editor ? (
-        <Toolbar editor={editor} />
-      ) : (
-        <div className="h-[31px] border-b border-panel-border bg-[#12141a]" />
-      )}
-      <EditorContent editor={editor} />
+    <div data-testid="journal-rich-text" className="overflow-hidden rounded-lg border border-panel-border bg-[#0b0d12] focus-within:border-accent">
+      <div className="flex flex-wrap items-center gap-1 border-b border-panel-border px-2 py-1 text-[11px]">
+        {(['write', 'markdown', 'preview'] as const).map((item) => <button key={item} type="button" aria-pressed={mode === item} onClick={() => switchMode(item)} className={cn('cursor-pointer rounded px-2 py-1 capitalize', mode === item ? 'bg-accent/15 text-accent' : 'text-muted hover:text-white')}>{item}</button>)}
+        <span className="ml-auto text-muted">[[link a note]]</span>
+      </div>
+      {linkError && <p role="alert" className="px-3 py-2 text-xs text-rose-300">{linkError}</p>}
+      <div hidden={mode !== 'write'}>
+        {editor ? <Toolbar editor={editor} /> : <div className="h-[31px] border-b border-panel-border bg-[#12141a]" />}
+        <EditorContent editor={editor} />
+      </div>
+      {mode === 'markdown' && <div className="grid min-w-0 grid-cols-1 divide-y divide-panel-border xl:grid-cols-2 xl:divide-x xl:divide-y-0">
+        <textarea aria-label="Markdown source" value={value} spellCheck={false} onChange={(event) => onChange(event.target.value)} className="min-h-52 w-full min-w-0 resize-y bg-transparent p-3 font-mono text-sm leading-relaxed text-slate-200 outline-none" />
+        <div aria-label="Markdown live preview" className="journal-prose min-w-0 overflow-x-auto p-3"><KnowledgeMarkdown>{value}</KnowledgeMarkdown></div>
+      </div>}
+      {mode === 'preview' && <div className="journal-prose overflow-x-auto p-3"><KnowledgeMarkdown>{value}</KnowledgeMarkdown></div>}
     </div>
   );
 }

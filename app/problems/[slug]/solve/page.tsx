@@ -7,8 +7,9 @@ export const dynamic = 'force-dynamic';
 
 export const metadata = { title: 'Solve' };
 
-export default async function SolvePage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function SolvePage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ tab?: string }> }) {
   const { slug } = await params;
+  const tab = (await searchParams).tab;
   const detail = await getProblemDetail(slug);
   if (!detail || detail.track === 'design' || !detail.leetcodeUrl) notFound();
 
@@ -30,6 +31,7 @@ export default async function SolvePage({ params }: { params: Promise<{ slug: st
   return (
     <SolveWorkspace
       key={detail.id}
+      initialTab={tab === 'solution' ? 'solution' : 'description'}
       problemId={detail.id}
       slug={slug}
       title={detail.title}

@@ -6,6 +6,7 @@ import type { ExportAttemptAudio, ExportPayload, ExportProgressRow } from './bac
 import { sceneHasElements, type DesignReferenceImage, type DesignReview } from './design';
 import { entryPreview, newTextBlock, validateBlocks, type JournalBlock } from './journal';
 import { db } from './db/client';
+import { canonicalizeDocumentBlocks } from './knowledge-queries';
 import { classifyTopic, type RoadmapData } from './roadmap';
 import roadmapJson from '../seed/roadmap.json';
 import { PROBLEM_LISTS, type ProblemListFilter, type ProblemListSlug } from './problem-lists';
@@ -15,6 +16,8 @@ import {
   designBoards,
   journalAssets,
   journalEntries,
+  knowledgeNotes,
+  knowledgeFolders,
   problemCode,
   problemDescriptions,
   problemSolutionNotes,
@@ -632,6 +635,7 @@ export async function getExportPayload(): Promise<ExportPayload> {
 
   const journalEntryRows = await db
     .select({
+      id: journalEntries.id,
       entryDate: journalEntries.entryDate,
       title: journalEntries.title,
       blocks: journalEntries.blocks,
@@ -648,6 +652,8 @@ export async function getExportPayload(): Promise<ExportPayload> {
     .select({ id: journalAssets.id, mimeType: journalAssets.mimeType, bytes: journalAssets.bytes })
     .from(journalAssets)
     .orderBy(asc(journalAssets.id));
+
+  const [knowledgeNoteRows, knowledgeFolderRows] = await Promise.all([db.select().from(knowledgeNotes).orderBy(asc(knowledgeNotes.id)), db.select().from(knowledgeFolders).orderBy(asc(knowledgeFolders.path))]);
 
   const s = settingsRow ?? {
     timezone: 'America/Los_Angeles',
@@ -713,6 +719,7 @@ export async function getExportPayload(): Promise<ExportPayload> {
       updatedAt: r.updatedAt.toISOString(),
     })),
     journalEntries: journalEntryRows.map((r) => ({
+      id: r.id,
       entryDate: r.entryDate,
       title: r.title ?? null,
       blocks: r.blocks,
@@ -720,6 +727,8 @@ export async function getExportPayload(): Promise<ExportPayload> {
       updatedAt: r.updatedAt.toISOString(),
     })),
     solutionNotes: solutionRows.map((row) => ({ ...row, updatedAt: row.updatedAt.toISOString() })),
+    knowledgeNotes: knowledgeNoteRows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() })),
+    knowledgeFolders: knowledgeFolderRows.map((row) => row.path),
     journalAssets: Object.fromEntries(
       journalAssetRows.map((r) => [
         String(r.id),
@@ -737,6 +746,7 @@ export interface ImportResult {
   /** Undefined when the backup has no journalEntries field (existing entries untouched). */
   journalEntries?: number;
   solutionNotes?: number;
+  knowledgeNotes?: number;
   skippedSlugs: string[];
 }
 
@@ -851,9 +861,10 @@ export async function applyImportPayload(payload: ExportPayload): Promise<Import
 
     let journalCount = 0;
     let solutionCount = 0;
-    if (payload.journalEntries !== undefined || payload.solutionNotes !== undefined) {
+    if (payload.journalEntries !== undefined || payload.solutionNotes !== undefined || payload.knowledgeNotes !== undefined) {
       if (payload.journalEntries !== undefined) await tx.delete(journalEntries);
       if (payload.solutionNotes !== undefined) await tx.delete(problemSolutionNotes);
+      if (payload.knowledgeNotes !== undefined) await tx.delete(knowledgeNotes);
       // Keep assets belonging to documents omitted by an older backup.
       // Imported image references are remapped to newly allocated asset IDs.
       const assetIdMap = new Map<number, number>();
@@ -871,6 +882,7 @@ export async function applyImportPayload(payload: ExportPayload): Promise<Import
             : block,
         );
         await tx.insert(journalEntries).values({
+          ...(entry.id !== undefined ? { id: entry.id } : {}),
           entryDate: entry.entryDate,
           title: entry.title,
           blocks,
@@ -887,7 +899,17 @@ export async function applyImportPayload(payload: ExportPayload): Promise<Import
         await tx.insert(problemSolutionNotes).values({ problemId, blocks, updatedAt: new Date(note.updatedAt) });
         solutionCount++;
       }
+      for (const note of payload.knowledgeNotes ?? []) {
+        const blocks = note.blocks.map((block) => block.type === 'image' ? { ...block, assetId: assetIdMap.get(block.assetId) ?? block.assetId } : block);
+        await tx.insert(knowledgeNotes).values({ ...note, blocks, createdAt: new Date(note.createdAt), updatedAt: new Date(note.updatedAt) });
+      }
+      if (payload.journalEntries !== undefined) await tx.execute(sql`select setval(pg_get_serial_sequence('journal_entries', 'id'), coalesce((select max(id) from journal_entries), 1), exists(select 1 from journal_entries))`);
     }
+    if (payload.knowledgeFolders !== undefined) {
+      await tx.delete(knowledgeFolders);
+      for (const path of payload.knowledgeFolders) await tx.insert(knowledgeFolders).values({ path }).onConflictDoNothing();
+    }
+    for (const note of payload.knowledgeNotes ?? []) if (note.folder) await tx.insert(knowledgeFolders).values({ path: note.folder }).onConflictDoNothing();
 
     await tx
       .insert(settings)
@@ -901,6 +923,7 @@ export async function applyImportPayload(payload: ExportPayload): Promise<Import
         ...(payload.designBoards !== undefined ? { boards } : {}),
         ...(payload.journalEntries !== undefined ? { journalEntries: journalCount } : {}),
         ...(payload.solutionNotes !== undefined ? { solutionNotes: solutionCount } : {}),
+        ...(payload.knowledgeNotes !== undefined ? { knowledgeNotes: payload.knowledgeNotes.length } : {}),
         skippedSlugs: [...skipped],
       } satisfies ImportResult,
       removedFiles,
@@ -1221,6 +1244,7 @@ export async function getSolutionNotes(problemId: number): Promise<JournalBlock[
 }
 
 export async function saveSolutionNotes(problemId: number, blocks: JournalBlock[]): Promise<void> {
+  blocks = await canonicalizeDocumentBlocks(blocks);
   await db.insert(problemSolutionNotes).values({ problemId, blocks }).onConflictDoUpdate({
     target: problemSolutionNotes.problemId, set: { blocks, updatedAt: new Date() },
   });
@@ -1326,6 +1350,7 @@ export async function saveJournalEntry(
   id: number,
   input: { title: string | null; blocks: JournalBlock[] },
 ): Promise<boolean> {
+  input = { ...input, blocks: await canonicalizeDocumentBlocks(input.blocks) };
   const [existing] = await db
     .select({ blocks: journalEntries.blocks })
     .from(journalEntries)
@@ -1409,6 +1434,10 @@ export async function deleteOrphanJournalAssets(): Promise<number> {
       cross join lateral jsonb_array_elements(problem_solution_notes.blocks) as b
       where b->>'type' = 'image'
         and (b->>'assetId')::int = journal_assets.id
+    ) and not exists (
+      select 1 from knowledge_notes
+      cross join lateral jsonb_array_elements(knowledge_notes.blocks) as b
+      where b->>'type' = 'image' and (b->>'assetId')::int = journal_assets.id
     )
   `)) as unknown as { count?: number };
   return Number(result.count ?? 0);

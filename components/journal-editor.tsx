@@ -75,6 +75,7 @@ export function JournalEditor({
   actions,
   focusBlockId,
   solution = false,
+  emptyMessage,
 }: {
   entryDate: string;
   title: string;
@@ -83,6 +84,7 @@ export function JournalEditor({
   actions: JournalEditorActions;
   focusBlockId?: string | null;
   solution?: boolean;
+  emptyMessage?: string;
 }) {
   const [embedOpen, setEmbedOpen] = useState(false);
   const [embedUrl, setEmbedUrl] = useState('');
@@ -215,7 +217,7 @@ export function JournalEditor({
       <div className="space-y-3">
         {blocks.length === 0 && (
           <p className="rounded-lg border border-dashed border-panel-border px-4 py-6 text-center text-sm text-muted">
-            {solution ? 'Add a block to write your solution, or paste a screenshot.' : 'Empty entry — add a text block below, or paste a screenshot anywhere on this page.'}
+            {emptyMessage ?? (solution ? 'Add a block to write your solution, or paste a screenshot.' : 'Empty entry — add a text block below, or paste a screenshot anywhere on this page.')}
           </p>
         )}
 
