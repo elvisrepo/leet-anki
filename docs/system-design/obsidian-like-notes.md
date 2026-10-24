@@ -55,6 +55,12 @@ The workspace has a document explorer, an editor, and a resizable/collapsible co
 
 The editor and Properties tab share one note-state provider and one serialized save queue. Saves are debounced by 900 ms, and later edits are saved after an in-flight save rather than being overwritten by an older request. Switching sidebar tabs does not remount the editor. Outline headings and the current document's sidebar graph references are derived from live editor state.
 
+Standalone notes use `lib/note-autosave.ts` with the existing `idb-keyval` integration. Edits immediately queue a complete local snapshot (title, folder, tags, and blocks) in IndexedDB `leetanki-note-drafts` / `notes`, while server saves remain debounced by 900 ms. Queued local writes coalesce, server writes serialize within the tab, and a successful acknowledgement removes only the matching draft revision. Failed responses and thrown requests retain the latest pending snapshot and expose Retry. Retry waits for an existing in-flight request instead of submitting a duplicate. Storage failures warn the user to keep the page open; an unread recovery copy is preserved rather than overwritten after a read failure.
+
+A sessionStorage tab identifier keeps ordinary tabs' recovery copies separate and stable across reload. Reopening a note offers Restore draft or Use saved note; the recovered document is held locally until Save recovered draft or another edit. Hiding the page, navigating away, or reconnecting does not implicitly save a held recovery. Regular pending edits attempt a flush on visibility/pagehide/reconnection, and pending changes trigger the browser's leave warning. Intentional deletion waits for the current save and removes this tab's draft after the server deletes the note. Linked problem-card metadata is fetched again when recovering a draft.
+
+Local drafts are not server backups or cross-device sync. Clearing browser storage, losing sessionStorage identity, or closing before an IndexedDB write commits can prevent recovery. Complete Excalidraw files are embedded in the local block snapshot; separate image blocks retain database asset IDs and still depend on the upload asset's 24-hour grace period if never attached by a successful save. This step covers standalone notes; journal/study editors retain their existing save paths, and server-side conflict detection across tabs/devices remains separate work.
+
 Sidebar width and collapsed state are stored in browser localStorage. They are UI preferences rather than note content.
 
 ## Drawing images and persistence

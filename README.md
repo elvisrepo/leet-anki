@@ -54,6 +54,7 @@ A free-form log of what you did, under the **Journal** tab:
 
 ## Connected notes
 
+- Standalone notes keep unsaved browser drafts in IndexedDB, including code and complete drawing scenes. Failed saves offer Retry; reopening the note in the same tab offers Restore draft or Use saved note. Recovery stays local until Save recovered draft or another edit. Browser drafts supplement server backups; clearing site data removes them.
 - The Notes landing pane shows pinned notes and recently edited notes. Pin/unpin from a landing row or the open note's header; pins are stored in PostgreSQL and included in portable/database backups. Pins do not change note edit dates, tags, or graph links. Apply migration `0023` with `pnpm db:migrate`.
 - Open **Notes** for standalone block documents, nested folders, tags, and search across note/journal/solution text and code. Notes reuse the journal's rich text, runnable code, drawings, image uploads, videos, and problem cards.
 - The Notes workspace has a document explorer, an editor, and a **context sidebar**. Connections is the default tab; Graph, Outline, Properties, and Related are also available. Graph stays in the sidebar while you write. Outline follows live Markdown headings; Properties edits title/folder/tags through the same autosave queue; Related suggests unlinked documents sharing tags without creating graph edges.

@@ -8,6 +8,12 @@ import { flushKnowledgeIndex } from '@/lib/knowledge-index';
 import { normalizeFolder, normalizeTags } from '@/lib/knowledge';
 import { validateBlocks } from '@/lib/journal';
 import { revalidatePath } from 'next/cache';
+import { getProblemCards } from '@/lib/queries';
+
+export async function loadNoteDraftCards(ids: number[]) {
+  if (!Array.isArray(ids) || ids.length > 200 || ids.some((id) => !Number.isSafeInteger(id) || id <= 0)) return [];
+  return getProblemCards(ids);
+}
 
 export async function pinNote(id: string, pinned: boolean) {
   if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(id) || typeof pinned !== 'boolean') return { ok: false as const, error: 'Invalid note pin.' };
