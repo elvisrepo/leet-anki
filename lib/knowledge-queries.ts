@@ -5,12 +5,12 @@ import { blockSearchText, documentLinks, linkWikiMarkdown, type KnowledgeDocumen
 import type { JournalBlock } from './journal';
 
 export interface KnowledgeNote {
-  id: string; title: string; folder: string; tags: string[]; blocks: JournalBlock[]; updatedAt: string;
+  id: string; title: string; folder: string; tags: string[]; blocks: JournalBlock[]; updatedAt: string; createdAt?: string;
 }
 
 export async function getKnowledgeNote(id: string): Promise<KnowledgeNote | null> {
   const [row] = await db.select().from(knowledgeNotes).where(eq(knowledgeNotes.id, id));
-  return row ? { ...row, updatedAt: row.updatedAt.toISOString() } : null;
+  return row ? { ...row, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() } : null;
 }
 
 /** Existing journals and solutions participate directly; their content is never duplicated. */
