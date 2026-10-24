@@ -3,11 +3,20 @@
 import { eq, like, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/client';
 import { knowledgeFolders, knowledgeNotes } from '@/lib/db/schema';
-import { canonicalizeDocumentBlocks, pinWikiReferences } from '@/lib/knowledge-queries';
+import { canonicalizeDocumentBlocks, getPinnedKnowledgeNoteIds, setKnowledgeNotePinned, pinWikiReferences } from '@/lib/knowledge-queries';
 import { flushKnowledgeIndex } from '@/lib/knowledge-index';
 import { normalizeFolder, normalizeTags } from '@/lib/knowledge';
 import { validateBlocks } from '@/lib/journal';
 import { revalidatePath } from 'next/cache';
+
+export async function pinNote(id: string, pinned: boolean) {
+  if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(id) || typeof pinned !== 'boolean') return { ok: false as const, error: 'Invalid note pin.' };
+  try {
+    await setKnowledgeNotePinned(id, pinned);
+    revalidatePath('/notes', 'layout');
+    return { ok: true as const, ids: await getPinnedKnowledgeNoteIds() };
+  } catch { return { ok: false as const, error: 'Could not update the pin. The note may have been deleted.' }; }
+}
 
 export async function createNote(title = 'Untitled', folder = ''): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   try {

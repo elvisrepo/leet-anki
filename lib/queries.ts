@@ -24,6 +24,7 @@ import {
   journalAssets,
   journalEntries,
   knowledgeNotes,
+  knowledgeNotePins,
   knowledgeFolders,
   problemCode,
   problemDescriptions,
@@ -598,7 +599,8 @@ export async function getExportPayload(options?: { includeStudyPdfs: boolean }):
     .from(journalAssets)
     .orderBy(asc(journalAssets.id));
 
-  const [knowledgeNoteRows, knowledgeFolderRows] = await Promise.all([db.select().from(knowledgeNotes).orderBy(asc(knowledgeNotes.id)), db.select().from(knowledgeFolders).orderBy(asc(knowledgeFolders.path))]);
+  const [knowledgeNoteRows, knowledgeFolderRows, notePinRows] = await Promise.all([db.select().from(knowledgeNotes).orderBy(asc(knowledgeNotes.id)), db.select().from(knowledgeFolders).orderBy(asc(knowledgeFolders.path)), db.select().from(knowledgeNotePins)]);
+  const pinnedNotes = new Set(notePinRows.map((row) => row.noteId));
 
   const s = settingsRow ?? {
     timezone: 'America/Los_Angeles',
@@ -675,7 +677,7 @@ export async function getExportPayload(options?: { includeStudyPdfs: boolean }):
       updatedAt: r.updatedAt.toISOString(),
     })),
     solutionNotes: solutionRows.map((row) => ({ ...row, updatedAt: row.updatedAt.toISOString() })),
-    knowledgeNotes: knowledgeNoteRows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() })),
+    knowledgeNotes: knowledgeNoteRows.map((row) => ({ ...row, pinned: pinnedNotes.has(row.id), createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() })),
     knowledgeFolders: knowledgeFolderRows.map((row) => row.path),
     journalAssets: Object.fromEntries(
       journalAssetRows.map((r) => [
@@ -856,7 +858,9 @@ export async function applyImportPayload(payload: ExportPayload, studyPdfSources
       }
       for (const note of payload.knowledgeNotes ?? []) {
         const blocks = note.blocks.map((block) => block.type === 'image' ? { ...block, assetId: assetIdMap.get(block.assetId) ?? block.assetId } : block);
-        await tx.insert(knowledgeNotes).values({ ...note, blocks, createdAt: new Date(note.createdAt), updatedAt: new Date(note.updatedAt) });
+        const { pinned, ...metadata } = note;
+        await tx.insert(knowledgeNotes).values({ ...metadata, blocks, createdAt: new Date(note.createdAt), updatedAt: new Date(note.updatedAt) });
+        if (pinned) await tx.insert(knowledgeNotePins).values({ noteId: note.id });
       }
       if (payload.journalEntries !== undefined) await tx.execute(sql`select setval(pg_get_serial_sequence('journal_entries', 'id'), coalesce((select max(id) from journal_entries), 1), exists(select 1 from journal_entries))`);
     }

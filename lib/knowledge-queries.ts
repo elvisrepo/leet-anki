@@ -1,6 +1,6 @@
 import { and, asc, eq } from 'drizzle-orm';
 import { db } from './db/client';
-import { journalEntries, knowledgeNotes, knowledgeFolders, problemSolutionNotes, studyUnits } from './db/schema';
+import { journalEntries, knowledgeNotes, knowledgeFolders, knowledgeNotePins, problemSolutionNotes, studyUnits } from './db/schema';
 import { linkWikiMarkdown, type KnowledgeDocument } from './knowledge';
 import { flushKnowledgeIndex, getKnowledgeHeaders, knowledgeSnapshot, readKnowledgeSources, wikiSourceIds } from './knowledge-index';
 import type { JournalBlock } from './journal';
@@ -19,6 +19,14 @@ export async function getKnowledgeDocuments(): Promise<KnowledgeDocument[]> {
 }
 export const getKnowledgeSnapshot = knowledgeSnapshot;
 export const getKnowledgeDocumentHeaders = getKnowledgeHeaders;
+
+export async function getPinnedKnowledgeNoteIds(): Promise<string[]> {
+  return (await db.select().from(knowledgeNotePins).orderBy(asc(knowledgeNotePins.noteId))).map((row) => row.noteId);
+}
+export async function setKnowledgeNotePinned(id: string, pinned: boolean): Promise<void> {
+  if (pinned) await db.insert(knowledgeNotePins).values({ noteId: id }).onConflictDoNothing();
+  else await db.delete(knowledgeNotePins).where(eq(knowledgeNotePins.noteId, id));
+}
 
 export async function canonicalizeDocumentBlocks(blocks: JournalBlock[]): Promise<JournalBlock[]> {
   if (!blocks.some((block) => block.type === 'text' && block.text.includes('[['))) return blocks;

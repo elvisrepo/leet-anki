@@ -41,6 +41,11 @@ export function samplePayload(): ExportPayload {
 }
 
 describe('validateExport', () => {
+  it('accepts older notes without pins and validates saved pin flags', () => {
+    const note = { id: 'pin-test', title: 'Pinned note', folder: '', tags: [], blocks: [], createdAt: '2026-10-24T00:00:00Z', updatedAt: '2026-10-24T00:00:00Z' };
+    for (const row of [note, { ...note, pinned: true }, { ...note, pinned: false }]) expect(validateExport({ ...samplePayload(), knowledgeNotes: [row] }).ok).toBe(true);
+    expect(validateExport({ ...samplePayload(), knowledgeNotes: [{ ...note, pinned: 'yes' }] }).ok).toBe(false);
+  });
   it('accepts a well-formed payload', () => {
     const result = validateExport(samplePayload());
     expect(result.ok).toBe(true);

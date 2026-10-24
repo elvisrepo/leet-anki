@@ -299,6 +299,11 @@ export const knowledgeFolders = pgTable('knowledge_folders', {
   path: text('path').primaryKey(),
 });
 
+/** Navigation preference; pinning does not edit note content or graph links. */
+export const knowledgeNotePins = pgTable('knowledge_note_pins', {
+  noteId: text('note_id').primaryKey().references(() => knowledgeNotes.id, { onDelete: 'cascade' }),
+});
+
 /** Derived catalog/search/link data. Source documents remain authoritative. */
 export const knowledgeDocumentIndex = pgTable('knowledge_document_index', {
   id: text('id').primaryKey(),

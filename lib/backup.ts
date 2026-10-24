@@ -106,7 +106,7 @@ export interface ExportPayload {
   solutionNotes?: { problemSlug: string; blocks: JournalBlock[]; updatedAt: string }[];
   /** Keyed by original asset id (stringified); image blocks reference these keys. */
   journalAssets?: Record<string, ExportJournalAssetRow>;
-  knowledgeNotes?: { id: string; title: string; folder: string; tags: string[]; blocks: JournalBlock[]; createdAt: string; updatedAt: string }[];
+  knowledgeNotes?: { id: string; title: string; folder: string; tags: string[]; blocks: JournalBlock[]; createdAt: string; updatedAt: string; pinned?: boolean }[];
   knowledgeFolders?: string[];
 }
 
@@ -399,6 +399,7 @@ export function validateExport(input: unknown, options?: { studyPdfSizes: Record
         catch { push(`knowledgeNotes[${i}] has an invalid folder`); }
         if (!Array.isArray(row.tags) || row.tags.length > 30 || row.tags.some((tag) => typeof tag !== 'string' || tag.length > 50)) push(`knowledgeNotes[${i}] has invalid tags`);
         if (!isIsoTimestamp(row.createdAt) || !isIsoTimestamp(row.updatedAt)) push(`knowledgeNotes[${i}] has invalid timestamps`);
+        if (row.pinned !== undefined && typeof row.pinned !== 'boolean') push(`knowledgeNotes[${i}] has an invalid pin`);
         const blocks = validateBlocks(row.blocks);
         if (!blocks.ok) return push(`knowledgeNotes[${i}].blocks: ${blocks.error}`);
         for (const block of blocks.blocks) if (block.type === 'image' && (!isRecord(input.journalAssets) || !isRecord(input.journalAssets[String(block.assetId)]))) push(`knowledgeNotes[${i}] references missing image asset ${block.assetId}`);

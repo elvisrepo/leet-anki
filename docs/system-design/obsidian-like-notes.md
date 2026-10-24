@@ -22,6 +22,10 @@ The notes feature extends the application's existing journal editor and PostgreS
 
 Notes are stored in the database, not as `.md` files in an Obsidian vault. Text blocks contain Markdown, while drawings, images, runnable code, videos, and problem cards use their own block structures. JSON backups and database dumps include note content; JSON backups include image bytes as base64.
 
+The Notes landing pane presents pinned and recently edited standalone notes; explicit explorer searches/type/folder/tag filters also apply to that pane. It reads the existing indexed document metadata, without fetching every note's blocks. Mobile opens with the explorer collapsed so recent work appears immediately.
+
+Migration `0023` adds `knowledge_note_pins`, keyed by the stable note ID with cascading deletion. Pinning is independent of note content, timestamps, tags, and the reference index. Pins are saved through a dedicated server action and read with the Notes route. Portable exports include an optional boolean `knowledgeNotes[].pinned`; restores rebuild pins transactionally. Older notes without this field restore as unpinned, and older backups without a notes section leave existing notes and pins intact.
+
 Image cleanup protects uploads for 24 hours using `journal_assets.created_at`. Uploading bytes and autosaving their block reference are separate requests, so an image can temporarily have no document reference. A cleanup pass deletes only images older than this grace period that have no references in journals, knowledge notes, problem solutions, or study units. Referenced images never expire; abandoned uploads become eligible on a later cleanup pass. This protects the upload/autosave gap, but does not provide indefinite storage for unsaved drafts.
 
 ## Link lifecycle

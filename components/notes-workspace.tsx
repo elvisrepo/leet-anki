@@ -2,7 +2,8 @@
 import { useMemo, useRef, useState, useTransition, type CSSProperties } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { createFolder, createNote, deleteFolder, renameFolder } from '@/app/notes/actions';
+import { createFolder, createNote, deleteFolder, renameFolder, pinNote } from '@/app/notes/actions';
+import { NotesHome } from './notes-home';
 import { useKnowledge, notifyKnowledgeChanged } from './knowledge-context';
 import type { KnowledgeDelta } from '@/lib/knowledge-index-model';
 import { useKnowledgeSearch } from './use-knowledge-search';
@@ -10,13 +11,16 @@ import { NotesContextSidebar } from './notes-context-sidebar';
 import { useNotesSidebar } from './use-notes-sidebar';
 import { cn } from '@/lib/cn';
 
-export function NotesWorkspace({ initialSnapshot, folders, currentId, graph: initialGraph, focus, createTitle, initialTag = '', children }: {
-  initialSnapshot: KnowledgeDelta; folders: string[]; currentId?: string; graph: boolean; focus?: string; createTitle?: string; initialTag?: string; children: React.ReactNode;
+export function NotesWorkspace({ initialSnapshot, folders, initialPinnedIds = [], currentId, graph: initialGraph, focus, createTitle, initialTag = '', children }: {
+  initialSnapshot: KnowledgeDelta; folders: string[]; initialPinnedIds?: string[]; currentId?: string; graph: boolean; focus?: string; createTitle?: string; initialTag?: string; children: React.ReactNode;
 }) {
   const router = useRouter();
   const knowledge = useKnowledge(initialSnapshot);
   const documents = knowledge.loading ? initialSnapshot.documents : knowledge.documents;
-  const [explorerOpen, setExplorerOpen] = useState(!currentId && !initialGraph);
+  const [explorerOpen, setExplorerOpen] = useState(false);
+  const serverPins = initialPinnedIds.join('\0');
+  const [pinResult, setPinResult] = useState<{ base: string; ids: string[] } | null>(null);
+  const pinnedIds = pinResult?.base === serverPins ? pinResult.ids : initialPinnedIds;
   const [query, setQuery] = useState('');
   const search = useKnowledgeSearch(query, knowledge.cursor);
   const [kind, setKind] = useState('all');
@@ -40,6 +44,11 @@ export function NotesWorkspace({ initialSnapshot, folders, currentId, graph: ini
     && (!tag || doc.tags.includes(tag))
     && (!query.trim() || search.ids.has(doc.id))), [documents, folder, kind, query, tag, search.ids]);
   const refresh = () => { notifyKnowledgeChanged(); router.refresh(); };
+  const pin = (id: string, pinned: boolean) => start(async () => {
+    setMessage('');
+    const result = await pinNote(id, pinned);
+    if (result.ok) { setPinResult({ base: serverPins, ids: result.ids }); router.refresh(); } else setMessage(result.error);
+  });
   const newNote = (title = 'Untitled') => start(async () => {
     const result = await createNote(title, folder ?? '');
     if (result.ok) { refresh(); router.push(`/notes/${result.id}`); } else setMessage(result.error);
@@ -51,7 +60,7 @@ export function NotesWorkspace({ initialSnapshot, folders, currentId, graph: ini
     if (result.ok) { setFolder(null); refresh(); } else setMessage(result.error ?? 'Folder action failed.');
   });
   return <div className="mx-auto max-w-[1800px] space-y-4">
-    <div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-xl font-semibold text-white">Notes</h1><p className="mt-1 text-xs text-muted">Connect what you learn across notes, journals, and solutions.</p></div><div className="flex gap-2"><button ref={sidebarTrigger} type="button" aria-expanded={sidebar.open} aria-controls="notes-context-sidebar" onClick={sidebar.toggle} className={cn('cursor-pointer rounded-lg border border-panel-border px-3 py-1.5 text-xs', sidebar.open ? 'bg-accent/15 text-accent' : 'text-muted')}>{sidebar.open ? 'Hide sidebar' : 'Show sidebar'}</button><button type="button" aria-pressed={sidebar.open && sidebar.tab === 'graph'} onClick={() => { sidebar.show('graph'); setExplorerOpen(false); }} className={cn('cursor-pointer rounded-lg border border-panel-border px-3 py-1.5 text-xs', sidebar.open && sidebar.tab === 'graph' ? 'bg-accent/15 text-accent' : 'text-muted')}>Graph</button><button type="button" disabled={pending} onClick={() => newNote()} className="cursor-pointer rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40">+ Note</button></div></div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-xl font-semibold text-white">Notes</h1><p className="mt-1 text-xs text-muted">Connect what you learn across notes, journals, and solutions.</p></div><div className="flex max-w-full flex-wrap gap-2">{currentId?.startsWith('note:') && <button type="button" disabled={pending} aria-pressed={pinnedIds.includes(currentId.slice(5))} onClick={() => pin(currentId.slice(5), !pinnedIds.includes(currentId.slice(5)))} className="rounded-lg border border-panel-border px-3 py-1.5 text-xs text-accent">{pinnedIds.includes(currentId.slice(5)) ? '★ Unpin note' : '☆ Pin note'}</button>}<button ref={sidebarTrigger} type="button" aria-expanded={sidebar.open} aria-controls="notes-context-sidebar" onClick={sidebar.toggle} className={cn('cursor-pointer rounded-lg border border-panel-border px-3 py-1.5 text-xs', sidebar.open ? 'bg-accent/15 text-accent' : 'text-muted')}>{sidebar.open ? 'Hide sidebar' : 'Show sidebar'}</button><button type="button" aria-pressed={sidebar.open && sidebar.tab === 'graph'} onClick={() => { sidebar.show('graph'); setExplorerOpen(false); }} className={cn('cursor-pointer rounded-lg border border-panel-border px-3 py-1.5 text-xs', sidebar.open && sidebar.tab === 'graph' ? 'bg-accent/15 text-accent' : 'text-muted')}>Graph</button><button type="button" disabled={pending} onClick={() => newNote()} className="cursor-pointer rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40">+ Note</button></div></div>
     {message && <p role="alert" className="text-sm text-rose-300">{message}</p>}
     {knowledge.error && <button type="button" onClick={() => void knowledge.refresh()} className="text-xs text-rose-300">Could not refresh documents. Retry</button>}
     <div data-testid="notes-workspace-layout" style={{ '--notes-context-width': `${sidebar.width}px` } as CSSProperties} className={cn('grid min-w-0 items-start gap-4 lg:grid-cols-[240px_minmax(0,1fr)]', sidebar.desktop && sidebar.open && 'xl:grid-cols-[240px_minmax(0,1fr)_8px_var(--notes-context-width)]')}>
@@ -68,7 +77,7 @@ export function NotesWorkspace({ initialSnapshot, folders, currentId, graph: ini
         </div>
       </aside>
       <section aria-label="Note document" className="min-w-0 rounded-xl border border-panel-border bg-panel p-4 sm:p-5">
-        {currentId ? children : <div className="flex min-h-72 flex-col items-center justify-center gap-4 text-center"><h2 className="text-lg font-semibold text-white">Your connected study notebook</h2><p className="max-w-md text-sm text-muted">Create a note or open a document. Type [[ in a text block to connect notes, journals, problems, and solutions.</p>{createTitle && <button type="button" disabled={pending} onClick={() => newNote(createTitle)} className="rounded-lg bg-accent px-3 py-2 text-sm text-white">Create “{createTitle}”</button>}</div>}
+        {currentId ? children : <NotesHome documents={query.trim() || kind !== 'all' || folder !== null || tag ? filtered : documents.filter((doc) => doc.kind === 'note')} pinnedIds={pinnedIds} filtered={Boolean(query.trim() || kind !== 'all' || folder !== null || tag)} pending={pending} loading={search.loading} createTitle={createTitle} onCreate={newNote} onPin={pin} />}
       </section>
       {sidebar.desktop && sidebar.open && <div role="separator" aria-label="Resize note sidebar" aria-orientation="vertical" aria-valuemin={280} aria-valuemax={520} aria-valuenow={sidebar.width} tabIndex={0} {...sidebar.separator} className="min-h-96 cursor-col-resize touch-none self-stretch rounded-full bg-panel-border/40 outline-none hover:bg-accent/30 focus:bg-accent/40" />}
       <NotesContextSidebar documents={documents} candidates={filtered} focusId={currentId || focus} open={sidebar.open} desktop={sidebar.desktop} tab={sidebar.tab} onTab={sidebar.setTab} onClose={closeSidebar} />
