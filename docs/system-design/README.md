@@ -4,6 +4,8 @@
 
 [Obsidian-like notes and links](obsidian-like-notes.md) documents the notes implementation, storage, link lifecycle, sidebar, and current performance assessment.
 
+[Journal workspace](journal-workspace.md) covers timeline organization, tags, pins, navigation, and autosave.
+
 | View | Scope |
 | --- | --- |
 | `C1-SystemContext` | Learner, maintainer, application, and external integrations |

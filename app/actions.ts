@@ -533,7 +533,7 @@ export async function createEntry(input: {
       if (draft) blocks.push(newTextBlock(draft));
     }
     const id = await createJournalEntry({ entryDate: input.entryDate, title, blocks });
-    revalidatePath('/journal');
+    revalidatePath('/journal', 'layout');
     return { ok: true, id };
   } catch (error) {
     console.error('createEntry failed', error);
@@ -595,7 +595,7 @@ export async function saveEntry(input: {
 export async function deleteEntry(id: number): Promise<void> {
   if (!Number.isInteger(id) || id <= 0) return;
   await deleteJournalEntry(id);
-  revalidatePath('/journal');
+  revalidatePath('/journal', 'layout');
 }
 
 export type ActivityDraftResult = { ok: true; draft: string } | { ok: false; error: string };

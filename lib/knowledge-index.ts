@@ -22,7 +22,7 @@ export async function readKnowledgeSources(tx: Transaction | typeof db, ids: str
   const create = (id: string, kind: DocumentKind, title: string, href: string, blocks: JournalBlock[], updatedAt = '', folder = '', tags: string[] = [], searchText = blockSearchText(blocks)): SourceDocument => ({ document: { id, kind, title, href, folder, tags, searchText, updatedAt, outgoing: [], unresolved: [] }, blocks });
   return [
     ...notes.map((row) => create(`note:${row.id}`, 'note', row.title, `/notes/${row.id}`, row.blocks, row.updatedAt.toISOString(), row.folder, row.tags)),
-    ...journals.map((row) => create(`journal:${row.id}`, 'journal', row.title || `Journal · ${row.entryDate}`, `/journal/${row.id}`, row.blocks, row.updatedAt.toISOString())),
+    ...journals.map((row) => create(`journal:${row.id}`, 'journal', row.title || `Journal · ${row.entryDate}`, `/journal/${row.id}`, row.blocks, row.updatedAt.toISOString(), '', row.tags)),
     ...solutions.map((row) => create(`solution:${row.id}`, 'solution', `${row.title} · Solution`, `/problems/${row.slug}/solve?tab=solution`, row.blocks, row.updatedAt.toISOString(), '', row.tags)),
     ...entries.map((row) => create(`problem:${row.id}`, 'problem', row.title, `/problems/${row.slug}`, [], '', '', row.tags, row.description ?? '')),
   ];

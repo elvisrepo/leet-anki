@@ -5,7 +5,9 @@ import { computeCalendarMonth, type CalendarDayAttempt, type CalendarPayload } f
 import type { AnalyticsRow, PatternMasteryRow } from './analytics';
 import type { ExportAttemptAudio, ExportPayload, ExportProgressRow } from './backup';
 import { sceneHasElements, type DesignReferenceImage, type DesignReview } from './design';
-import { entryPreview, newTextBlock, validateBlocks, type JournalBlock } from './journal';
+import { journalPreviewText } from './journal-workspace';
+import { normalizeTags } from './knowledge';
+import { newTextBlock, validateBlocks, type JournalBlock } from './journal';
 import { db } from './db/client';
 import { canonicalizeDocumentBlocks } from './knowledge-queries';
 import { classifyTopic, type RoadmapData } from './roadmap';
@@ -639,6 +641,7 @@ export async function getExportPayload(): Promise<ExportPayload> {
       id: journalEntries.id,
       entryDate: journalEntries.entryDate,
       title: journalEntries.title,
+      tags: journalEntries.tags, pinned: journalEntries.pinned,
       blocks: journalEntries.blocks,
       createdAt: journalEntries.createdAt,
       updatedAt: journalEntries.updatedAt,
@@ -723,6 +726,7 @@ export async function getExportPayload(): Promise<ExportPayload> {
       id: r.id,
       entryDate: r.entryDate,
       title: r.title ?? null,
+      tags: r.tags, pinned: r.pinned,
       blocks: r.blocks,
       createdAt: r.createdAt.toISOString(),
       updatedAt: r.updatedAt.toISOString(),
@@ -886,6 +890,7 @@ export async function applyImportPayload(payload: ExportPayload): Promise<Import
           ...(entry.id !== undefined ? { id: entry.id } : {}),
           entryDate: entry.entryDate,
           title: entry.title,
+          tags: entry.tags ?? [], pinned: entry.pinned ?? false,
           blocks,
           createdAt: new Date(entry.createdAt),
           updatedAt: new Date(entry.updatedAt),
@@ -1285,30 +1290,28 @@ export interface JournalEntryListItem {
   id: number;
   entryDate: string;
   title: string | null;
+  tags: string[];
+  pinned: boolean;
   preview: string;
   blockCount: number;
   updatedAt: string;
 }
 
+/** Select lightweight summaries; drawing files and image bytes never leave PostgreSQL here. */
 export async function listJournalEntries(): Promise<JournalEntryListItem[]> {
-  const rows = await db
-    .select({
-      id: journalEntries.id,
-      entryDate: journalEntries.entryDate,
-      title: journalEntries.title,
-      blocks: journalEntries.blocks,
-      updatedAt: journalEntries.updatedAt,
-    })
-    .from(journalEntries)
-    .orderBy(desc(journalEntries.entryDate), desc(journalEntries.id));
-
-  return rows.map((r) => ({
-    id: r.id,
-    entryDate: r.entryDate,
-    title: r.title,
-    preview: entryPreview(r.blocks),
-    blockCount: r.blocks.length,
-    updatedAt: r.updatedAt.toISOString(),
+  const rows = await db.select({
+    id: journalEntries.id, entryDate: journalEntries.entryDate, title: journalEntries.title,
+    tags: journalEntries.tags, pinned: journalEntries.pinned, updatedAt: journalEntries.updatedAt,
+    blockCount: sql<number>`jsonb_array_length(${journalEntries.blocks})`,
+    firstType: sql<string | null>`${journalEntries.blocks}->0->>'type'`,
+    text: sql<string | null>`(select left(regexp_replace(b->>'text', '[[:space:]]+', ' ', 'g'), 1024)
+      from jsonb_array_elements(${journalEntries.blocks}) b
+      where b->>'type' = 'text' and length(trim(b->>'text')) > 0 limit 1)`,
+  }).from(journalEntries).orderBy(desc(journalEntries.entryDate), desc(journalEntries.id));
+  const labels: Record<string, string> = { board: 'Drawing', image: 'Image', embed: 'Embedded video', code: 'Code snippet', problem: 'Linked problem' };
+  return rows.map(({ text, firstType, ...row }) => ({ ...row,
+    preview: text ? journalPreviewText(text) : labels[firstType ?? ''] ?? '',
+    updatedAt: row.updatedAt.toISOString(),
   }));
 }
 
@@ -1316,6 +1319,8 @@ export interface JournalEntry {
   id: number;
   entryDate: string;
   title: string | null;
+  tags: string[];
+  pinned: boolean;
   blocks: JournalBlock[];
   updatedAt: string;
 }
@@ -1324,13 +1329,18 @@ export async function getJournalEntry(id: number): Promise<JournalEntry | null> 
   const [row] = await db.select().from(journalEntries).where(eq(journalEntries.id, id));
   if (!row) return null;
   const validated = validateBlocks(row.blocks);
-  return {
-    id: row.id,
-    entryDate: row.entryDate,
-    title: row.title,
-    blocks: validated.ok ? validated.blocks : [],
-    updatedAt: row.updatedAt.toISOString(),
-  };
+  return { id: row.id, entryDate: row.entryDate, title: row.title, tags: row.tags, pinned: row.pinned,
+    blocks: validated.ok ? validated.blocks : [], updatedAt: row.updatedAt.toISOString() };
+}
+
+/** Organization is independent of the body autosave, so pin/tag edits cannot overwrite content. */
+export async function organizeJournalEntry(id: number, input: { tags?: string[]; pinned?: boolean }): Promise<boolean> {
+  const rows = await db.update(journalEntries).set({
+    ...(input.tags !== undefined ? { tags: normalizeTags(input.tags) } : {}),
+    ...(input.pinned !== undefined ? { pinned: input.pinned } : {}), updatedAt: new Date(),
+  }).where(eq(journalEntries.id, id)).returning({ id: journalEntries.id });
+  await flushKnowledgeIndex();
+  return rows.length > 0;
 }
 
 export async function createJournalEntry(input: {

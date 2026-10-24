@@ -25,9 +25,9 @@ export function NewEntryButton({ today, compact = false }: { today: string; comp
 
   return (
     <div className={cn('flex flex-col gap-1', compact ? 'items-start' : 'items-end')}>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Button variant="secondary" size="sm" disabled={pending} onClick={() => create(true)}>
-          {pending ? 'Creating…' : compact ? 'New entry + activity' : "New entry + today's activity"}
+          {pending ? 'Creating…' : compact ? 'With activity' : "New entry + today's activity"}
         </Button>
         <Button size="sm" disabled={pending} onClick={() => create(false)}>
           New entry

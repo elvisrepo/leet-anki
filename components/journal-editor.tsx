@@ -197,6 +197,7 @@ export function JournalEditor({
         <input
           value={title}
           onChange={(e) => actions.setTitle(e.target.value)}
+          aria-label="Entry title"
           placeholder="Title (optional)"
           className="w-full bg-transparent text-2xl font-semibold tracking-tight text-white outline-none placeholder:text-slate-500"
         />

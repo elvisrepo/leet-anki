@@ -230,6 +230,8 @@ export const journalEntries = pgTable(
     id: serial('id').primaryKey(),
     entryDate: date('entry_date').notNull(),
     title: text('title'),
+    tags: text('tags').array().notNull().default([]),
+    pinned: boolean('pinned').notNull().default(false),
     blocks: jsonb('blocks').$type<JournalBlock[]>().notNull().default([]),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),

@@ -75,6 +75,8 @@ export interface ExportJournalEntryRow {
   id?: number;
   entryDate: string;
   title: string | null;
+  tags?: string[];
+  pinned?: boolean;
   /** Image blocks reference `journalAssets` by their original asset id. */
   blocks: JournalBlock[];
   createdAt: string;
@@ -322,6 +324,8 @@ export function validateExport(input: unknown): ValidationResult {
         if (row.id !== undefined && (!Number.isInteger(row.id) || (row.id as number) <= 0)) push(`journalEntries[${i}].id must be a positive integer`);
         if (!isIsoDate(row.entryDate)) push(`journalEntries[${i}].entryDate must be YYYY-MM-DD`);
         if (!isNullableString(row.title)) push(`journalEntries[${i}].title must be null or string`);
+        if (row.tags !== undefined && (!Array.isArray(row.tags) || row.tags.length > 30 || row.tags.some((tag: unknown) => typeof tag !== 'string' || tag.length > 50))) push(`journalEntries[${i}].tags must be up to 30 short strings`);
+        if (row.pinned !== undefined && typeof row.pinned !== 'boolean') push(`journalEntries[${i}].pinned must be a boolean`);
         if (!isIsoTimestamp(row.createdAt)) {
           push(`journalEntries[${i}].createdAt must be an ISO timestamp`);
         }

@@ -36,6 +36,7 @@ The graph and Connections panel use these references. An explicit A → B link g
 
 ## Tags and graph visibility
 
+- Journal entries support persistent tags and pins in the [journal workspace](journal-workspace.md). Journal tags also participate in shared search, autocomplete suggestions, and Related matching.
 - Problem pattern tags are available for filtering and note tag suggestions. Solutions inherit their problem's pattern tags when the catalog is built.
 - Shared tags do not create graph edges. Related documents are suggestions based on shared tags/patterns and exclude documents already directly connected to the current note.
 - Unlinked catalog problems are hidden from the graph by default. **Show all problems** includes them; **Hide isolated nodes** removes documents without a visible connection.

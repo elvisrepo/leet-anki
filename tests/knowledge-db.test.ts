@@ -119,6 +119,13 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('knowledge integration in an
       await saveSolutionNotes(problem.id, [drawing]);
       await saveDesignBoard(problem.id, scene);
       const [attempt] = await db.insert(attempts).values({ problemId: problem.id, outcome: 'independent', studyDate: '2026-10-24', scene }).returning({ id: attempts.id });
+      const { organizeJournalEntry, listJournalEntries } = await import('../lib/queries');
+      expect(await organizeJournalEntry(journal.id, { tags: ['#Hash-Map', 'reflection', 'hash-map'], pinned: true })).toBe(true);
+      expect((await getJournalEntry(journal.id))?.tags).toEqual(['hash-map', 'reflection']);
+      const summaries = await listJournalEntries();
+      expect(summaries.find((item) => item.id === journal.id)).toMatchObject({ tags: ['hash-map', 'reflection'], pinned: true, preview: 'Drawing', blockCount: 1 });
+      expect(JSON.stringify(summaries)).not.toContain('data:image');
+      expect((await knowledgeSnapshot()).documents.find((doc) => doc.id === `journal:${journal.id}`)?.tags).toEqual(['hash-map', 'reflection']);
       const imageBackup = JSON.parse(JSON.stringify(await getExportPayload()));
       const validatedImageBackup = validateExport(imageBackup);
       expect(validatedImageBackup.ok).toBe(true);
@@ -126,6 +133,7 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('knowledge integration in an
       await applyImportPayload(validatedImageBackup.payload);
       expect((await getKnowledgeNote('source'))?.blocks).toEqual([drawing]);
       expect((await getJournalEntry(journal.id))?.blocks).toEqual([drawing]);
+      expect(await getJournalEntry(journal.id)).toMatchObject({ tags: ['hash-map', 'reflection'], pinned: true });
       expect(await getSolutionNotes(problem.id)).toEqual([drawing]);
       expect(await snapshotBoardForAttempt(problem.id)).toEqual(scene);
       // Import allocates attempt IDs again; the full image payload is preserved.
@@ -134,6 +142,11 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('knowledge integration in an
       expect(attempt.id).toBeGreaterThan(0);
       const [restoredAttempt] = await db.select({ id: attempts.id }).from(attempts).where(eq(attempts.problemId, problem.id));
       expect(await getAttemptScene(restoredAttempt.id)).toEqual(scene);
+      const legacyJournalBackup = { ...exportedImageBackup, journalEntries: exportedImageBackup.journalEntries?.map((entry) => ({ ...entry, tags: undefined, pinned: undefined })) };
+      expect(validateExport(legacyJournalBackup).ok).toBe(true);
+      await applyImportPayload(legacyJournalBackup);
+      expect(await getJournalEntry(journal.id)).toMatchObject({ tags: [], pinned: false });
+
     } finally { await closeDb(); }
   });
 });

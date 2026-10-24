@@ -22,5 +22,5 @@ export default async function JournalEntryPage({
     .map((block) => block.problemId);
   const cards = await getProblemCards(problemIds);
 
-  return <JournalEntryView entry={entry} cards={cards} />;
+  return <JournalEntryView key={entry.id} entry={entry} cards={cards} />;
 }
