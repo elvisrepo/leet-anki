@@ -4,6 +4,7 @@ import { DifficultyBadge, OutcomeBadge, PremiumBadge, StatusBadge } from '@/comp
 import { AttemptReplay } from '@/components/attempt-replay';
 import { AttemptCode } from '@/components/attempt-code';
 import { AttemptSketch } from '@/components/attempt-sketch';
+import { AttemptInsights } from '@/components/attempt-insights';
 import { NotesForm } from '@/components/notes-form';
 import { RatePanel } from '@/components/rate-panel';
 import { Card, CardTitle, EmptyState } from '@/components/ui';
@@ -182,6 +183,7 @@ export default async function ProblemPage({
                       )}
                       {attempt.hasCode && <AttemptCode attemptId={attempt.id} />}
                       {attempt.hasScene && <AttemptSketch attemptId={attempt.id} />}
+                      {attempt.hasCode && !isDesign && <AttemptInsights attemptId={attempt.id} />}
                     </span>
                   </li>
                 ))}

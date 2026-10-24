@@ -127,13 +127,27 @@ export async function restoreBackup(name: string, dir = backupDir()): Promise<vo
   } catch {
     throw new Error('Backup file not found on disk.');
   }
-  await run(
-    'pg_restore',
-    [
-      'exec', '-i', container,
-      'pg_restore', '-U', user, '-d', database,
-      '--clean', '--if-exists', '--single-transaction', '--no-owner',
-    ],
-    { input: path },
-  );
+  if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required to coordinate restore with the AI review worker.');
+  if (decodeURIComponent(new URL(process.env.DATABASE_URL).pathname.slice(1)) !== database) throw new Error('DB_NAME must match DATABASE_URL before restoring the database.');
+  const { default: postgres } = await import('postgres');
+  const restoreClient = postgres(process.env.DATABASE_URL, { max: 1 });
+  try { await restoreClient.begin(async (tx) => {
+    // Hold the review queue lock across pg_restore and pending-job normalization.
+    // No application table is read before restore, avoiding table-lock deadlocks.
+    await tx`select pg_advisory_xact_lock(847216392)`;
+    await run(
+      'pg_restore',
+      [
+        'exec', '-i', container,
+        'pg_restore', '-U', user, '-d', database,
+        '--clean', '--if-exists', '--single-transaction', '--no-owner',
+      ],
+      { input: path },
+    );
+    await tx.unsafe(`do $$ begin
+      if to_regclass('public.attempt_insights') is not null then
+        update attempt_insights set status = 'failed', error = 'Interrupted by database restore. Generate another review explicitly to continue.', claim_token = null, lease_until = null, finished_at = now() where status in ('queued', 'running');
+      end if;
+    end $$`);
+  }); } finally { await restoreClient.end(); }
 }

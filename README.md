@@ -20,6 +20,16 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## AI solution insights
+
+- After saving a coding attempt, open **AI insights** in its history, or **Review last attempt** in the solve workspace. Review the saved inputs and explicitly choose to send them to Gemini. Code/comments, the problem statement, sketch image/text, and elapsed time are used; recordings are not sent.
+- Add `GEMINI_API_KEY` to the server's `.env`. The default model is `gemini-3.5-flash-lite`; set `GEMINI_INSIGHTS_MODEL` to another image/structured-output-capable model available to your key if needed. The key never goes to the browser or JSON backups.
+- Apply migrations with `pnpm db:migrate`. Normal `npm run dev` and `npm start` supervise both Next.js and the review worker. If running Next.js directly or on separate hosting, also run `npm run insights:worker` on a persistent Node.js host with the same database/environment. The panel reports an offline worker; queued requests survive navigation.
+- Defaults protect free-tier usage: **five provider requests per UTC day**, at least **60 seconds apart**, one concurrent request, **4096 output tokens**, and **no automatic provider retries**, including after a crash or ambiguous timeout. Set `GEMINI_INSIGHTS_DAILY_LIMIT` to change the application cap. Google's own quotas still apply, and the app cannot guarantee free-tier availability. Failed calls count toward the local budget; deleting reviews or restoring JSON does not reset it.
+- Feedback includes code-line/sketch evidence, complexity claims versus assessment, strengths, and up to three next actions. It does not run code, certify correctness, infer a solving timeline, or change scheduling/outcomes. Choose code-only review if the sketch is missing or too large to render legibly.
+- Saved results, frozen input and bounded PNG artifacts are in PostgreSQL and included in JSON backups. Imported pending jobs are marked interrupted, so restore does not trigger API use. Regeneration is explicit and retains previous versions.
+- See [AI insights design and implementation](docs/system-design/ai-solution-insights.md) for contracts, limits, worker operation, and verification.
+
 ## Reminders
 
 Daily email digest (due count, overdue warning, streak) via Resend:

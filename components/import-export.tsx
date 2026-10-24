@@ -75,7 +75,7 @@ export function ImportExport() {
         <span className="text-xs text-muted">
           Progress, attempts (including solution code and sketches), settings and design boards —
           keyed by problem slug; journal entries and solution documents include their images (embedded as base64).
-          Study materials include uploaded PDFs, chapter notes, positions, and annotations. Video replays stay in the local recording folder and are not included.
+          Study materials include uploaded PDFs, chapter notes, positions, and annotations. Attempts include AI review history and submitted sketch images. Pending AI jobs restore as interrupted and never restart automatically. Video replays stay in the local recording folder and are not included.
         </span>
       </div>
 

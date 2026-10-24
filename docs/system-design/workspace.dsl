@@ -1,4 +1,4 @@
-// Current application architecture, inspected against the repository on 2026-10-23.
+// Existing application architecture including Gemini solution insights, implemented on 2026-10-24.
 // Browser workers are separate runtime units shipped by the same Next.js build.
 // They are not independently deployed network services.
 workspace "LeetAnki" "C4 architecture of the coding practice, spaced repetition, and system-design study application." {
@@ -12,6 +12,7 @@ workspace "LeetAnki" "C4 architecture of the coding practice, spaced repetition,
         cdn = softwareSystem "jsDelivr" "Delivers the Pyodide JavaScript, WebAssembly runtime, and Python standard library on demand." "External"
         email = softwareSystem "Resend" "Optional email delivery for daily review reminders." "External,Optional"
         cron = softwareSystem "External scheduler" "Optional Vercel Cron or host scheduler. vercel.json configures the reminder endpoint for 16:00 UTC daily." "External,Optional"
+        gemini = softwareSystem "Google Gemini API" "Optional external multimodal review of saved problem statements, code/comments, sketch images/text, and elapsed time. No audio or recording is sent." "External,Optional"
 
         app = softwareSystem "LeetAnki" "Single-user study workspace with optional shared-passcode protection. Canonical problems and progress are shared across NeetCode 150 and Blind 75." {
             browser = container "Browser application" "Interactive study UI, local editor preferences, diagrams, journal, and recording controls. Receives server-rendered pages and hydrates React components." "React 19, TypeScript, Tailwind CSS" {
@@ -23,6 +24,7 @@ workspace "LeetAnki" "C4 architecture of the coding practice, spaced repetition,
                 journalUi = component "Journal editor and reader" "Autosaved rich text, code, images, video links, drawings, linked problems, and dashboard quick-write. Python blocks can run locally." "React, Tiptap, Markdown"
                 notesUi = component "Connected notes workspace" "Block notes, folders, tags, content search, wiki-link suggestions, Markdown live preview, backlinks, and local/global knowledge graphs across notes, journals, solutions, and problems." "React, Tiptap, React Flow, D3 Force"
                 recorder = component "Attempt recorder and replay" "Captures screen and microphone, uploads the recording, and replays saved attempts." "MediaRecorder, browser media APIs"
+                insightsUi = component "Attempt insights UI" "Explicit generation, disclosure, saved-scene PNG preparation, job polling, and versioned feedback with saved-code/sketch references. Recording-independent." "React, Excalidraw exportToBlob"
                 runtimeBridge = component "Python execution bridge" "Starts browser workers, sends run/debug commands, displays output and stack frames, and terminates runaway execution." "Web Worker API"
                 preferences = component "Browser preferences" "Remembers Auto suggestions, editor size, and panel settings in localStorage, and the selected problem list in a cookie." "Web Storage, cookies"
                 tutorUi = component "Optional visualization dialog" "Builds a Python Tutor URL from code and an invocation; opens an iframe only when requested." "React, iframe"
@@ -41,6 +43,17 @@ workspace "LeetAnki" "C4 architecture of the coding practice, spaced repetition,
                 dataManagement = component "Backup and import/export" "Validates JSON imports/exports. Creates and restores PostgreSQL dumps via Docker CLI, with local dump retention." "TypeScript, docker exec, pg_dump/pg_restore"
                 reminders = component "Reminder orchestrator" "Reads due/new counts and streaks, checks reminder_log for the study date, builds an email, sends via Resend, and records successful sends." "TypeScript, HTTPS"
                 staticAssets = component "Static asset delivery" "Serves local Monaco/Pyright workers, debugger driver, Pyodide worker entry scripts, and design reference images from public/." "Next.js static files"
+                insightsApi = component "Attempt insights endpoints" "Gated enqueue/status/cancel/delete endpoints. Validates saved-attempt fingerprints and bounded PNG artifacts, freezes inputs, deduplicates requests, and returns saved reviews. No provider call in the page request." "Next.js Route Handlers, TypeScript"
+            }
+
+            insightsWorker = container "AI insights worker" "Separately started Node.js process from the same repository. Claims durable PostgreSQL jobs, calls Gemini outside transactions, and persists validated results. Survives browser navigation; requires a running worker host." "Node.js, TypeScript" "Worker" {
+                properties {
+                    "Source" "lib/ai-insights/; scripts/ai-insights-worker.ts; see ai-solution-insights.md."
+                    "Configuration" "GEMINI_API_KEY is server/worker-only; GEMINI_INSIGHTS_MODEL selects an image/structured-output-capable model."
+                }
+                insightRunner = component "Review job runner" "Claims with SKIP LOCKED, leases/heartbeats, no automatic provider retries, cancellation checks, and claim-token guarded completion. Reads frozen inputs, not live drafts." "TypeScript, Drizzle ORM, postgres-js"
+                insightContract = component "Review rubric and validation" "Application-owned versioned request/result schema; validates evidence against saved code lines and sketch IDs. Model assessment stays distinct from executed-test evidence." "TypeScript, JSON Schema"
+                geminiAdapter = component "Gemini adapter" "Server-only SDK integration sends bounded image/text inputs, requests structured output, and maps timeouts, safe errors, and provider usage." "Google GenAI SDK (@google/genai), HTTPS"
             }
 
             execution = container "Browser Python execution workers" "Pyodide execution for solve Run/Debug and journal code blocks. Workers report output, locals, stack frames, and pauses; the replay debugger restarts deterministically to reach the next step." "Web Workers, Pyodide, CPython/WASM" "Worker" {
@@ -60,6 +73,7 @@ workspace "LeetAnki" "C4 architecture of the coding practice, spaced repetition,
                     "Schema" "lib/db/schema.ts"
                     "Migrations" "drizzle/"
                     "Progress identity" "progress.problem_id is the primary key; lists share the same problem and progress rows."
+                    "AI insights storage" "attempt_insights and attempt_insight_artifacts: durable jobs, frozen input snapshots, bounded PNG bytes, review versions/results, and usage. No credentials."
                 }
             }
             recordings = container "Recording files" "Current attempt replay videos/audio stored outside PostgreSQL. Default directory is media/attempt-recordings; configurable with ATTEMPT_RECORDING_DIR." "Local filesystem" "FileStore"
@@ -92,6 +106,8 @@ workspace "LeetAnki" "C4 architecture of the coding practice, spaced repetition,
         solveUi -> editor "Coordinates drafts, timers, and debug controls" "In-process UI callbacks"
         solveUi -> drawing "Edits or snapshots a problem board" "In-process UI callbacks"
         solveUi -> recorder "Starts/stops an attempt recording" "In-process UI callbacks"
+        solveUi -> insightsUi "Opens optional feedback for a saved coding attempt" "In-process UI callbacks"
+        insightsUi -> insightsApi "Submits saved-scene PNGs/fingerprint, polls status, and reads or cancels/deletes reviews" "HTTP(S), gated JSON/binary payloads"
         solveUi -> tutorUi "Opens optional code visualization" "In-process UI callbacks"
         editor -> actions "Autosaves drafts and loads attempt code" "Server Actions over HTTP(S)"
         editor -> languageBridge "Requests Python intelligence" "In-process calls"
@@ -118,6 +134,12 @@ workspace "LeetAnki" "C4 architecture of the coding practice, spaced repetition,
         gate -> pages "Allows page requests after optional passcode check" "In-process"
         gate -> actions "Allows Server Action requests after optional passcode check" "In-process"
         gate -> api "Allows API requests after optional passcode check" "In-process"
+        gate -> insightsApi "Allows review requests under the existing optional passcode gate" "In-process"
+        insightsApi -> persistence "Reads authoritative saved attempts; stores frozen inputs/jobs/artifacts and reads result history" "TypeScript / Drizzle transactions"
+        insightRunner -> database "Claims jobs and leases; reads frozen input/artifact bytes; persists guarded status/results" "PostgreSQL protocol / SQL"
+        insightRunner -> insightContract "Builds rubric input and validates structured output/evidence" "In-process, application contracts"
+        insightRunner -> geminiAdapter "Requests bounded multimodal review with cancellation/timeout controls" "In-process, application contracts"
+        geminiAdapter -> gemini "Sends saved problem, code/comments, sketch PNG/text, and elapsed time using a server-held key" "HTTPS / Gemini API"
         pages -> persistence "Loads settings, catalog, progress, attempts, boards, and journal data" "TypeScript / Drizzle"
         pages -> rules "Computes dates and study presentation" "In-process"
         actions -> rules "Derives next review dates and progress state from an outcome" "In-process"
@@ -134,7 +156,7 @@ workspace "LeetAnki" "C4 architecture of the coding practice, spaced repetition,
         content -> leetcode "Fetches statement HTML and Python starter snippets" "HTTPS / GraphQL"
         content -> persistence "Reads/writes cached problem descriptions" "In-process"
         recordingFiles -> recordings "Writes, reads, and deletes replay files" "Filesystem I/O"
-        dataManagement -> persistence "Reads export payloads or replaces imported data transactionally" "In-process"
+        dataManagement -> persistence "Reads exports or imports transactionally; AI backup extension remaps review attempt references and prevents imported pending work from running" "In-process"
         dataManagement -> database "Dumps/restores PostgreSQL through the local Docker CLI" "docker exec; pg_dump / pg_restore"
         dataManagement -> backups "Writes, lists, downloads, and retains database dumps" "Filesystem I/O"
         reminders -> persistence "Reads settings, study queues, streaks, and reminder deduplication state" "In-process"
@@ -148,8 +170,9 @@ workspace "LeetAnki" "C4 architecture of the coding practice, spaced repetition,
                     containerInstance execution
                     containerInstance language
                 }
-                deploymentNode "Node.js processes" "Next.js development server and separately invoked maintenance commands." "Node.js" {
+                deploymentNode "Node.js processes" "Next.js development server, supervised AI insights worker, and separately invoked maintenance commands." "Node.js" {
                     containerInstance server
+                    containerInstance insightsWorker
                     containerInstance cli
                 }
                 deploymentNode "Local Docker database" "Documented PostgreSQL container leet-anki-db; host port 5433 maps to PostgreSQL." "Docker, PostgreSQL 16" {
@@ -181,6 +204,10 @@ workspace "LeetAnki" "C4 architecture of the coding practice, spaced repetition,
             include *
             autoLayout lr
         }
+        component insightsWorker "C3-AIInsights" "Background review responsibilities; SDK/provider details stay behind an adapter." {
+            include *
+            autoLayout lr
+        }
         dynamic app "Runtime-Python" "Python assistance and execution stay in browser workers; drafts are saved separately." {
             browser -> server "Loads the workspace and self-hosted Monaco/Pyright worker assets"
             browser -> language "Requests completions or diagnostics for the virtual Python document"
@@ -200,7 +227,17 @@ workspace "LeetAnki" "C4 architecture of the coding practice, spaced repetition,
             persistence -> database "Queries the same canonical problem/progress rows for either list"
             autoLayout lr
         }
-        deployment app "Local development" "Deployment-Local" "The repository's documented local runtime and persistent data locations." {
+        dynamic app "Runtime-AIInsights" "Explicit review of saved artifacts; no audio/transcription or automatic scheduling changes." {
+            browser -> server "Learner explicitly submits a saved-attempt review with prepared sketch images"
+            server -> database "Validates sources and atomically stores frozen inputs, artifacts, and a deduplicated queued job"
+            insightsWorker -> database "Claims eligible work with a lease; reads the frozen review package"
+            insightsWorker -> gemini "Sends text/image input and requests schema-conforming feedback over HTTPS"
+            insightsWorker -> database "Validates evidence and saves result or safe failure using the current claim token"
+            browser -> server "Polls status or opens saved review history"
+            server -> database "Reads durable status and validated feedback"
+            autoLayout lr
+        }
+        deployment app "Local development" "Deployment-Local" "Documented local runtime and stores, including the supervised AI review worker." {
             include *
             autoLayout lr
         }

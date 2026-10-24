@@ -1,6 +1,6 @@
 # LeetAnki system design
 
-[workspace.dsl](workspace.dsl) is a standalone [Structurizr DSL](https://docs.structurizr.com/dsl/language) model of the application as implemented on 2026-10-23.
+[workspace.dsl](workspace.dsl) is a standalone [Structurizr DSL](https://docs.structurizr.com/dsl/language) model of the application. It includes Gemini solution insights implemented on 2026-10-24.
 
 [Obsidian-like notes and links](obsidian-like-notes.md) documents the notes implementation, storage, link lifecycle, sidebar, and current performance assessment.
 
@@ -8,22 +8,27 @@
 
 [Study workspace](study-workspace.md) documents PDF books, video/course resources, chapter notes, annotations, source references, and PDF-inclusive JSON backups.
 
+[AI solution insights](ai-solution-insights.md) documents the Gemini review feature: purpose, saved-code/sketch inputs, integration choices, worker queue, result contracts, credentials, backups, delivery stages, and acceptance checks. Audio and transcription are outside its scope.
+
 | View | Scope |
 | --- | --- |
 | `C1-SystemContext` | Learner, maintainer, application, and external integrations |
 | `C2-Containers` | Browser UI, Next.js server, Python workers, PostgreSQL, file stores, and maintenance CLI |
 | `C3-Browser` | Study sessions, Monaco, language/execution bridges, Excalidraw, recording, journal, and settings |
 | `C3-Server` | Request gate, pages, Server Actions, HTTP routes, study rules, persistence, content, recordings, backups, and reminders |
+| `C3-AIInsights` | Durable review worker, application rubric/validation, and Gemini adapter |
 | `Runtime-Python` | Browser-local code analysis/execution and separate draft persistence |
 | `Runtime-LogAttempt` | Attempt logging, scheduling, transactional progress updates, and list-aware dashboard refresh |
+| `Runtime-AIInsights` | Explicit submission, frozen input/job persistence, leased worker execution, Gemini review, and saved result polling |
 | `Deployment-Local` | Documented local browser/Node.js processes, Docker PostgreSQL, and host data directories |
 
-C4 levels 1–3 describe architecture; implementation details remain in the source files below. Browser workers are runtime boundaries delivered with the same application build, rather than independently deployed backend services. Component boundaries describe responsibilities inside the existing application, not proposed microservices.
+C4 levels 1–3 describe architecture; implementation details remain in the source files below. Browser workers are runtime boundaries delivered with the same application build. The AI worker is a separate Node.js process from the same repository using PostgreSQL for durable jobs, not another HTTP service. The local deployment view includes the worker supervised alongside Next.js.
 
 ## Important boundaries
 
 - Canonical problems have one shared progress record. NeetCode 150 and Blind 75 are memberships over those problems. List selection scopes the roadmap and new recommendations; scheduled reviews, study activity, and streaks remain global.
 - Python Run/Debug and Pyright analysis execute in browser workers. Worker entry scripts are self-hosted; the execution worker downloads Pyodide from jsDelivr. Optional Python Tutor visualization sends code to that external site.
+- The AI review sends saved solution text and sketch images to Google only after explicit generation. The API key stays in server/worker configuration. Reviews do not require recordings or automatically change outcomes/schedules. Frozen request inputs, bounded sketch bytes, and versioned results live in PostgreSQL; JSON restores must remap attempt references and must not restart pending paid requests.
 - PostgreSQL stores structured study data, journal image bytes, and recording metadata. Current replay files live in `media/attempt-recordings/` by default; legacy recordings can still have database-backed bytes.
 - Database dumps live in `backups/` by default. A PostgreSQL dump does not include current replay files; those must be copied separately.
 - Maintenance commands reuse application modules and access their dependencies directly. They do not represent additional HTTP services.

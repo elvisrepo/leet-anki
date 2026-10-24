@@ -1,5 +1,6 @@
 import type { StudyBackup } from './study';
 import { validateStudyBackup } from './study-backup';
+import { validateInsightBackup, type InsightBackup } from './ai-insights/contracts';
 /**
  * Export/import payload for JSON backup (T304).
  * Pure validation + shaping — no I/O, safe to unit test.
@@ -51,6 +52,8 @@ export interface ExportAttemptAudio {
 }
 
 export interface ExportAttemptRow {
+  /** Reviews are nested under their attempt so restore can remap database IDs. */
+  insights?: InsightBackup[];
   problemSlug: string;
   attemptedAt: string;
   studyDate: string;
@@ -210,6 +213,12 @@ export function validateExport(input: unknown): ValidationResult {
     input.attempts.forEach((row: unknown, i: number) => {
       if (!isRecord(row)) return push(`attempts[${i}] must be an object`);
       if (typeof row.problemSlug !== 'string') push(`attempts[${i}].problemSlug must be a string`);
+      if (row.insights !== undefined) {
+        if (!Array.isArray(row.insights) || row.insights.length > 100) push(`attempts[${i}].insights must be an array of at most 100 reviews`);
+        else for (const review of row.insights) {
+          try { validateInsightBackup(review); } catch { push(`attempts[${i}].insights contains an invalid review`); }
+        }
+      }
       if (!isIsoTimestamp(row.attemptedAt)) push(`attempts[${i}].attemptedAt must be an ISO timestamp`);
       if (!isIsoDate(row.studyDate)) push(`attempts[${i}].studyDate must be YYYY-MM-DD`);
       if (!OUTCOMES.includes(row.outcome as string)) push(`attempts[${i}].outcome is invalid`);

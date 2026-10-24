@@ -1,4 +1,6 @@
 import { exportStudy, prepareStudyRestore, restoreStudy } from './study-backup-storage';
+import { exportInsightsByAttempt, restoreAttemptInsights } from './ai-insights/backup';
+import type { InsightBackup } from './ai-insights/contracts';
 import { deleteStudyFile } from './study-storage';
 import { flushKnowledgeIndex } from './knowledge-index';
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lt, sql, type SQL } from 'drizzle-orm';
@@ -573,6 +575,7 @@ export async function getRandomQueue(count: number): Promise<QueueProblem[]> {
 }
 
 export async function getExportPayload(): Promise<ExportPayload> {
+  const insights = await exportInsightsByAttempt();
   const [settingsRow] = await db.select().from(settings).where(eq(settings.id, 1));
   const progressRows = await db
     .select({
@@ -717,6 +720,7 @@ export async function getExportPayload(): Promise<ExportPayload> {
         code: r.code ?? null,
         scene: (r.scene as Record<string, unknown> | null) ?? null,
         designReview: r.designReview ?? null,
+        insights: insights.get(r.id) ?? [],
         audio,
       };
     }),
@@ -806,6 +810,7 @@ export async function applyImportPayload(payload: ExportPayload): Promise<Import
     const attemptValues: {
       values: typeof attempts.$inferInsert;
       audio?: ExportAttemptAudio | null;
+      insights?: InsightBackup[];
     }[] = [];
     for (const row of payload.attempts) {
       const problemId = idBySlug.get(row.problemSlug);
@@ -826,6 +831,7 @@ export async function applyImportPayload(payload: ExportPayload): Promise<Import
           designReview: row.designReview ?? null,
         },
         audio: row.audio ?? null,
+        insights: row.insights,
       });
     }
 
@@ -838,6 +844,7 @@ export async function applyImportPayload(payload: ExportPayload): Promise<Import
         .insert(attempts)
         .values(entry.values)
         .returning({ id: attempts.id });
+      if (entry.insights?.length) await restoreAttemptInsights(tx, inserted.id, entry.insights);
       if (entry.audio) {
         await tx.insert(attemptRecordings).values({
           problemId: entry.values.problemId,

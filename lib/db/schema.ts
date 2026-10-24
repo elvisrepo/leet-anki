@@ -19,6 +19,8 @@ import { sql } from 'drizzle-orm';
 import type { DocumentReference } from '../knowledge-index-model';
 import type { JournalBlock } from '../journal';
 import type { DesignReferenceImage, DesignReview } from '../design';
+import type { InsightResult, InsightSnapshot, InsightStatus } from '../ai-insights/contracts';
+import { uniqueIndex } from 'drizzle-orm/pg-core';
 
 export const difficultyEnum = pgEnum('difficulty', ['easy', 'medium', 'hard']);
 export const outcomeEnum = pgEnum('outcome', ['independent', 'hints', 'solution', 'fail']);
@@ -134,6 +136,42 @@ export const attempts = pgTable(
     index('attempts_study_date_idx').on(t.studyDate),
   ],
 );
+
+export const attemptInsights = pgTable('attempt_insights', {
+  id: text('id').primaryKey(),
+  attemptId: integer('attempt_id').notNull().references(() => attempts.id, { onDelete: 'cascade' }),
+  status: text('status').$type<InsightStatus>().notNull().default('queued'),
+  model: text('model').notNull(),
+  fingerprint: text('fingerprint').notNull(),
+  generation: text('generation').notNull().default('original'),
+  input: jsonb('input').$type<InsightSnapshot>().notNull(),
+  result: jsonb('result').$type<InsightResult | null>(),
+  error: text('error'),
+  usage: jsonb('usage').$type<Record<string, number> | null>(),
+  claimToken: text('claim_token'),
+  leaseUntil: timestamp('lease_until', { withTimezone: true }),
+  cancelRequestedAt: timestamp('cancel_requested_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  startedAt: timestamp('started_at', { withTimezone: true }),
+  finishedAt: timestamp('finished_at', { withTimezone: true }),
+}, (t) => [
+  unique('attempt_insights_request_unique').on(t.attemptId, t.fingerprint, t.generation),
+  uniqueIndex('attempt_insights_active_unique').on(t.attemptId).where(sql`${t.status} in ('queued', 'running')`),
+  index('attempt_insights_queue_idx').on(t.status, t.createdAt),
+]);
+export const attemptInsightArtifacts = pgTable('attempt_insight_artifacts', {
+  insightId: text('insight_id').notNull().references(() => attemptInsights.id, { onDelete: 'cascade' }),
+  id: text('id').notNull(), bytes: bytea('bytes').notNull(), hash: text('hash').notNull(),
+  width: integer('width').notNull(), height: integer('height').notNull(),
+}, (t) => [primaryKey({ columns: [t.insightId, t.id] })]);
+// Operational request budgets intentionally survive deleting reviews and JSON restores.
+export const insightDailyUsage = pgTable('insight_daily_usage', {
+  day: date('day').primaryKey(), requests: integer('requests').notNull().default(0),
+  lastRequestedAt: timestamp('last_requested_at', { withTimezone: true }),
+});
+export const insightWorkerHealth = pgTable('insight_worker_health', {
+  id: text('id').primaryKey(), heartbeatAt: timestamp('heartbeat_at', { withTimezone: true }).notNull(),
+});
 
 /**
  * Screen + microphone replay captured in the solve workspace and attached when

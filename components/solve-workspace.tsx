@@ -7,6 +7,7 @@ import { ProblemSolution } from '@/components/problem-solution';
 import { VideoRecorder, type VideoRecorderHandle } from '@/components/video-recorder';
 import { DifficultyBadge } from '@/components/badges';
 import { AttemptHistoryMenu } from '@/components/attempt-history-menu';
+import { AttemptInsights } from '@/components/attempt-insights';
 import { DesignBoard, type DesignBoardHandle } from '@/components/design-board';
 import { InterviewFramework } from '@/components/interview-framework';
 import { PythonCodePane, type PythonCodePaneHandle } from '@/components/python-code-pane';
@@ -227,6 +228,7 @@ export function SolveWorkspace({
         <span className="text-xs text-muted">{topicName}</span>
 
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          {attempts.find((attempt) => attempt.hasCode) && <AttemptInsights attemptId={attempts.find((attempt) => attempt.hasCode)!.id} label="Review last attempt" />}
           <SolveTimer
             key={`timer-${problemId}`}
             ref={timerRef}
