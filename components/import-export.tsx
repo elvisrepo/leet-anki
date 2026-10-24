@@ -6,11 +6,12 @@ import { parseAndValidate, summarize, type ImportSummary } from '@/lib/backup';
 import type { ApplyImportResult } from '@/app/actions';
 import { notifyKnowledgeChanged } from './knowledge-context';
 import { Button } from '@/components/ui';
+import { MAX_JSON_BACKUP_BYTES, MAX_ARCHIVE_BYTES } from '@/lib/backup-limits';
 
 type FileState =
   | { phase: 'idle' }
   | { phase: 'reading'; fileName: string }
-  | { phase: 'previewed'; fileName: string; raw: string; summary: ImportSummary; exportedAt: string }
+  | { phase: 'previewed'; fileName: string; file: File; archive: boolean; summary: ImportSummary; exportedAt: string }
   | { phase: 'error'; fileName: string; errors: string[] };
 
 export function ImportExport() {
@@ -27,15 +28,25 @@ export function ImportExport() {
     if (!file || pending) return;
     const id = ++requestId.current;
     setResult(null);
-    if (file.size > 500_000_000) { setState({ phase: 'error', fileName: file.name, errors: ['Backup exceeds the 500 MB import limit.'] }); return; }
+    const archive = file.name.toLowerCase().endsWith('.zip') || file.type === 'application/zip';
+    if (file.size > (archive ? MAX_ARCHIVE_BYTES : MAX_JSON_BACKUP_BYTES)) { setState({ phase: 'error', fileName: file.name, errors: [archive ? 'Backup exceeds the 10 GB archive limit.' : 'JSON backup exceeds the 500 MB limit.'] }); return; }
     setState({ phase: 'reading', fileName: file.name });
     try {
-      const raw = await file.text();
-      if (id !== requestId.current) return;
-      const parsed = parseAndValidate(raw);
-      if (parsed.ok) setState({ phase: 'previewed', fileName: file.name, raw, summary: summarize(parsed.payload), exportedAt: parsed.payload.exportedAt });
-      else setState({ phase: 'error', fileName: file.name, errors: parsed.errors });
-    } catch { if (id === requestId.current) setState({ phase: 'error', fileName: file.name, errors: ['Could not read this file. Choose it again or try another backup.'] }); }
+      if (archive) {
+        const { openBackupArchive } = await import('@/lib/backup-archive');
+        const opened = await openBackupArchive(file);
+        try {
+          if (id !== requestId.current) return;
+          const payload = opened.manifest.payload;
+          setState({ phase: 'previewed', fileName: file.name, file, archive, summary: summarize(payload), exportedAt: payload.exportedAt });
+        } finally { await opened.close(); }
+      } else {
+        const parsed = parseAndValidate(await file.text());
+        if (id !== requestId.current) return;
+        if (parsed.ok) setState({ phase: 'previewed', fileName: file.name, file, archive, summary: summarize(parsed.payload), exportedAt: parsed.payload.exportedAt });
+        else setState({ phase: 'error', fileName: file.name, errors: parsed.errors });
+      }
+    } catch (error) { if (id === requestId.current) setState({ phase: 'error', fileName: file.name, errors: [error instanceof Error ? error.message : 'Could not read this backup.'] }); }
   }
   function cancel() { requestId.current++; setState({ phase: 'idle' }); if (fileInput.current) fileInput.current.value = ''; }
   function confirmImport() {
@@ -44,7 +55,7 @@ export function ImportExport() {
     startTransition(async () => {
       let applied: ApplyImportResult;
       try {
-        const response = await fetch('/api/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: selected.raw });
+        const response = await fetch('/api/import', { method: 'POST', headers: { 'Content-Type': selected.archive ? 'application/zip' : 'application/json' }, body: selected.file });
         applied = await response.json();
       } catch { applied = { ok: false, errors: ['Could not upload the backup. Please try again.'] }; }
       if (applied.ok) {
@@ -60,15 +71,15 @@ export function ImportExport() {
 
   return <div className="space-y-5">
     <section className="overflow-hidden rounded-xl border border-accent/25 bg-panel" aria-labelledby="portable-backup-title">
-      <div className="p-5 sm:p-6"><div className="mb-3 flex flex-wrap items-center gap-2"><h3 id="portable-backup-title" className="text-sm font-semibold text-white">Download a full backup</h3><span className="rounded-full bg-accent/10 px-2 py-0.5 text-[10px] font-medium text-accent">Includes PDFs</span></div><p className="max-w-xl text-sm leading-relaxed text-muted">One portable file with your progress, notes, books, and saved solutions. Keep a copy somewhere outside this app.</p><div className="my-4 flex flex-wrap gap-2">{['Progress & code', 'Notes & drawings', 'Books & PDFs', 'AI feedback'].map((item) => <span key={item} className="rounded-md border border-panel-border px-2 py-1 text-[11px] text-slate-300">{item}</span>)}</div><a href="/api/export" download className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white outline-none transition-colors hover:bg-[#7a6bf0] focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-panel"><svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12m-4-4 4 4 4-4M5 16v5h14v-5" /></svg>Download backup <span className="ml-2 text-xs text-white/70">.json</span></a></div>
+      <div className="p-5 sm:p-6"><div className="mb-3 flex flex-wrap items-center gap-2"><h3 id="portable-backup-title" className="text-sm font-semibold text-white">Download a full backup</h3><span className="rounded-full bg-accent/10 px-2 py-0.5 text-[10px] font-medium text-accent">Includes PDFs</span></div><p className="max-w-xl text-sm leading-relaxed text-muted">One portable archive with your progress, notes, books, and saved solutions. PDFs are stored as separate files inside the archive. Keep a copy somewhere outside this app.</p><div className="my-4 flex flex-wrap gap-2">{['Progress & code', 'Notes & drawings', 'Books & PDFs', 'AI feedback'].map((item) => <span key={item} className="rounded-md border border-panel-border px-2 py-1 text-[11px] text-slate-300">{item}</span>)}</div><a href="/api/export" download className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white outline-none transition-colors hover:bg-[#7a6bf0] focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-panel"><svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12m-4-4 4 4 4-4M5 16v5h14v-5" /></svg>Download backup <span className="ml-2 text-xs text-white/70">.zip</span></a></div>
       <p className="border-t border-panel-border bg-background/30 px-5 py-3 text-xs leading-relaxed text-muted sm:px-6">Recordings are stored separately and aren’t included. API keys are never included.</p>
     </section>
     <section className="rounded-xl border border-panel-border bg-panel p-5 sm:p-6" aria-labelledby="import-backup-title">
-      <h3 id="import-backup-title" className="text-sm font-semibold text-white">Restore from a backup</h3><p className="mt-1.5 text-xs leading-relaxed text-muted">Choose an exported JSON file. You’ll review its contents before replacing any data.</p>
+      <h3 id="import-backup-title" className="text-sm font-semibold text-white">Restore from a backup</h3><p className="mt-1.5 text-xs leading-relaxed text-muted">Choose a ZIP backup or an older JSON backup. You’ll review its contents before replacing any data.</p>
       <div onDragOver={(event) => { event.preventDefault(); if (!pending) setDragging(true); }} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragging(false); }} onDrop={(event) => { event.preventDefault(); setDragging(false); if (!pending) void onFileChange(event.dataTransfer.files[0]); }} className={`mt-4 rounded-lg border border-dashed p-5 text-center transition-colors ${dragging ? 'border-accent bg-accent/10' : 'border-slate-700 bg-background/40'}`}>
         <svg aria-hidden="true" viewBox="0 0 24 24" className="mx-auto mb-2 h-6 w-6 text-muted" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 16V4m-4 4 4-4 4 4M4 16v5h16v-5" /></svg>
-        <p className="mb-3 text-xs text-muted">Drop a backup here, or choose a file</p><Button type="button" size="sm" variant="secondary" disabled={pending || reading} onClick={() => fileInput.current?.click()}>{reading ? 'Checking backup…' : state.phase === 'previewed' ? 'Choose another file' : 'Choose backup'}</Button><p className="mt-2 text-[11px] text-slate-500">JSON · up to 500 MB</p>
-        <input ref={fileInput} type="file" accept="application/json,.json" aria-label="Choose JSON backup" disabled={pending} className="hidden" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; void onFileChange(file); }} />
+        <p className="mb-3 text-xs text-muted">Drop a backup here, or choose a file</p><Button type="button" size="sm" variant="secondary" disabled={pending || reading} onClick={() => fileInput.current?.click()}>{reading ? 'Checking backup…' : state.phase === 'previewed' ? 'Choose another file' : 'Choose backup'}</Button><p className="mt-2 text-[11px] text-slate-500">ZIP · up to 10 GB · Older JSON backups up to 500 MB</p>
+        <input ref={fileInput} type="file" accept="application/zip,.zip,application/json,.json" aria-label="Choose backup file" disabled={pending} className="hidden" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; void onFileChange(file); }} />
       </div>
       {reading && <p role="status" className="mt-3 break-all text-xs text-muted">Checking {state.fileName}…</p>}
       {state.phase === 'previewed' && <div className="mt-4 space-y-4 rounded-lg border border-panel-border bg-background/30 p-4">

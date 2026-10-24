@@ -1,15 +1,11 @@
 import { NextResponse, type NextRequest } from 'next/server';
-
-const PASS_COOKIE = 'leet_anki_pass';
+import { hasAppAccess } from '@/lib/app-access';
 
 export function proxy(request: NextRequest) {
-  const passcode = process.env.APP_PASSCODE;
-  if (!passcode) return NextResponse.next();
-
   const { pathname } = request.nextUrl;
   if (pathname === '/login') return NextResponse.next();
 
-  if (request.cookies.get(PASS_COOKIE)?.value === passcode) {
+  if (hasAppAccess(request)) {
     return NextResponse.next();
   }
 
@@ -21,6 +17,7 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)',
+    // This endpoint authenticates itself so Next does not clone/buffer its upload.
+    '/((?!api/import(?:/|$)|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)',
   ],
 };

@@ -22,6 +22,8 @@ The notes feature extends the application's existing journal editor and PostgreS
 
 Notes are stored in the database, not as `.md` files in an Obsidian vault. Text blocks contain Markdown, while drawings, images, runnable code, videos, and problem cards use their own block structures. JSON backups and database dumps include note content; JSON backups include image bytes as base64.
 
+Image cleanup protects uploads for 24 hours using `journal_assets.created_at`. Uploading bytes and autosaving their block reference are separate requests, so an image can temporarily have no document reference. A cleanup pass deletes only images older than this grace period that have no references in journals, knowledge notes, problem solutions, or study units. Referenced images never expire; abandoned uploads become eligible on a later cleanup pass. This protects the upload/autosave gap, but does not provide indefinite storage for unsaved drafts.
+
 ## Link lifecycle
 
 1. Typing `[[` opens Tiptap's suggestion interface over the shared document catalog. Selecting text and typing `[[` surrounds the selection with closing brackets while retaining its content and formatting.
@@ -59,7 +61,11 @@ The complete scene lives in PostgreSQL JSON: inside note/journal/solution blocks
 
 JSON exports/restores preserve the complete scene, including embedded image data; database dumps include it as well. The existing 4 MB serialized board limit and 10 MB entry limit still apply. Next.js Server Actions accept up to 12 MB of request data so the transport can carry these documents and encoding overhead. Saves beyond domain limits report an error rather than trimming images.
 
-Older element-only scenes still load. Image bytes omitted by the previous integration cannot be reconstructed from a file ID. This fix prevents that omission for subsequent saves; it does not recover already missing image data. Unsaved changes can still be lost if a page closes before autosave completes, or if saving fails; check the save status before leaving.
+Older element-only scenes still load. Image bytes omitted by the previous integration cannot be reconstructed from a file ID. This fix prevents that omission for subsequent saves; it does not recover already missing image data.
+
+The coding and system-design workspace boards use a shared durable autosave controller (`lib/board-autosave.ts`). Each edit queues a browser draft in IndexedDB (`leetanki-drafts`, `boards`, keyed by problem ID) through `idb-keyval`, including embedded image files. Server saves remain debounced by 1.5 seconds. Failed or rejected requests retain the latest snapshot and expose Retry; clearing the board and loading attempt sketches follow the same path. An older acknowledgement cannot clear a newer draft, and server writes are serialized per board within the browser tab. On returning, the canvas restores an unsaved draft and offers Save now. Hiding/leaving the page attempts a flush, reconnecting retries pending work, and closing with pending work triggers the browser's leave warning.
+
+Browser drafts supplement PostgreSQL; they are not part of server backups or synchronized between devices. Clearing site data removes them, and a browser crash before the IndexedDB write commits can still lose the last edit. Storage failures display a warning to keep the page open until the server save succeeds. Journal/note/study block autosave is separate from this workspace-board controller; concurrent editing across tabs or devices does not yet have server-side version conflict detection.
 
 ## Incremental indexing and refreshes
 

@@ -50,13 +50,35 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('Study persistence in an iso
       await editStudyUnit(course.id, { title: 'Lesson', parentId: moduleId, pageStart: null, pageEnd: null, sourceUrl: 'https://www.coursera.org/learn/example/lecture/one' });
       const backup = JSON.parse(JSON.stringify(await getExportPayload())); expect(validateExport(backup).ok).toBe(true); expect(backup.study.pdfs[book.id]).toBe(bytes.toString('base64'));
       const older = { ...backup, study: undefined }; await applyImportPayload(older); expect(await getStudyUnit(chapter.id)).not.toBeNull(); expect(await readFile(studyFilePath(stored.fileName))).toEqual(bytes);
-      await applyImportPayload(backup); const restored = await getStudyResource(book.id);
+      await applyImportPayload(backup); let restored = await getStudyResource(book.id);
       expect(restored?.fileName).not.toBe(stored.fileName); expect(await readFile(studyFilePath(restored!.fileName!))).toEqual(bytes); await expect(readFile(studyFilePath(stored.fileName))).rejects.toThrow();
       const restoredUnit = (await getStudyUnit(chapter.id))!; expect(restoredUnit.tags).toEqual(['replication']); expect(restoredUnit.lastPage).toBe(2); expect(restoredUnit.completed).toBe(true);
       const image = restoredUnit.blocks.find((block) => block.type === 'image')!; if (image.type === 'image') expect((await getJournalAsset(image.assetId))?.bytes).toEqual(Buffer.from([7, 8, 9]));
       const drawing = restoredUnit.blocks.find((block) => block.type === 'board'); expect(drawing).toMatchObject({ title: 'Design sketch', scene: { files: { file: { dataURL: 'data:image/png;base64,AAEC' } } } });
       expect((await db.select().from(studyAnnotations).where(eq(studyAnnotations.id, annotationId)))[0]).toMatchObject(annotation);
       expect(await getStudyUnit(youtube.unitId)).toMatchObject({ lastSeconds: 65, lastVideoId: 'dQw4w9WgXcQ' });
+      // The new archive path streams PDFs without base64 and preserves the same
+      // transactional database/file replacement guarantees as legacy JSON.
+      const { createBackupArchive, stageBackupArchive } = await import('../lib/backup-archive-storage');
+      const archivePayload = await getExportPayload({ includeStudyPdfs: false });
+      expect(archivePayload.study!.pdfs).toEqual({});
+      const archived = await new Response(await createBackupArchive(archivePayload)).blob();
+      const staged = await stageBackupArchive(archived.stream());
+      const beforeFailedRestore = (await readdir(folder)).sort();
+      try {
+        const duplicate = { id: 999999, entryDate: '2026-10-24', title: 'Duplicate restore test', tags: [], blocks: [], createdAt: '2026-10-24T00:00:00Z', updatedAt: '2026-10-24T00:00:00Z' };
+        await expect(applyImportPayload({ ...staged.payload, journalEntries: [duplicate, duplicate] }, staged.sources)).rejects.toThrow();
+        expect((await readdir(folder)).sort()).toEqual(beforeFailedRestore);
+        expect((await getStudyResource(book.id))?.fileName).toBe(restored!.fileName);
+        await applyImportPayload(staged.payload, staged.sources);
+      } finally { await staged.close(); }
+      const replacedName = restored!.fileName!;
+      restored = await getStudyResource(book.id);
+      expect(restored!.fileName).not.toBe(replacedName);
+      expect(await readFile(studyFilePath(restored!.fileName!))).toEqual(bytes);
+      await expect(readFile(studyFilePath(replacedName))).rejects.toThrow();
+      expect(await getStudyUnit(chapter.id)).toMatchObject({ lastPage: 2, completed: true });
+      expect((await db.select().from(studyAnnotations).where(eq(studyAnnotations.id, annotationId)))[0]).toMatchObject(annotation);
       const cursor = (await knowledgeSnapshot()).cursor;
       expect((await saveStudyPosition(section.id, {})).ok).toBe(true);
       expect((await deleteStudyUnit(section.id)).ok).toBe(true);

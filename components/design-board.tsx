@@ -6,6 +6,7 @@ import { ExcalidrawCanvas } from '@/components/excalidraw-canvas';
 import { cn } from '@/lib/cn';
 import { drawingScene } from '@/lib/excalidraw-scene';
 import { sceneHasElements } from '@/lib/design';
+import { BoardAutosave, type BoardSaveState } from '@/lib/board-autosave';
 
 const EMPTY_SCENE = drawingScene([]);
 
@@ -21,99 +22,104 @@ interface DesignBoardProps {
   clearSignal?: number;
 }
 
-export const DesignBoard = forwardRef<DesignBoardHandle, DesignBoardProps>(function DesignBoard(
-  {
-    problemId,
-    initialScene,
-    className = 'h-[560px]',
-    onSceneChange,
-    clearSignal = 0,
-  },
-  ref,
+// Remount the session when navigating between problems, including its canvas.
+export const DesignBoard = forwardRef<DesignBoardHandle, DesignBoardProps>(function DesignBoard(props, ref) {
+  return <BoardSession key={props.problemId} {...props} ref={ref} />;
+});
+
+const BoardSession = forwardRef<DesignBoardHandle, DesignBoardProps>(function BoardSession(
+  { problemId, initialScene, className = 'h-[560px]', onSceneChange, clearSignal = 0 }, ref,
 ) {
-  const [status, setStatus] = useState<'idle' | 'dirty' | 'saving' | 'saved' | 'error'>('idle');
+  const [state, setState] = useState<BoardSaveState>({ status: 'idle' });
   const [canvasScene, setCanvasScene] = useState(initialScene);
+  const [ready, setReady] = useState(false);
+  const [recovered, setRecovered] = useState(false);
   const [epoch, setEpoch] = useState(0);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingRef = useRef<unknown | null>(null);
+  const saverRef = useRef<BoardAutosave | null>(null);
+  const onChangeRef = useRef(onSceneChange);
+  useEffect(() => { onChangeRef.current = onSceneChange; }, [onSceneChange]);
   const seenClearRef = useRef(clearSignal);
 
-  const flush = () => {
-    const scene = pendingRef.current;
-    if (!scene) return;
-    pendingRef.current = null;
-    setStatus('saving');
-    void saveBoard({ problemId, scene }).then((res) => {
-      setStatus(res.ok ? 'saved' : 'error');
+  useEffect(() => {
+    let active = true;
+    const saver = new BoardAutosave(problemId, (scene) => saveBoard({ problemId, scene }), setState);
+    saverRef.current = saver;
+    void saver.restore().then((draft) => {
+      if (!active) return;
+      if (draft) {
+        setCanvasScene(draft.scene);
+        onChangeRef.current?.(draft.scene);
+        setRecovered(true);
+      }
+      setReady(true);
     });
+    const warn = (event: BeforeUnloadEvent) => {
+      if (saver.hasPending()) { event.preventDefault(); event.returnValue = ''; }
+    };
+    const flush = () => { void saver.flush(); };
+    const hide = () => { if (document.visibilityState === 'hidden') flush(); };
+    window.addEventListener('beforeunload', warn);
+    window.addEventListener('pagehide', flush);
+    window.addEventListener('online', flush);
+    document.addEventListener('visibilitychange', hide);
+    return () => {
+      active = false;
+      saver.stop();
+      window.removeEventListener('beforeunload', warn);
+      window.removeEventListener('pagehide', flush);
+      window.removeEventListener('online', flush);
+      document.removeEventListener('visibilitychange', hide);
+    };
+  }, [problemId]);
+
+  const replaceScene = (scene: unknown) => {
+    setCanvasScene(scene);
+    setEpoch((n) => n + 1);
+    setRecovered(false);
+    onChangeRef.current?.(scene);
+    saverRef.current?.change(scene);
   };
 
   useImperativeHandle(ref, () => ({
     loadScene: async (scene: unknown) => {
-      if (!sceneHasElements(scene)) {
-        return { ok: false, error: 'That sketch is empty.' };
-      }
-      if (timerRef.current) clearTimeout(timerRef.current);
-      timerRef.current = null;
-      pendingRef.current = null;
-      setCanvasScene(scene);
-      setEpoch((n) => n + 1);
-      setStatus('saving');
-      onSceneChange?.(scene);
-      const result = await saveBoard({ problemId, scene });
-      setStatus(result.ok ? 'saved' : 'error');
-      return result;
+      if (!ready) return { ok: false, error: 'The board is still loading.' };
+      if (!sceneHasElements(scene)) return { ok: false, error: 'That sketch is empty.' };
+      replaceScene(scene);
+      return saverRef.current!.flush();
     },
   }));
 
   useEffect(() => {
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-      flush();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    if (clearSignal === seenClearRef.current) return;
+    if (!ready || clearSignal === seenClearRef.current) return;
     seenClearRef.current = clearSignal;
-    if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = null;
-    pendingRef.current = null;
-    setCanvasScene(EMPTY_SCENE);
-    onSceneChange?.(null);
-    setEpoch((e) => e + 1);
-    setStatus('saving');
-    void saveBoard({ problemId, scene: EMPTY_SCENE }).then((res) => {
-      setStatus(res.ok ? 'saved' : 'error');
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clearSignal, problemId]);
+    replaceScene(EMPTY_SCENE);
+    void saverRef.current?.flush();
+    // Clear uses the same durable save path as editing and loading history.
+  }, [clearSignal, ready]);
 
   return (
     <div className={cn('relative overflow-hidden rounded-lg border border-panel-border', className)}>
-      <ExcalidrawCanvas
+      {ready ? <ExcalidrawCanvas
         key={epoch}
         initialScene={canvasScene}
         onChange={(scene) => {
-          pendingRef.current = scene;
-          onSceneChange?.(scene);
-          setStatus('dirty');
-          if (timerRef.current) clearTimeout(timerRef.current);
-          timerRef.current = setTimeout(flush, 1500);
+          onChangeRef.current?.(scene);
+          saverRef.current?.change(scene);
         }}
-      />
-      <span
-        className={`pointer-events-none absolute top-3 right-3 z-10 rounded-md px-2 py-1 text-[11px] ${
-          status === 'error' ? 'bg-rose-500/20 text-rose-300' : 'bg-black/40 text-slate-300'
-        }`}
-      >
-        {status === 'idle' && 'Board autosaves'}
-        {status === 'dirty' && 'Unsaved changes…'}
-        {status === 'saving' && 'Saving…'}
-        {status === 'saved' && 'Saved ✓'}
-        {status === 'error' && 'Save failed — will retry on next change'}
-      </span>
+      /> : <div className="flex h-full items-center justify-center text-sm text-muted">Checking for unsaved drawing…</div>}
+      <div className="absolute top-3 right-3 z-10 flex max-w-[min(24rem,85%)] flex-col items-end gap-1">
+        <div role="status" aria-live="polite" className={cn('flex items-center gap-2 rounded-md px-2 py-1 text-[11px]', state.status === 'error' ? 'bg-rose-950 text-rose-200' : 'bg-black/70 text-slate-300')}>
+          <span>
+            {state.status === 'idle' && 'Board autosaves'}
+            {state.status === 'dirty' && (recovered ? 'Unsaved drawing restored' : 'Unsaved changes…')}
+            {state.status === 'saving' && 'Saving…'}
+            {state.status === 'saved' && 'Saved ✓'}
+            {state.status === 'error' && state.error}
+          </span>
+          {(state.status === 'error' || (recovered && state.status === 'dirty')) && <button type="button" onClick={() => { void saverRef.current?.flush(); }} className="cursor-pointer rounded border border-current px-2 py-0.5 hover:bg-white/10">{state.status === 'error' ? 'Retry' : 'Save now'}</button>}
+        </div>
+        {state.localError && <p role="alert" className="rounded bg-amber-950 px-2 py-1 text-[11px] text-amber-200">{state.localError}</p>}
+      </div>
     </div>
   );
 });

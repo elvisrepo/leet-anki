@@ -110,6 +110,9 @@ describe.skipIf(!hasDb)('journal db roundtrip', () => {
 
     try {
       expect(await getJournalAsset(assetId)).toBeTruthy();
+      // Only uploads older than the grace period are eligible for collection.
+      const oldUpload = new Date(Date.now() - 25 * 60 * 60 * 1000);
+      await db.update(journalAssets).set({ createdAt: oldUpload }).where(eq(journalAssets.id, assetId));
 
       // removing the image block triggers an orphan sweep
       const saved = await saveJournalEntry(entryId, {
@@ -121,6 +124,7 @@ describe.skipIf(!hasDb)('journal db roundtrip', () => {
 
       // a referenced asset survives; deleting its entry cleans it up
       keepId = await createJournalAsset('image/png', Buffer.from([4, 5, 6]));
+      await db.update(journalAssets).set({ createdAt: oldUpload }).where(eq(journalAssets.id, keepId));
       await saveJournalEntry(entryId, { title: 'orphan test', blocks: [newImageBlock(keepId)] });
       expect(await getJournalAsset(keepId)).toBeTruthy();
       await deleteJournalEntry(entryId);

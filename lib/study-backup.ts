@@ -4,7 +4,7 @@ const record = (input: unknown): input is Record<string, unknown> => typeof inpu
 const id = (input: unknown): input is string => typeof input === 'string' && /^[a-f0-9-]{36}$/i.test(input);
 const positive = (input: unknown) => Number.isSafeInteger(input) && Number(input) > 0;
 const timestamp = (value: unknown) => typeof value === 'string' && !Number.isNaN(Date.parse(value));
-export function validateStudyBackup(input: unknown, imageAssets: unknown): string[] {
+export function validateStudyBackup(input: unknown, imageAssets: unknown, pdfSizes?: Record<string, number>): string[] {
   const errors: string[] = [], fail = (message: string) => { if (errors.length < 20) errors.push(`study: ${message}`); };
   if (!record(input) || !Array.isArray(input.resources) || !Array.isArray(input.units) || !Array.isArray(input.annotations) || !record(input.pdfs)) return ['study must contain resources, units, annotations and PDF files'];
   if (input.resources.length > 10000 || input.units.length > 100000 || input.annotations.length > 200000) return ['Study backup exceeds the supported collection size'];
@@ -14,6 +14,11 @@ export function validateStudyBackup(input: unknown, imageAssets: unknown): strin
     resources.set(row.id, row);
     if (typeof row.title !== 'string' || !row.title.trim() || row.title.length > 200 || typeof row.topic !== 'string' || row.topic.length > 100 || !['pdf', 'youtube', 'external'].includes(String(row.kind)) || !timestamp(row.createdAt) || typeof row.outlineImported !== 'boolean' || (row.pageCount !== null && !positive(row.pageCount))) fail('invalid material metadata');
     if (row.kind === 'pdf') {
+      if (pdfSizes !== undefined) {
+        const size = pdfSizes[row.id];
+        if (!positive(size) || size > MAX_PDF_BYTES || row.byteSize !== size) fail('missing PDF or size does not match its metadata');
+        continue;
+      }
       const bytes = input.pdfs[row.id];
       if (typeof bytes !== 'string' || bytes.length > Math.ceil(MAX_PDF_BYTES / 3) * 4 || !/^[A-Za-z0-9+/]*={0,2}$/.test(bytes) || bytes.length % 4 !== 0) { fail('missing or invalid PDF bytes'); continue; }
       try { if (!atob(bytes.slice(0, Math.min(bytes.length, 1368))).includes('%PDF-')) fail('invalid PDF signature'); } catch { fail('invalid PDF encoding'); }
@@ -22,6 +27,10 @@ export function validateStudyBackup(input: unknown, imageAssets: unknown): strin
     } else if (typeof row.sourceUrl !== 'string' || !safeSourceUrl(row.sourceUrl) || row.fileName !== null || row.byteSize !== 0) fail('invalid course URL or file metadata');
   }
   for (const key of Object.keys(input.pdfs)) if (resources.get(key)?.kind !== 'pdf') fail('PDF file has no matching material');
+  if (pdfSizes !== undefined) {
+    if (Object.keys(input.pdfs).length) fail('archive metadata must not contain inline PDFs');
+    for (const key of Object.keys(pdfSizes)) if (resources.get(key)?.kind !== 'pdf') fail('PDF file has no matching material');
+  }
   for (const row of input.units) {
     if (!record(row) || !id(row.id) || units.has(row.id)) { fail('invalid or duplicate chapter id'); continue; }
     units.set(row.id, row);

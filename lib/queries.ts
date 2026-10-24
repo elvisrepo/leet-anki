@@ -1,4 +1,4 @@
-import { exportStudy, prepareStudyRestore, restoreStudy } from './study-backup-storage';
+import { exportStudy, prepareStudyRestore, restoreStudy, type StudyPdfSources } from './study-backup-storage';
 import { exportInsightsByAttempt, restoreAttemptInsights } from './ai-insights/backup';
 import type { InsightBackup } from './ai-insights/contracts';
 import { deleteStudyFile } from './study-storage';
@@ -574,7 +574,7 @@ export async function getRandomQueue(count: number): Promise<QueueProblem[]> {
   return rows.map((r) => ({ ...r, nextReviewDate: r.nextReviewDate ?? null }));
 }
 
-export async function getExportPayload(): Promise<ExportPayload> {
+export async function getExportPayload(options?: { includeStudyPdfs: boolean }): Promise<ExportPayload> {
   const insights = await exportInsightsByAttempt();
   const [settingsRow] = await db.select().from(settings).where(eq(settings.id, 1));
   const progressRows = await db
@@ -673,7 +673,7 @@ export async function getExportPayload(): Promise<ExportPayload> {
   };
 
   return {
-    study: await exportStudy(),
+    study: await exportStudy(options?.includeStudyPdfs ?? true),
     version: 1,
     exportedAt: new Date().toISOString(),
     settings: {
@@ -763,8 +763,8 @@ export interface ImportResult {
   skippedSlugs: string[];
 }
 
-export async function applyImportPayload(payload: ExportPayload): Promise<ImportResult> {
-  const staged = payload.study ? await prepareStudyRestore(payload.study) : null;
+export async function applyImportPayload(payload: ExportPayload, studyPdfSources?: StudyPdfSources): Promise<ImportResult> {
+  const staged = payload.study ? await prepareStudyRestore(payload.study, studyPdfSources) : null;
   const imported = await db.transaction(async (tx) => {
     const problemRows = await tx.select({ id: problems.id, slug: problems.slug }).from(problems);
     const idBySlug = new Map(problemRows.map((r) => [r.slug, r.id]));
@@ -1452,11 +1452,17 @@ function imageAssetIds(blocks: JournalBlock[]): Set<number> {
   return ids;
 }
 
-/** Removes image assets that no journal entry references anymore (e.g. after a block or entry is deleted). */
+/**
+ * Collect unreferenced images only after a 24-hour upload grace period.
+ * Upload commits before the editor's debounced document save; another document's
+ * cleanup must not delete the new asset during that gap. Use the database clock
+ * for both created_at and eligibility. Referenced images never expire.
+ */
 export async function deleteOrphanJournalAssets(): Promise<number> {
   const result = (await db.execute(sql`
     delete from journal_assets
-    where not exists (
+    where created_at < now() - interval '24 hours'
+    and not exists (
       select 1
       from journal_entries
       cross join lateral jsonb_array_elements(journal_entries.blocks) as b

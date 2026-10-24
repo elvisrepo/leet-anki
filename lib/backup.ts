@@ -151,7 +151,7 @@ export type ValidationResult =
   | { ok: true; payload: ExportPayload }
   | { ok: false; errors: string[] };
 
-export function validateExport(input: unknown): ValidationResult {
+export function validateExport(input: unknown, options?: { studyPdfSizes: Record<string, number> }): ValidationResult {
   const errors: string[] = [];
   const push = (msg: string) => {
     if (errors.length < 20) errors.push(msg);
@@ -406,7 +406,7 @@ export function validateExport(input: unknown): ValidationResult {
     }
   }
 
-  if (input.study !== undefined) for (const error of validateStudyBackup(input.study, input.journalAssets)) push(error);
+  if (input.study !== undefined) for (const error of validateStudyBackup(input.study, input.journalAssets, options?.studyPdfSizes)) push(error);
   if (errors.length > 0) return { ok: false, errors };
   return { ok: true, payload: input as unknown as ExportPayload };
 }

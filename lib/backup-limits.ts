@@ -1,0 +1,3 @@
+export const MAX_JSON_BACKUP_BYTES = 500_000_000;
+export const MAX_ARCHIVE_BYTES = 10_000_000_000;
+export const MAX_ARCHIVE_ENTRIES = 10_001;
