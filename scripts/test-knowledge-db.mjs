@@ -22,7 +22,7 @@ try {
   await migrate(drizzle(client), { migrationsFolder: fileURLToPath(new URL('../drizzle', import.meta.url)) });
   await client.end();
   client = undefined;
-  for (const testFile of ['tests/practice-db.test.ts', 'tests/journal-assets-db.test.ts', 'tests/knowledge-db.test.ts', 'tests/study-db.test.ts', 'tests/ai-insights-db.test.ts']) {
+  for (const testFile of ['tests/dashboard-db.test.ts', 'tests/practice-db.test.ts', 'tests/journal-assets-db.test.ts', 'tests/knowledge-db.test.ts', 'tests/study-db.test.ts', 'tests/ai-insights-db.test.ts']) {
   const result = spawnSync(process.execPath, ['node_modules/vitest/vitest.mjs', 'run', testFile], {
     cwd: root,
     env: { ...process.env, DATABASE_URL: url.toString(), KNOWLEDGE_ISOLATED_DB: '1' },

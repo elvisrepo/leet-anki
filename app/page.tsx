@@ -1,29 +1,13 @@
 import { cookies } from 'next/headers';
+import Link from 'next/link';
 import { ProblemListSelector } from '@/components/problem-list-selector';
 import { LIST_COOKIE, resolveProblemList, PROBLEM_LISTS, type ProblemListSlug } from '@/lib/problem-lists';
-import Link from 'next/link';
-import { DifficultyBadge } from '@/components/badges';
 import { CalendarWidget } from '@/components/calendar';
-import { Countdown } from '@/components/countdown';
-import { JournalQuickWrite } from '@/components/journal-quick-write';
 import { RoadmapGraph } from '@/components/roadmap-graph';
-import { Card, CardTitle, EmptyState, Ring } from '@/components/ui';
+import { Card, Ring } from '@/components/ui';
 import { monthOf } from '@/lib/calendar';
-import {
-  formatDisplay,
-  msUntilNextMidnight,
-  relativeDayLabel,
-  todayInTz,
-} from '@/lib/dates';
-import {
-  getCalendarPayload,
-  getDashboardSummary,
-  getProblemListSummaries,
-  getJournalEntryByDate,
-  getRoadmap,
-  getSettings,
-  getTodayQueue,
-} from '@/lib/queries';
+import { todayInTz } from '@/lib/dates';
+import { getCalendarPayload, getDashboardSummary, getProblemListSummaries, getRoadmap, getSettings } from '@/lib/queries';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,213 +20,53 @@ export default async function DashboardPage({ searchParams }: {
   const appSettings = await getSettings();
   const today = todayInTz(appSettings.timezone);
   const { year, month } = monthOf(today);
-  const [summary, queue, roadmap, calendar, todayEntry, listOptions] = await Promise.all([
+  const [summary, roadmap, calendar, listOptions] = await Promise.all([
     getDashboardSummary(today, list),
-    getTodayQueue(today, appSettings.dailyReviewCap, appSettings.dailyNewTarget, list),
     getRoadmap(today, list),
     getCalendarPayload(today, year, month),
-    getJournalEntryByDate(today),
     getProblemListSummaries(),
   ]);
 
-  const previewReviews = queue.reviews.slice(0, 6);
-  const remaining = queue.dueCount - previewReviews.length;
-
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-white">Today</h1>
-          <p className="text-sm text-muted">
-            {formatDisplay(today)} · {appSettings.timezone}
-          </p>
-        </div>
-        <Card className="px-5 py-3">
-          <Countdown
-            initialMs={msUntilNextMidnight(appSettings.timezone)}
-            label="until the study day rolls over"
-          />
-        </Card>
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="min-w-0 space-y-6 lg:col-span-2">
-          <Card>
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-              <CardTitle className="mb-0">{listName} roadmap</CardTitle>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted">
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full bg-slate-500" />
-                  Not started
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full bg-sky-500" />
-                  In progress
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                  Complete
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full bg-orange-500" />
-                  Overdue reviews
-                </span>
-              </div>
-            </div>
-            <RoadmapGraph key={list} roadmap={roadmap} list={list} />
-            <p className="mt-2 text-xs text-muted">Click a topic for stats and the next recommended problem.</p>
-          </Card>
-
-          <Card>
-            <div className="mb-3 flex items-center justify-between">
-              <CardTitle className="mb-0">Due reviews · all lists</CardTitle>
-              <span className="text-sm text-muted">
-                {queue.dueCount} due
-                {summary.overdue > 0 ? ` · ${summary.overdue} overdue` : ''}
-              </span>
-            </div>
-            {previewReviews.length === 0 ? (
-              <EmptyState>Queue clear — nothing due today.</EmptyState>
-            ) : (
-              <ul className="divide-y divide-panel-border">
-                {previewReviews.map((p) => (
-                  <li key={p.problemId}>
-                    <Link
-                      href={`/problems/${p.slug}`}
-                      className="flex items-center gap-3 rounded-md px-2 py-2.5 hover:bg-white/[0.03]"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-sm font-medium text-slate-100">
-                          {p.title}
-                        </div>
-                        <div className="text-xs text-muted">{p.topicName}</div>
-                      </div>
-                      <DifficultyBadge difficulty={p.difficulty} />
-                      <span className="w-28 text-right text-xs whitespace-nowrap text-muted">
-                        {relativeDayLabel(p.nextReviewDate, today)}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {remaining > 0 && (
-              <p className="mt-2 text-xs text-muted">+ {remaining} more waiting in the session</p>
-            )}
-            <Link
-              href="/review"
-              className="mt-4 block rounded-lg bg-accent px-4 py-2 text-center text-sm font-medium text-white transition-colors hover:bg-[#7a6bf0]"
-            >
-              Start review session
-            </Link>
-          </Card>
-
-          <Card>
-            <CardTitle>Recommended new problems · {listName}</CardTitle>
-            {queue.newProblems.length === 0 ? (
-              <EmptyState>All caught up — every problem in this list has been attempted at least once.</EmptyState>
-            ) : (
-              <ul className="divide-y divide-panel-border">
-                {queue.newProblems.map((p) => (
-                  <li key={p.problemId}>
-                    <Link
-                      href={`/problems/${p.slug}`}
-                      className="flex items-center gap-3 rounded-md px-2 py-2.5 hover:bg-white/[0.03]"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-sm font-medium text-slate-100">
-                          {p.title}
-                        </div>
-                        <div className="text-xs text-muted">{p.topicName}</div>
-                      </div>
-                      <span className="rounded-full bg-accent/15 px-2 py-0.5 text-xs font-medium text-accent">
-                        New
-                      </span>
-                      <DifficultyBadge difficulty={p.difficulty} />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
-        </div>
-
-        <div className="space-y-6">
-          <Card className="flex flex-col items-center">
-            <Ring value={summary.solved.total} max={summary.totalProblems} size={160}>
-              <span className="text-3xl font-semibold text-white">{summary.solved.total}</span>
-              <span className="text-xs text-muted">of {summary.totalProblems} solved</span>
+    <div>
+      <h1 className="sr-only">Practice roadmap</h1>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_360px]">
+        <section aria-label={`${listName} roadmap`} className="min-w-0">
+          <RoadmapGraph key={list} roadmap={roadmap} list={list} />
+        </section>
+        <aside aria-label="Progress and calendar" className="min-w-0 space-y-6">
+          <Card aria-label={`${listName} progress`} className="flex flex-col items-center">
+            <Ring value={summary.solved.total} max={summary.totalProblems} size={128} stroke={9}>
+              <span className="text-2xl font-semibold text-white">{summary.solved.total}</span>
+              <span className="text-[10px] text-muted">of {summary.totalProblems} solved</span>
             </Ring>
-            <div className="mt-5 grid w-full grid-cols-3 gap-2 text-center">
+            <div className="mt-4 grid w-full grid-cols-3 gap-2 text-center">
               <div>
-                <div className="text-lg font-semibold text-emerald-400">{summary.solved.easy}/{summary.difficultyTotals.easy}</div>
-                <div className="text-xs text-muted">Easy</div>
+                <div className="text-sm font-semibold text-emerald-400">{summary.solved.easy}/{summary.difficultyTotals.easy}</div>
+                <div className="mt-1 text-[10px] text-muted">Easy</div>
               </div>
               <div>
-                <div className="text-lg font-semibold text-amber-400">{summary.solved.medium}/{summary.difficultyTotals.medium}</div>
-                <div className="text-xs text-muted">Medium</div>
+                <div className="text-sm font-semibold text-amber-400">{summary.solved.medium}/{summary.difficultyTotals.medium}</div>
+                <div className="mt-1 text-[10px] text-muted">Medium</div>
               </div>
               <div>
-                <div className="text-lg font-semibold text-rose-400">{summary.solved.hard}/{summary.difficultyTotals.hard}</div>
-                <div className="text-xs text-muted">Hard</div>
+                <div className="text-sm font-semibold text-rose-400">{summary.solved.hard}/{summary.difficultyTotals.hard}</div>
+                <div className="mt-1 text-[10px] text-muted">Hard</div>
               </div>
             </div>
             <div className="mt-5 w-full">
               <ProblemListSelector value={list} options={listOptions} />
             </div>
+            <Link href="/review" aria-label={`Review queue: ${summary.dueToday} due across all lists`} className="group mt-4 flex min-h-16 w-full items-center justify-between gap-2 rounded-xl border border-accent/40 bg-accent/10 px-3 py-2.5 transition-colors hover:border-accent/70 hover:bg-accent/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+              <span className="flex min-w-0 items-center gap-2.5">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent/20 text-accent"><svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6" /></svg></span>
+                <span><span className="block text-sm font-semibold text-white">Reviews <span className="ml-1 rounded-md bg-accent/25 px-1.5 py-0.5 text-xs font-semibold text-violet-200">{summary.dueToday} due</span></span><span className="mt-0.5 block text-[10px] text-slate-400">Across all lists</span></span>
+              </span>
+              <span className="shrink-0 rounded-lg bg-accent px-2.5 py-2 text-xs font-semibold text-white transition-colors group-hover:bg-[#7a6bf0]">Review →</span>
+            </Link>
           </Card>
-
-          <Card>
-            <CardTitle>Streak · all activity</CardTitle>
-            <div className="flex items-end justify-between gap-4">
-              <div>
-                <div className="text-4xl font-semibold text-white">
-                  {summary.currentStreak}
-                  <span className="ml-1 text-base font-normal text-muted">days</span>
-                </div>
-                <p className="mt-1 text-xs text-muted">Best: {summary.bestStreak} days</p>
-              </div>
-              <div className="text-right text-xs text-muted">
-                <div>{summary.totalAttempts} attempts logged</div>
-                <div>{summary.byStatus.mastered} mastered</div>
-              </div>
-            </div>
-          </Card>
-
-          <JournalQuickWrite todayEntryId={todayEntry?.id ?? null} />
-
-          <Card>
-            <CalendarWidget initial={calendar} />
-          </Card>
-
-          <Card>
-            <CardTitle>At a glance · all lists</CardTitle>
-            <dl className="space-y-2 text-sm">
-              <div className="flex justify-between">
-                <dt className="text-muted">Due today</dt>
-                <dd className="tabular-nums">{summary.dueToday}</dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-muted">Overdue</dt>
-                <dd className={summary.overdue > 0 ? 'text-rose-400' : 'tabular-nums'}>
-                  {summary.overdue}
-                </dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-muted">In progress</dt>
-                <dd className="tabular-nums">{summary.byStatus.attempted}</dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-muted">Reviewing</dt>
-                <dd className="tabular-nums">{summary.byStatus.solved}</dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-muted">Mastered</dt>
-                <dd className="tabular-nums">{summary.byStatus.mastered}</dd>
-              </div>
-            </dl>
-          </Card>
-        </div>
+          <Card aria-label="Practice calendar"><CalendarWidget initial={calendar} /></Card>
+        </aside>
       </div>
     </div>
   );

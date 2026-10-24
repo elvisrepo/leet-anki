@@ -25,7 +25,9 @@ export async function saveStudyPosition(id: string, input: { page?: number; seco
     await db.transaction(async (tx) => {
       const [present] = await tx.select({ id: studyUnits.id }).from(studyUnits).where(eq(studyUnits.id, id)).for('update');
       if (!present) throw new Error('Lesson no longer exists');
-      if (Object.keys(patch).length) await tx.update(studyUnits).set(patch).where(eq(studyUnits.id, id));
+      // Opening a chapter also counts as recent study work. This column is not
+      // in the body-index trigger, so reading does not reindex notes.
+      await tx.update(studyUnits).set({ ...patch, updatedAt: new Date() }).where(eq(studyUnits.id, id));
       await tx.update(studyResources).set({ lastUnitId: unit.id }).where(eq(studyResources.id, unit.resourceId));
     });
     return { ok: true as const };
