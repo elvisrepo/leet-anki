@@ -4,13 +4,14 @@ import { useRouter } from 'next/navigation';
 import { deleteNote, saveNote } from '@/app/notes/actions';
 import { JournalEditor, type JournalEditorActions } from './journal-editor';
 import { DocumentConnections } from './document-connections';
-import { notifyKnowledgeChanged } from './knowledge-context';
+import { notifyKnowledgeChanged, useKnowledge } from './knowledge-context';
 import type { KnowledgeNote } from '@/lib/knowledge-queries';
 import type { ProblemCard } from '@/lib/queries';
 import type { JournalBlock } from '@/lib/journal';
 
 export function KnowledgeNoteEditor({ note, initialCards }: { note: KnowledgeNote; initialCards: ProblemCard[] }) {
   const router = useRouter();
+  const { documents } = useKnowledge();
   const [value, setValue] = useState(note);
   const [cards, setCards] = useState<Record<number, ProblemCard>>(() => Object.fromEntries(initialCards.map((card) => [card.id, card])));
   const [status, setStatus] = useState('Autosaves');
@@ -19,6 +20,8 @@ export function KnowledgeNoteEditor({ note, initialCards }: { note: KnowledgeNot
   const [folderDraft, setFolderDraft] = useState<{ value: string; base: string } | null>(null);
   const folderValue = folderDraft && folderDraft.base === note.folder ? folderDraft.value : note.folder;
   const [tagText, setTagText] = useState(note.tags.join(', '));
+  const knownTags = [...new Set(documents.flatMap((doc) => doc.tags))].sort();
+  const tagPrefix = tagText.includes(',') ? tagText.slice(0, tagText.lastIndexOf(',') + 1) + ' ' : '';
   const current = useRef(note);
   const revision = useRef(0), saved = useRef(0), saving = useRef(false), mounted = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -82,8 +85,10 @@ export function KnowledgeNoteEditor({ note, initialCards }: { note: KnowledgeNot
     <input aria-label="Note title" value={value.title} onChange={(event) => change({ title: event.target.value })} placeholder="Untitled" className="w-full min-w-0 bg-transparent text-2xl font-semibold text-white outline-none" />
     <div className="grid min-w-0 gap-3 sm:grid-cols-2">
       <label className="text-xs text-muted">Folder<input aria-label="Note folder" value={folderValue} placeholder="e.g. Algorithms/Patterns" onChange={(event) => { setFolderDraft({ value: event.target.value, base: note.folder }); change({ folder: event.target.value }); }} className="mt-1 w-full rounded-md border border-panel-border bg-transparent px-2 py-1.5 text-slate-200 outline-none focus:border-accent" /></label>
-      <label className="text-xs text-muted">Tags<input aria-label="Note tags" value={tagText} placeholder="hash-map, interview" onChange={(event) => { setTagText(event.target.value); change({ tags: event.target.value.split(',').map((tag) => tag.trim()).filter(Boolean) }); }} className="mt-1 w-full rounded-md border border-panel-border bg-transparent px-2 py-1.5 text-slate-200 outline-none focus:border-accent" /></label>
+      <label className="text-xs text-muted">Tags<input aria-label="Note tags" list={`note-tags-${note.id}`} value={tagText} placeholder="hash-map, interview" onChange={(event) => { setTagText(event.target.value); change({ tags: event.target.value.split(',').map((tag) => tag.trim()).filter(Boolean) }); }} className="mt-1 w-full rounded-md border border-panel-border bg-transparent px-2 py-1.5 text-slate-200 outline-none focus:border-accent" /></label>
     </div>
+    <datalist id={`note-tags-${note.id}`}>{knownTags.map((tag) => <option key={tag} value={`${tagPrefix}${tag}`} label={`#${tag}`} />)}</datalist>
+    <p className="text-xs text-muted">Reuse a problem pattern such as #sliding-window to group related notes. Tags don’t create graph links.</p>
     <JournalEditor solution emptyMessage="Add a block to start your note, or paste an image." entryDate="" title="" blocks={value.blocks as JournalBlock[]} cards={cards} actions={actions} />
     <DocumentConnections documentId={`note:${note.id}`} />
   </div>;

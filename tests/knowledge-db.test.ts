@@ -10,7 +10,7 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('knowledge integration in an
     const { eq } = await import('drizzle-orm');
     try {
       const [topic] = await db.insert(topics).values({ slug: 'knowledge-test', name: 'Knowledge test', sortOrder: 1 }).returning();
-      const [problem] = await db.insert(problems).values({ slug: 'two-sum', title: 'Two Sum', difficulty: 'easy', topicId: topic.id, orderInTopic: 1, leetcodeUrl: 'https://leetcode.com/problems/two-sum/' }).returning();
+      const [problem] = await db.insert(problems).values({ slug: 'two-sum', title: 'Two Sum', difficulty: 'easy', topicId: topic.id, orderInTopic: 1, patternTags: ['hash-map'], leetcodeUrl: 'https://leetcode.com/problems/two-sum/' }).returning();
       const assetId = await createJournalAsset('image/png', Buffer.from([1, 2, 3]));
       await db.insert(knowledgeFolders).values({ path: 'Algorithms/Patterns' });
       await db.insert(knowledgeNotes).values([{ id: 'target', title: 'Hash Map', folder: 'Algorithms/Patterns', tags: ['hash-map'] }, { id: 'source', title: 'Source', blocks: [{ id: 'image', type: 'image', assetId }] }]);
@@ -49,7 +49,8 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('knowledge integration in an
       expect(await getKnowledgeNote('source')).not.toBeNull();
       if (image.type === 'image') expect(await getJournalAsset(image.assetId)).not.toBeNull();
       documents = await getKnowledgeDocuments();
-      expect(documents.find((doc) => doc.id === `solution:${problem.id}`)?.outgoing).toContain(`problem:${problem.id}`);
+      expect(documents.find((doc) => doc.id === `solution:${problem.id}`)?.outgoing).not.toContain(`problem:${problem.id}`);
+      expect(documents.find((doc) => doc.id === `solution:${problem.id}`)?.tags).toEqual(['hash-map']);
       expect(documents.filter((doc) => doc.outgoing.includes('note:target'))).toHaveLength(3);
     } finally { await closeDb(); }
   });

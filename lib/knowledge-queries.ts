@@ -18,13 +18,13 @@ export async function getKnowledgeDocuments(): Promise<KnowledgeDocument[]> {
   const [notes, journals, solutions, catalog] = await Promise.all([
     db.select().from(knowledgeNotes).orderBy(desc(knowledgeNotes.updatedAt)),
     db.select().from(journalEntries).orderBy(desc(journalEntries.updatedAt)),
-    db.select({ problemId: problemSolutionNotes.problemId, blocks: problemSolutionNotes.blocks, updatedAt: problemSolutionNotes.updatedAt, title: problems.title, slug: problems.slug }).from(problemSolutionNotes).innerJoin(problems, eq(problemSolutionNotes.problemId, problems.id)),
+    db.select({ problemId: problemSolutionNotes.problemId, blocks: problemSolutionNotes.blocks, updatedAt: problemSolutionNotes.updatedAt, title: problems.title, slug: problems.slug, tags: problems.patternTags }).from(problemSolutionNotes).innerJoin(problems, eq(problemSolutionNotes.problemId, problems.id)),
     db.select({ id: problems.id, title: problems.title, slug: problems.slug, tags: problems.patternTags, description: problems.description }).from(problems),
   ]);
   const sources: { document: KnowledgeDocument; blocks: JournalBlock[] }[] = [
     ...notes.map((note) => ({ document: { id: `note:${note.id}`, title: note.title, kind: 'note' as const, href: `/notes/${note.id}`, folder: note.folder, tags: note.tags, searchText: blockSearchText(note.blocks), updatedAt: note.updatedAt.toISOString(), outgoing: [], unresolved: [] }, blocks: note.blocks })),
     ...journals.map((entry) => ({ document: { id: `journal:${entry.id}`, title: entry.title || `Journal · ${entry.entryDate}`, kind: 'journal' as const, href: `/journal/${entry.id}`, folder: '', tags: [], searchText: blockSearchText(entry.blocks), updatedAt: entry.updatedAt.toISOString(), outgoing: [], unresolved: [] }, blocks: entry.blocks })),
-    ...solutions.map((entry) => ({ document: { id: `solution:${entry.problemId}`, title: `${entry.title} · Solution`, kind: 'solution' as const, href: `/problems/${entry.slug}/solve?tab=solution`, folder: '', tags: [], searchText: blockSearchText(entry.blocks), updatedAt: entry.updatedAt.toISOString(), outgoing: [`problem:${entry.problemId}`], unresolved: [] }, blocks: entry.blocks })),
+    ...solutions.map((entry) => ({ document: { id: `solution:${entry.problemId}`, title: `${entry.title} · Solution`, kind: 'solution' as const, href: `/problems/${entry.slug}/solve?tab=solution`, folder: '', tags: entry.tags, searchText: blockSearchText(entry.blocks), updatedAt: entry.updatedAt.toISOString(), outgoing: [], unresolved: [] }, blocks: entry.blocks })),
     ...catalog.map((problem) => ({ document: { id: `problem:${problem.id}`, title: problem.title, kind: 'problem' as const, href: `/problems/${problem.slug}`, folder: '', tags: problem.tags, searchText: problem.description ?? '', updatedAt: '', outgoing: [], unresolved: [] }, blocks: [] })),
   ];
   const documents = sources.map((source) => source.document);
