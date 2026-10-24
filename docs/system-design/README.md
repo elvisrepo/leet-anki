@@ -2,6 +2,8 @@
 
 [workspace.dsl](workspace.dsl) is a standalone [Structurizr DSL](https://docs.structurizr.com/dsl/language) model of the application as implemented on 2026-10-23.
 
+[Obsidian-like notes and links](obsidian-like-notes.md) documents the notes implementation, storage, link lifecycle, sidebar, and current performance assessment.
+
 | View | Scope |
 | --- | --- |
 | `C1-SystemContext` | Learner, maintainer, application, and external integrations |

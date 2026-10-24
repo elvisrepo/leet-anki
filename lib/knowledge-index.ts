@@ -1,0 +1,123 @@
+import { and, arrayOverlaps, eq, gt, inArray, like, or, sql } from 'drizzle-orm';
+import { db } from './db/client';
+import { knowledgeDocumentIndex as catalog, knowledgeIndexDirty as dirty, knowledgeIndexState as state, knowledgeNotes, journalEntries, problemSolutionNotes, problems } from './db/schema';
+import { blockSearchText, type KnowledgeDocument, type DocumentKind } from './knowledge';
+import { documentResolver, extractDocumentReferences, parseKnowledgeCursor, referenceKeys, sortKnowledgeDocuments, type DocumentReference, type KnowledgeDelta } from './knowledge-index-model';
+import type { JournalBlock } from './journal';
+
+type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+interface SourceDocument { document: KnowledgeDocument; blocks: JournalBlock[] }
+const numericIds = (ids: string[], prefix: string) => ids.filter((id) => id.startsWith(prefix)).map((id) => Number(id.slice(prefix.length))).filter((id) => Number.isSafeInteger(id) && id > 0);
+
+/** Only requested source rows are read; graph/search requests never read block bodies. */
+export async function readKnowledgeSources(tx: Transaction | typeof db, ids: string[]): Promise<SourceDocument[]> {
+  const noteIds = ids.filter((id) => id.startsWith('note:')).map((id) => id.slice(5));
+  const journalIds = numericIds(ids, 'journal:'), solutionIds = numericIds(ids, 'solution:'), problemIds = numericIds(ids, 'problem:');
+  const [notes, journals, solutions, entries] = await Promise.all([
+    noteIds.length ? tx.select().from(knowledgeNotes).where(inArray(knowledgeNotes.id, noteIds)) : [],
+    journalIds.length ? tx.select().from(journalEntries).where(inArray(journalEntries.id, journalIds)) : [],
+    solutionIds.length ? tx.select({ id: problemSolutionNotes.problemId, blocks: problemSolutionNotes.blocks, updatedAt: problemSolutionNotes.updatedAt, title: problems.title, slug: problems.slug, tags: problems.patternTags }).from(problemSolutionNotes).innerJoin(problems, eq(problems.id, problemSolutionNotes.problemId)).where(inArray(problemSolutionNotes.problemId, solutionIds)) : [],
+    problemIds.length ? tx.select({ id: problems.id, title: problems.title, slug: problems.slug, tags: problems.patternTags, description: problems.description }).from(problems).where(inArray(problems.id, problemIds)) : [],
+  ]);
+  const create = (id: string, kind: DocumentKind, title: string, href: string, blocks: JournalBlock[], updatedAt = '', folder = '', tags: string[] = [], searchText = blockSearchText(blocks)): SourceDocument => ({ document: { id, kind, title, href, folder, tags, searchText, updatedAt, outgoing: [], unresolved: [] }, blocks });
+  return [
+    ...notes.map((row) => create(`note:${row.id}`, 'note', row.title, `/notes/${row.id}`, row.blocks, row.updatedAt.toISOString(), row.folder, row.tags)),
+    ...journals.map((row) => create(`journal:${row.id}`, 'journal', row.title || `Journal · ${row.entryDate}`, `/journal/${row.id}`, row.blocks, row.updatedAt.toISOString())),
+    ...solutions.map((row) => create(`solution:${row.id}`, 'solution', `${row.title} · Solution`, `/problems/${row.slug}/solve?tab=solution`, row.blocks, row.updatedAt.toISOString(), '', row.tags)),
+    ...entries.map((row) => create(`problem:${row.id}`, 'problem', row.title, `/problems/${row.slug}`, [], '', '', row.tags, row.description ?? '')),
+  ];
+}
+function toDocument(row: Pick<typeof catalog.$inferSelect, 'id' | 'kind' | 'title' | 'href' | 'folder' | 'tags' | 'searchText' | 'sourceUpdatedAt' | 'outgoing' | 'unresolved'>, includeSearch = false): KnowledgeDocument {
+  return { id: row.id, kind: row.kind as DocumentKind, title: row.title, href: row.href, folder: row.folder, tags: row.tags, searchText: includeSearch ? row.searchText : '', updatedAt: row.sourceUpdatedAt, outgoing: row.outgoing, unresolved: row.unresolved };
+}
+const identityKeys = (doc?: { id: string; href: string; title: string }) => doc ? [doc.id, doc.href, doc.title].map((value) => value.toLocaleLowerCase()) : [];
+const bodyValues = (doc: KnowledgeDocument, references: DocumentReference[]) => ({ id: doc.id, kind: doc.kind, title: doc.title, href: doc.href, folder: doc.folder, tags: doc.tags, searchText: doc.searchText,
+  normalizedText: `${doc.title} ${doc.searchText} ${doc.tags.join(' ')}`.toLocaleLowerCase(), references, referenceKeys: referenceKeys(references), sourceUpdatedAt: doc.updatedAt, deleted: false });
+
+/** Publication is serialized: cursor revisions follow commit order, not sequence allocation order. */
+export async function flushKnowledgeIndex(): Promise<void> {
+  let remaining = true;
+  while (remaining) remaining = await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(734201, 1)`);
+    const queue = await tx.select().from(dirty).limit(500);
+    if (!queue.length) return false;
+    const [currentState] = await tx.select().from(state).where(eq(state.id, 1));
+    if (!currentState) throw new Error('Knowledge index migration has not been applied.');
+    const revision = currentState.revision + BigInt(1);
+    const ids = queue.map((item) => item.documentId);
+    const previous = new Map((await tx.select().from(catalog).where(inArray(catalog.id, ids))).map((row) => [row.id, row]));
+    const sources = new Map((await readKnowledgeSources(tx, ids)).map((source) => [source.document.id, source]));
+    const changedIds = new Set<string>(), changedKeys = new Set<string>(), referenceChanges = new Set<string>();
+    for (const id of ids) {
+      const old = previous.get(id), source = sources.get(id);
+      if (!source) {
+        if (!old || old.deleted) continue;
+        await tx.update(catalog).set({ deleted: true, searchText: '', normalizedText: '', references: [], referenceKeys: [], outgoing: [], unresolved: [], revision }).where(eq(catalog.id, id));
+        identityKeys(old).forEach((key) => changedKeys.add(key));
+        changedIds.add(id);
+        continue;
+      }
+      const references = extractDocumentReferences(source.blocks);
+      const next = bodyValues(source.document, references);
+      const same = old && !old.deleted && Object.entries(next).every(([key, value]) => JSON.stringify(old[key as keyof typeof old]) === JSON.stringify(value));
+      if (same) continue;
+      await tx.insert(catalog).values({ ...next, revision }).onConflictDoUpdate({ target: catalog.id, set: { ...next, revision } });
+      changedIds.add(id);
+      if (!old || old.deleted || JSON.stringify(old.references) !== JSON.stringify(references)) referenceChanges.add(id);
+      if (!old || old.deleted || old.title !== next.title || old.href !== next.href) [...identityKeys(old), ...identityKeys(next)].forEach((key) => changedKeys.add(key));
+    }
+    const affected = new Set(referenceChanges);
+    if (changedKeys.size) {
+      const dependents = await tx.select({ id: catalog.id }).from(catalog).where(and(eq(catalog.deleted, false), arrayOverlaps(catalog.referenceKeys, [...changedKeys])));
+      dependents.forEach((row) => affected.add(row.id));
+    }
+    if (affected.size) {
+      const headers = await readHeaders(tx);
+      const resolve = documentResolver(headers);
+      const rows = await tx.select({ id: catalog.id, references: catalog.references, outgoing: catalog.outgoing, unresolved: catalog.unresolved }).from(catalog).where(and(eq(catalog.deleted, false), inArray(catalog.id, [...affected])));
+      for (const row of rows) {
+        const links = resolve(row.references, row.id);
+        if (JSON.stringify(links.outgoing) !== JSON.stringify(row.outgoing) || JSON.stringify(links.unresolved) !== JSON.stringify(row.unresolved)) {
+          await tx.update(catalog).set({ ...links, revision }).where(eq(catalog.id, row.id));
+          changedIds.add(row.id);
+        }
+      }
+    }
+    if (changedIds.size) await tx.update(state).set({ revision }).where(eq(state.id, 1));
+    await tx.delete(dirty).where(or(...queue.map((item) => and(eq(dirty.documentId, item.documentId), eq(dirty.generation, item.generation)))));
+    return (await tx.select({ id: dirty.documentId }).from(dirty).limit(1)).length > 0;
+  });
+}
+
+async function readHeaders(tx: Transaction | typeof db): Promise<KnowledgeDocument[]> {
+  const rows = await tx.select({ id: catalog.id, kind: catalog.kind, title: catalog.title, href: catalog.href, folder: catalog.folder, tags: catalog.tags, updatedAt: catalog.sourceUpdatedAt }).from(catalog).where(eq(catalog.deleted, false));
+  return rows.map((row) => ({ ...row, kind: row.kind as DocumentKind, searchText: '', outgoing: [], unresolved: [] }));
+}
+export async function getKnowledgeHeaders() { await flushKnowledgeIndex(); return readHeaders(db); }
+
+export async function knowledgeSnapshot(after?: string | null, includeSearch = false): Promise<KnowledgeDelta> {
+  await flushKnowledgeIndex();
+  return db.transaction(async (tx) => {
+    const [current] = await tx.select().from(state).where(eq(state.id, 1));
+    if (!current) throw new Error('Knowledge index migration has not been applied.');
+    const cursor = parseKnowledgeCursor(after);
+    const reset = !cursor || cursor.epoch !== current.epoch || cursor.revision > current.revision;
+    const rows = await tx.select({ id: catalog.id, kind: catalog.kind, title: catalog.title, href: catalog.href, folder: catalog.folder, tags: catalog.tags, searchText: includeSearch ? catalog.searchText : sql<string>`''`, sourceUpdatedAt: catalog.sourceUpdatedAt, outgoing: catalog.outgoing, unresolved: catalog.unresolved, deleted: catalog.deleted }).from(catalog).where(reset ? eq(catalog.deleted, false) : gt(catalog.revision, cursor.revision));
+    return { cursor: `${current.epoch}.${current.revision}`, reset, documents: sortKnowledgeDocuments(rows.filter((row) => !row.deleted).map((row) => toDocument(row, includeSearch))), removed: rows.filter((row) => row.deleted).map((row) => row.id) };
+  }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
+}
+
+export async function searchKnowledge(query: string): Promise<string[]> {
+  await flushKnowledgeIndex();
+  const pattern = '%' + query.trim().toLocaleLowerCase().replace(/[\\%_]/g, '\\$&') + '%';
+  const rows = await db.select({ id: catalog.id }).from(catalog).where(and(eq(catalog.deleted, false), like(catalog.normalizedText, pattern)));
+  return rows.map((row) => row.id);
+}
+
+export async function wikiSourceIds(targets?: string[]): Promise<string[]> {
+  await flushKnowledgeIndex();
+  const rows = await db.select({ id: catalog.id }).from(catalog).where(and(eq(catalog.deleted, false),
+    sql`jsonb_path_exists(${catalog.references}, '$[*] ? (@.kind == "wiki")')`,
+    targets?.length ? arrayOverlaps(catalog.referenceKeys, targets.map((target) => target.toLocaleLowerCase())) : undefined));
+  return rows.map((row) => row.id);
+}

@@ -4,6 +4,7 @@ import { eq, like, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/client';
 import { knowledgeFolders, knowledgeNotes } from '@/lib/db/schema';
 import { canonicalizeDocumentBlocks, pinWikiReferences } from '@/lib/knowledge-queries';
+import { flushKnowledgeIndex } from '@/lib/knowledge-index';
 import { normalizeFolder, normalizeTags } from '@/lib/knowledge';
 import { validateBlocks } from '@/lib/journal';
 import { revalidatePath } from 'next/cache';
@@ -16,7 +17,8 @@ export async function createNote(title = 'Untitled', folder = ''): Promise<{ ok:
       if (path) await tx.insert(knowledgeFolders).values({ path }).onConflictDoNothing();
       await tx.insert(knowledgeNotes).values({ id, title: title.trim().slice(0, 200) || 'Untitled', folder: path });
     });
-    await pinWikiReferences();
+    await pinWikiReferences([title.trim().slice(0, 200) || 'Untitled']);
+    await flushKnowledgeIndex();
     revalidatePath('/notes', 'layout');
     return { ok: true, id };
   } catch { return { ok: false, error: 'Could not create the note.' }; }
@@ -29,14 +31,14 @@ export async function saveNote(input: { id: string; title: string; folder: strin
   try {
     const folder = normalizeFolder(input.folder);
     const [existing] = await db.select({ title: knowledgeNotes.title }).from(knowledgeNotes).where(eq(knowledgeNotes.id, input.id));
-    if (existing && existing.title !== input.title.trim()) await pinWikiReferences();
+    if (existing && existing.title !== input.title.trim()) await pinWikiReferences([existing.title]);
     const blocks = await canonicalizeDocumentBlocks(valid.blocks);
     const updated = await db.transaction(async (tx) => {
       if (folder) await tx.insert(knowledgeFolders).values({ path: folder }).onConflictDoNothing();
       return tx.update(knowledgeNotes).set({ title: input.title.trim().slice(0, 200) || 'Untitled', folder, tags: normalizeTags(input.tags), blocks, updatedAt: new Date() }).where(eq(knowledgeNotes.id, input.id)).returning({ id: knowledgeNotes.id });
     });
     if (!updated.length) return { ok: false, error: 'Note no longer exists.' };
-    revalidatePath('/notes', 'layout');
+    await flushKnowledgeIndex();
     return { ok: true };
   } catch (error) { return { ok: false, error: error instanceof Error && error.message.startsWith('Choose a folder path') ? error.message : 'Could not save the note. Try again.' }; }
 }
@@ -44,6 +46,7 @@ export async function saveNote(input: { id: string; title: string; folder: strin
 export async function deleteNote(id: string): Promise<{ ok: boolean; error?: string }> {
   try {
     await db.delete(knowledgeNotes).where(eq(knowledgeNotes.id, id));
+    await flushKnowledgeIndex();
     revalidatePath('/notes', 'layout');
     return { ok: true };
   } catch { return { ok: false, error: 'Could not delete the note.' }; }
@@ -76,6 +79,7 @@ export async function renameFolder(from: string, to: string): Promise<{ ok: bool
         await tx.update(knowledgeNotes).set({ folder: newPath + row.folder.slice(oldPath.length) }).where(eq(knowledgeNotes.id, row.id));
       }
     });
+    await flushKnowledgeIndex();
     revalidatePath('/notes', 'layout');
     return { ok: true };
   } catch (error) { return { ok: false, error: error instanceof Error ? error.message : 'Could not rename the folder.' }; }
@@ -97,9 +101,9 @@ export async function ensureWikiNote(target: string): Promise<{ ok: true; href: 
   const title = typeof target === 'string' ? target.trim() : '';
   if (!title || title.length > 200) return { ok: false, error: 'Choose a note title between 1 and 200 characters.' };
   try {
-    const { getKnowledgeDocuments } = await import('@/lib/knowledge-queries');
+    const { getKnowledgeDocumentHeaders } = await import('@/lib/knowledge-queries');
     const { resolveDocument } = await import('@/lib/knowledge');
-    const documents = await getKnowledgeDocuments();
+    const documents = await getKnowledgeDocumentHeaders();
     const existing = resolveDocument(title, documents);
     if (existing) return { ok: true, href: existing.href };
     if (documents.filter((doc) => doc.title.toLocaleLowerCase() === title.toLocaleLowerCase()).length > 1) return { ok: false, error: 'Several documents have that title. Choose one using [[ autocomplete.' };
@@ -113,7 +117,8 @@ export async function ensureWikiNote(target: string): Promise<{ ok: true; href: 
       await tx.insert(knowledgeNotes).values({ id, title });
       return id;
     });
-    await pinWikiReferences();
+    await pinWikiReferences([title]);
+    await flushKnowledgeIndex();
     revalidatePath('/notes', 'layout');
     return { ok: true, href: `/notes/${id}` };
   } catch { return { ok: false, error: 'Could not create the note link. Your text was kept; try again.' }; }

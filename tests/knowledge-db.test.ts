@@ -52,6 +52,60 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('knowledge integration in an
       expect(documents.find((doc) => doc.id === `solution:${problem.id}`)?.outgoing).not.toContain(`problem:${problem.id}`);
       expect(documents.find((doc) => doc.id === `solution:${problem.id}`)?.tags).toEqual(['hash-map']);
       expect(documents.filter((doc) => doc.outgoing.includes('note:target'))).toHaveLength(3);
+      const { knowledgeSnapshot, flushKnowledgeIndex, searchKnowledge } = await import('../lib/knowledge-index');
+      const { knowledgeDocumentIndex } = await import('../lib/db/schema');
+      const initial = await knowledgeSnapshot();
+      expect(initial.reset).toBe(true);
+      expect(initial.documents.every((doc) => doc.searchText === '')).toBe(true);
+      expect((await knowledgeSnapshot(initial.cursor)).documents).toEqual([]);
+      const [untouched] = await db.select().from(knowledgeDocumentIndex).where(eq(knowledgeDocumentIndex.id, 'note:target'));
+      await db.update(knowledgeNotes).set({ blocks: [{ id: 'search', type: 'text', text: 'UniqueNeedle 100% a_b [[Future target]]' }] }).where(eq(knowledgeNotes.id, 'source'));
+      await flushKnowledgeIndex();
+      const edit = await knowledgeSnapshot(initial.cursor);
+      expect(edit.reset).toBe(false);
+      expect(edit.documents.map((doc) => doc.id)).toEqual(['note:source']);
+      expect(edit.documents[0].unresolved).toEqual(['Future target']);
+      const [after] = await db.select().from(knowledgeDocumentIndex).where(eq(knowledgeDocumentIndex.id, 'note:target'));
+      expect(after.revision).toBe(untouched.revision);
+      expect(await searchKnowledge('uniqueneedle')).toEqual(['note:source']);
+      expect(await searchKnowledge('100%')).toEqual(['note:source']);
+      expect(await searchKnowledge('a_b')).toEqual(['note:source']);
+      expect(await searchKnowledge('100_')).toEqual([]);
+      // A queued write with identical values publishes no revision.
+      await db.update(knowledgeNotes).set({ title: 'Source' }).where(eq(knowledgeNotes.id, 'source'));
+      expect((await knowledgeSnapshot(edit.cursor)).cursor).toBe(edit.cursor);
+      await db.insert(knowledgeNotes).values({ id: 'future', title: 'Future target' });
+      const created = await knowledgeSnapshot(edit.cursor);
+      expect(created.documents.map((doc) => doc.id).sort()).toEqual(['note:future', 'note:source']);
+      expect(created.documents.find((doc) => doc.id === 'note:source')?.outgoing).toEqual(['note:future']);
+      // Re-resolve references to duplicate titles without touching the original source body.
+      await db.insert(knowledgeNotes).values({ id: 'duplicate', title: 'Future target' });
+      const ambiguous = await knowledgeSnapshot(created.cursor);
+      expect(ambiguous.documents.find((doc) => doc.id === 'note:source')?.unresolved).toEqual(['Future target']);
+      await db.delete(knowledgeNotes).where(eq(knowledgeNotes.id, 'duplicate'));
+      const unambiguous = await knowledgeSnapshot(ambiguous.cursor);
+      expect(unambiguous.removed).toEqual(['note:duplicate']);
+      expect(unambiguous.documents.find((doc) => doc.id === 'note:source')?.outgoing).toEqual(['note:future']);
+      await pinWikiReferences(['Future target']);
+      expect((await getKnowledgeNote('source'))?.blocks[0]).toMatchObject({ text: 'UniqueNeedle 100% a_b [Future target](</notes/future>)' });
+      const pinned = await knowledgeSnapshot();
+      await db.delete(knowledgeNotes).where(eq(knowledgeNotes.id, 'future'));
+      const deleted = await knowledgeSnapshot(pinned.cursor);
+      expect(deleted.removed).toEqual(['note:future']);
+      expect(deleted.documents.find((doc) => doc.id === 'note:source')?.unresolved).toEqual(['/notes/future']);
+      expect(await searchKnowledge('Future target')).toEqual(['note:source']);
+      await db.update(problems).set({ patternTags: ['updated-pattern'] }).where(eq(problems.id, problem.id));
+      const tagged = await knowledgeSnapshot(deleted.cursor);
+      expect(tagged.documents.map((doc) => doc.id).sort()).toEqual([`problem:${problem.id}`, `solution:${problem.id}`].sort());
+      expect(tagged.documents.every((doc) => doc.tags.includes('updated-pattern'))).toBe(true);
+      expect((await knowledgeSnapshot('invalid')).reset).toBe(true);
+      expect((await knowledgeSnapshot(initial.cursor.split('.')[0] + '.999999999')).reset).toBe(true);
+      // Overlapping flushes are serialized; both committed changes reach the delta.
+      await Promise.all([
+        db.update(knowledgeNotes).set({ title: 'Concurrent source' }).where(eq(knowledgeNotes.id, 'source')).then(() => flushKnowledgeIndex()),
+        db.update(knowledgeNotes).set({ title: 'Concurrent target' }).where(eq(knowledgeNotes.id, 'target')).then(() => flushKnowledgeIndex()),
+      ]);
+      expect((await knowledgeSnapshot(tagged.cursor)).documents.map((doc) => doc.id).sort()).toEqual(['note:source', 'note:target']);
     } finally { await closeDb(); }
   });
 });

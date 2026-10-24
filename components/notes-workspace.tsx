@@ -4,19 +4,21 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createFolder, createNote, deleteFolder, renameFolder } from '@/app/notes/actions';
 import { useKnowledge, notifyKnowledgeChanged } from './knowledge-context';
-import { type KnowledgeDocument } from '@/lib/knowledge';
+import type { KnowledgeDelta } from '@/lib/knowledge-index-model';
+import { useKnowledgeSearch } from './use-knowledge-search';
 import { NotesContextSidebar } from './notes-context-sidebar';
 import { useNotesSidebar } from './use-notes-sidebar';
 import { cn } from '@/lib/cn';
 
-export function NotesWorkspace({ initialDocuments, folders, currentId, graph: initialGraph, focus, createTitle, initialTag = '', children }: {
-  initialDocuments: KnowledgeDocument[]; folders: string[]; currentId?: string; graph: boolean; focus?: string; createTitle?: string; initialTag?: string; children: React.ReactNode;
+export function NotesWorkspace({ initialSnapshot, folders, currentId, graph: initialGraph, focus, createTitle, initialTag = '', children }: {
+  initialSnapshot: KnowledgeDelta; folders: string[]; currentId?: string; graph: boolean; focus?: string; createTitle?: string; initialTag?: string; children: React.ReactNode;
 }) {
   const router = useRouter();
-  const knowledge = useKnowledge();
-  const documents = knowledge.loading || knowledge.error ? initialDocuments : knowledge.documents;
+  const knowledge = useKnowledge(initialSnapshot);
+  const documents = knowledge.loading ? initialSnapshot.documents : knowledge.documents;
   const [explorerOpen, setExplorerOpen] = useState(!currentId && !initialGraph);
   const [query, setQuery] = useState('');
+  const search = useKnowledgeSearch(query, knowledge.cursor);
   const [kind, setKind] = useState('all');
   const [folder, setFolder] = useState<string | null>(null);
   const [tag, setTag] = useState(initialTag);
@@ -36,7 +38,7 @@ export function NotesWorkspace({ initialDocuments, folders, currentId, graph: in
   const filtered = useMemo(() => documents.filter((doc) => (kind === 'all' || doc.kind === kind)
     && (folder === null || doc.kind === 'note' && (doc.folder === folder || doc.folder.startsWith(`${folder}/`)))
     && (!tag || doc.tags.includes(tag))
-    && (!query.trim() || `${doc.title} ${doc.searchText} ${doc.tags.join(' ')}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))), [documents, folder, kind, query, tag]);
+    && (!query.trim() || search.ids.has(doc.id))), [documents, folder, kind, query, tag, search.ids]);
   const refresh = () => { notifyKnowledgeChanged(); router.refresh(); };
   const newNote = (title = 'Untitled') => start(async () => {
     const result = await createNote(title, folder ?? '');
@@ -61,7 +63,8 @@ export function NotesWorkspace({ initialDocuments, folders, currentId, graph: in
         <div className="flex items-center justify-between text-xs"><button type="button" onClick={() => setFolder(null)} className={cn('cursor-pointer', folder === null ? 'text-accent' : 'text-muted')}>All documents · {documents.length}</button><button type="button" onClick={() => folderAction('create')} className="cursor-pointer text-accent">+ Folder</button></div>
         <div className="max-h-44 overflow-y-auto space-y-1"><button type="button" onClick={() => setFolder('')} className={cn('block cursor-pointer text-xs', folder === '' ? 'text-accent' : 'text-muted')}>Unfiled notes</button>{paths.map((path) => <button key={path} type="button" title={path} onClick={() => setFolder(path)} className={cn('block w-full cursor-pointer truncate py-1 text-left text-xs', path === folder ? 'text-accent' : 'text-muted hover:text-white')} style={{ paddingLeft: (path.split('/').length - 1) * 12 }}>▸ {path.split('/').at(-1)}</button>)}</div>
         {folder && <div className="flex gap-3 text-[11px]"><button type="button" disabled={pending} onClick={() => folderAction('rename')} className="text-accent">Rename folder</button><button type="button" disabled={pending} onClick={() => folderAction('delete')} className="text-rose-300">Delete empty folder</button></div>}
-        <nav aria-label="Documents" className="max-h-64 space-y-1 overflow-y-auto border-t border-panel-border pt-2 lg:max-h-[55dvh]">{filtered.map((doc) => <Link key={doc.id} href={doc.href} className={cn('block rounded-lg px-2 py-2 text-xs hover:bg-white/5', doc.id === currentId ? 'bg-accent/15 text-accent' : 'text-slate-200')}><span className="block break-words">{doc.title}</span><span className="mt-1 block text-[10px] text-muted">{doc.kind}{doc.tags.length ? ` · ${doc.tags.map((item) => `#${item}`).join(' ')}` : ''}</span></Link>)}{!filtered.length && <p className="p-2 text-xs text-muted">No matching documents.</p>}</nav>
+        {search.loading && <p className="text-xs text-muted">Searching…</p>}{search.error && <p role="alert" className="text-xs text-rose-300">Could not search documents. Try changing your search.</p>}
+        <nav aria-label="Documents" className="max-h-64 space-y-1 overflow-y-auto border-t border-panel-border pt-2 lg:max-h-[55dvh]">{filtered.map((doc) => <Link key={doc.id} href={doc.href} className={cn('block rounded-lg px-2 py-2 text-xs hover:bg-white/5', doc.id === currentId ? 'bg-accent/15 text-accent' : 'text-slate-200')}><span className="block break-words">{doc.title}</span><span className="mt-1 block text-[10px] text-muted">{doc.kind}{doc.tags.length ? ` · ${doc.tags.map((item) => `#${item}`).join(' ')}` : ''}</span></Link>)}{!filtered.length && !search.loading && !search.error && <p className="p-2 text-xs text-muted">No matching documents.</p>}</nav>
         </div>
       </aside>
       <section aria-label="Note document" className="min-w-0 rounded-xl border border-panel-border bg-panel p-4 sm:p-5">

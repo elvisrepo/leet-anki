@@ -1,3 +1,4 @@
+import { flushKnowledgeIndex } from './knowledge-index';
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lt, sql, type SQL } from 'drizzle-orm';
 import type { DateStr } from './dates';
 import { computeCalendarMonth, type CalendarDayAttempt, type CalendarPayload } from './calendar';
@@ -935,6 +936,7 @@ export async function applyImportPayload(payload: ExportPayload): Promise<Import
   } catch (error) {
     console.error('Could not remove old recording files after import', error);
   }
+  await flushKnowledgeIndex();
   return imported.result;
 }
 
@@ -1248,6 +1250,7 @@ export async function saveSolutionNotes(problemId: number, blocks: JournalBlock[
   await db.insert(problemSolutionNotes).values({ problemId, blocks }).onConflictDoUpdate({
     target: problemSolutionNotes.problemId, set: { blocks, updatedAt: new Date() },
   });
+  await flushKnowledgeIndex();
 }
 
 export async function getProblemCode(problemId: number): Promise<string | null> {
@@ -1343,6 +1346,7 @@ export async function createJournalEntry(input: {
       blocks: input.blocks,
     })
     .returning({ id: journalEntries.id });
+  await flushKnowledgeIndex();
   return row.id;
 }
 
@@ -1365,6 +1369,7 @@ export async function saveJournalEntry(
     const after = imageAssetIds(input.blocks);
     if ([...before].some((assetId) => !after.has(assetId))) await deleteOrphanJournalAssets();
   }
+  await flushKnowledgeIndex();
   return rows.length > 0;
 }
 
@@ -1409,6 +1414,7 @@ export async function deleteJournalEntry(id: number): Promise<void> {
     .where(eq(journalEntries.id, id))
     .returning({ id: journalEntries.id });
   if (rows.length > 0) await deleteOrphanJournalAssets();
+  await flushKnowledgeIndex();
 }
 
 function imageAssetIds(blocks: JournalBlock[]): Set<number> {

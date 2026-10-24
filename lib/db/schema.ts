@@ -1,5 +1,6 @@
 import {
   boolean,
+  bigint,
   customType,
   date,
   index,
@@ -14,6 +15,8 @@ import {
   timestamp,
   unique,
 } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import type { DocumentReference } from '../knowledge-index-model';
 import type { JournalBlock } from '../journal';
 import type { DesignReferenceImage, DesignReview } from '../design';
 
@@ -254,4 +257,36 @@ export const knowledgeNotes = pgTable('knowledge_notes', {
 
 export const knowledgeFolders = pgTable('knowledge_folders', {
   path: text('path').primaryKey(),
+});
+
+/** Derived catalog/search/link data. Source documents remain authoritative. */
+export const knowledgeDocumentIndex = pgTable('knowledge_document_index', {
+  id: text('id').primaryKey(),
+  kind: text('kind').notNull(),
+  title: text('title').notNull(),
+  href: text('href').notNull(),
+  folder: text('folder').notNull().default(''),
+  tags: text('tags').array().notNull().default([]),
+  searchText: text('search_text').notNull().default(''),
+  normalizedText: text('normalized_text').notNull().default(''),
+  references: jsonb('references').$type<DocumentReference[]>().notNull().default([]),
+  referenceKeys: text('reference_keys').array().notNull().default([]),
+  outgoing: text('outgoing').array().notNull().default([]),
+  unresolved: text('unresolved').array().notNull().default([]),
+  sourceUpdatedAt: text('source_updated_at').notNull().default(''),
+  deleted: boolean('deleted').notNull().default(false),
+  revision: bigint('revision', { mode: 'bigint' }).notNull().default(sql`0`),
+}, (table) => [
+  index('knowledge_document_index_revision_idx').on(table.revision),
+  index('knowledge_document_index_refs_idx').using('gin', table.referenceKeys),
+  index('knowledge_document_index_search_idx').using('gin', table.normalizedText.op('gin_trgm_ops')),
+]);
+export const knowledgeIndexDirty = pgTable('knowledge_index_dirty', {
+  documentId: text('document_id').primaryKey(),
+  generation: integer('generation').notNull().default(1),
+});
+export const knowledgeIndexState = pgTable('knowledge_index_state', {
+  id: integer('id').primaryKey(),
+  epoch: text('epoch').notNull().default(sql`gen_random_uuid()::text`),
+  revision: bigint('revision', { mode: 'bigint' }).notNull().default(sql`0`),
 });

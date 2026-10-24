@@ -30,3 +30,8 @@ export function graphDocuments(documents: KnowledgeDocument[], candidates: Knowl
   const connected = new Set(knowledgeEdges(selected).flatMap((edge) => [edge.source, edge.target]));
   return selected.filter((doc) => connected.has(doc.id));
 }
+
+/** Layout depends on connectivity, independent of text, labels, focus, or edge direction. */
+export function graphTopologyKey(documents: KnowledgeDocument[]): string {
+  return JSON.stringify({ ids: documents.map((doc) => doc.id).sort(), pairs: knowledgeEdges(documents).map((edge) => [edge.source, edge.target].sort()).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))) });
+}

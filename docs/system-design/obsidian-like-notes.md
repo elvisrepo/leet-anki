@@ -1,0 +1,122 @@
+# Obsidian-like notes and links
+
+Implementation reference as of 2026-10-24. This describes the existing application, including the incremental indexing optimizations below. The previous performance assessment is retained as historical context.
+
+## Implementation overview
+
+The notes feature extends the application's existing journal editor and PostgreSQL persistence. Standalone notes, journal entries, problem solutions, and catalog problems participate in a shared document catalog. Their content stays in its original tables rather than being copied into a separate notes service.
+
+| Responsibility | Implementation |
+| --- | --- |
+| Standalone notes | `knowledge_notes`: stable IDs, title, folder path, tags, JSON blocks, and timestamps |
+| Folders | `knowledge_folders`: folder paths; these are application metadata, not filesystem directories |
+| Journal entries and solutions | Existing `journal_entries` and `problem_solution_notes` records |
+| Images | Binary data in `journal_assets`; image blocks store asset IDs |
+| Rich text | Tiptap/ProseMirror with Markdown serialization and the existing journal block editor |
+| Document discovery | A persistent derived index provides document metadata, outgoing references, and unresolved references; bodies remain in their source tables |
+| Search | PostgreSQL substring search over cached normalized text, accelerated by a `pg_trgm` GIN index |
+| Autocomplete | Browser-side filtering of lightweight document metadata |
+| Backlinks | Derived by finding documents whose outgoing references contain the current document ID |
+| Graph | React Flow renders nodes and edges; D3 Force calculates positions |
+
+Notes are stored in the database, not as `.md` files in an Obsidian vault. Text blocks contain Markdown, while drawings, images, runnable code, videos, and problem cards use their own block structures. JSON backups and database dumps include note content; JSON backups include image bytes as base64.
+
+## Link lifecycle
+
+1. Typing `[[` opens Tiptap's suggestion interface over the shared document catalog. Selecting text and typing `[[` surrounds the selection with closing brackets while retaining its content and formatting.
+2. Selecting a suggestion inserts a Markdown-compatible internal link. A resolved standalone note uses a URL such as `/notes/<stable-id>`.
+3. Pressing Space immediately after `[[Title]]` resolves the existing document or creates a note when needed, then replaces the marker with a link. `[[Title|display text]]` supports an alternate label.
+4. Note creation is asynchronous. The space is inserted immediately, and pending replacement ranges are mapped through subsequent editor transactions. A failed request preserves the original text; an edited or removed marker is not overwritten by a late response.
+5. Concurrent Space-completion requests reuse pending client requests and use a PostgreSQL transaction/advisory lock when creating a missing note, reducing duplicate creation for the same title.
+6. Ctrl/Cmd-click follows a resolved internal link while editing. Preview links can also be followed normally.
+7. Saved references are parsed from Markdown. Code, escaped wiki syntax, and existing link labels are not interpreted as additional wiki references. Resolved references use stable URLs so renaming a note preserves them; creation and rename operations also pin previously resolvable wiki references.
+
+The graph and Connections panel use these references. An explicit A → B link gives B a backlink automatically; a separately authored B → A link is not required. Reciprocal authored links share one visual graph edge. Inserted problem cards also count as explicit references.
+
+## Tags and graph visibility
+
+- Problem pattern tags are available for filtering and note tag suggestions. Solutions inherit their problem's pattern tags when the catalog is built.
+- Shared tags do not create graph edges. Related documents are suggestions based on shared tags/patterns and exclude documents already directly connected to the current note.
+- Unlinked catalog problems are hidden from the graph by default. **Show all problems** includes them; **Hide isolated nodes** removes documents without a visible connection.
+- Solutions do not receive automatic graph edges to their parent problems. Add an explicit link or problem card when that connection should appear.
+- A local graph includes the current document and its directly incoming/outgoing neighbors. The global graph uses the catalog and active filters.
+
+## Notes workspace and saving
+
+The workspace has a document explorer, an editor, and a resizable/collapsible context sidebar. The sidebar offers Connections, Graph, Outline, Properties, and Related. On narrow screens it becomes a modal drawer.
+
+The editor and Properties tab share one note-state provider and one serialized save queue. Saves are debounced by 900 ms, and later edits are saved after an in-flight save rather than being overwritten by an older request. Switching sidebar tabs does not remount the editor. Outline headings and the current document's sidebar graph references are derived from live editor state.
+
+Sidebar width and collapsed state are stored in browser localStorage. They are UI preferences rather than note content.
+
+## Incremental indexing and refreshes
+
+Implemented on 2026-10-24, using PostgreSQL and Drizzle already present in the application. PostgreSQL's `pg_trgm` extension supplies the substring search index; no separate search service is needed.
+
+- `knowledge_document_index` caches each document's metadata, extracted searchable text, parsed references, reference lookup keys, and resolved connections. Note, journal, solution, and problem bodies remain authoritative in their original tables.
+- Saves flush changed documents into the index before returning. Database triggers enqueue source mutations in `knowledge_index_dirty`, covering imports, seeds, and direct database edits as well. Reads drain any outstanding queue as a fallback. The migration queues existing documents for a one-time backfill.
+- Indexing reads block bodies only for dirty document IDs. Creation, rename, deletion, and title ambiguity changes re-resolve affected sources using their cached references. A GIN index over reference keys locates those dependents. Wiki-link pinning reads only candidate source bodies rather than scanning all documents.
+- The queue carries a generation number, so an overlapping edit is not lost when a worker finishes. An advisory transaction lock serializes index publication. Revisions are published in commit order and the catalog snapshot uses a repeatable-read transaction.
+- `/api/knowledge?after=<cursor>` returns only changed document metadata and deleted IDs. Cursors contain an index epoch and revision; invalid or incompatible cursors cause a full metadata snapshot. Deletion tombstones let existing clients remove documents. Unchanged browser document objects are retained.
+- The Notes page seeds the shared browser provider from its server-rendered snapshot, avoiding a duplicate initial catalog fetch. Refreshes share one request loop and coalesce further invalidations. Routine note autosaves no longer revalidate the entire Notes layout.
+- `/api/knowledge/search?q=...` searches cached normalized title, content, code, and tag text. It preserves case-insensitive substring matching and treats `%` and `_` literally. Search is debounced by 150 ms and stale requests are aborted. Full document text is excluded from browser catalog responses.
+- D3 layout is memoized by sorted visible node IDs and undirected connection pairs. Text, titles, tags, focus styling, document ordering, and reciprocal-arrow changes do not rerun the simulation. Metadata can still update labels and styling. The React Flow instance retains its viewport until visible connectivity changes.
+
+The graph remains lazy-loaded and uses explicit references rather than tags. The editor's existing 900 ms autosave, serialized save queue, block types, and sidebar behavior remain in place.
+
+### Scope and limits
+
+Initial metadata loading still scales with the number of documents. Backlinks, autocomplete, and graph filtering use this lightweight browser catalog. The graph simulation still runs on the main thread when visible nodes or connections change; very large graphs may eventually need a worker or different rendering strategy. Short substring queries may use a sequential scan when PostgreSQL cannot use selective trigrams. Deletion tombstones are retained, so cursor-safe pruning would be separate future work.
+
+JSON backups contain source documents rather than the derived index. Import writes enqueue changes and rebuild affected index rows; database dumps include the index and queue. Applying migration `0018` requires permission to enable `pg_trgm` on the database.
+
+Validation covers incremental deltas, unchanged revisions, literal substring search, unresolved/ambiguous link resolution, deletion tombstones, inherited problem tags, concurrent flushes, and backup restores in an isolated database. Browser checks also cover the existing desktop and mobile sidebar behavior. A focused local check verified that an autosave returned only the edited document (392 bytes in that fixture), content search found the new body text, text edits preserved graph positions and zoom, and a new connection updated the graph. These observations are correctness checks, not large-collection performance benchmarks.
+
+## Performance assessment from the previous response
+
+The following preserves the explanation given in the conversation **before the optimizations above**. The timing is a single local observation from 2026-10-24, not a production or large-collection benchmark. Source links have been made relative for this document.
+
+We built it on our existing **Tiptap editor and PostgreSQL database**. It adds some overhead, but the current dataset is small. There are also a few areas we should optimize as it grows.
+
+| Part | How it works |
+| --- | --- |
+| Notes | Structured blocks in PostgreSQL; text blocks contain Markdown. |
+| `[[links]]` | Small Tiptap plugins handle wrapping, autocomplete, and Space completion. Links resolve to stable internal URLs. |
+| Backlinks | We parse document references and find which documents link to the current one. |
+| Graph | React Flow renders the connections; D3 calculates node positions. |
+| Sidebar | Shares the editor’s state and save queue, so opening tabs doesn’t create another editor. |
+
+**What keeps it reasonably light:**
+
+- Autocomplete searches the loaded catalog locally.
+- Ordinary typing doesn’t send a request for every character.
+- Autosave waits roughly one second after editing pauses.
+- The graph is lazy-loaded when opened.
+- Image bytes aren’t included in the document catalog.
+
+I checked the current catalog request: **164 documents, about 39 KB, returned in approximately 24 ms locally.** That’s encouraging, though typing and graph performance need separate profiling.
+
+**The main performance weaknesses are:**
+
+1. **Full catalog refreshes.** Loading or refreshing connections reads all notes, journals, and solutions and reparses their links. Saves trigger another catalog refresh. This will become more expensive with lots of long documents. See [knowledge-queries.ts](../../lib/knowledge-queries.ts).
+2. **Graph recalculation while editing.** With Graph open, live edits can rerun its 180-step layout calculation on the browser’s main thread. That could cause typing stutter in a large graph. See [knowledge-graph.tsx](../../components/knowledge-graph.tsx).
+
+The next useful optimizations would be **updating only changed documents, storing a link/search index when saving, and recalculating the graph only when its connections change**. Those would improve efficiency without changing how you use notes.
+
+## Source references
+
+| Responsibility | Source |
+| --- | --- |
+| Storage schema | [lib/db/schema.ts](../../lib/db/schema.ts) |
+| Catalog, reference normalization, and rename/create pinning | [lib/knowledge-queries.ts](../../lib/knowledge-queries.ts) |
+| Persistent index, incremental publication, and search | [lib/knowledge-index.ts](../../lib/knowledge-index.ts), [lib/knowledge-index-model.ts](../../lib/knowledge-index-model.ts) |
+| Markdown reference parsing and resolution | [lib/knowledge.ts](../../lib/knowledge.ts) |
+| Note/folder mutations and Space-completion resolution | [app/notes/actions.ts](../../app/notes/actions.ts) |
+| Selection wrapping and asynchronous Space completion | [lib/wiki-selection.ts](../../lib/wiki-selection.ts), [lib/wiki-space.ts](../../lib/wiki-space.ts) |
+| Tiptap suggestions | [lib/wiki-suggestion.ts](../../lib/wiki-suggestion.ts) |
+| Shared catalog loading and refresh events | [components/knowledge-context.tsx](../../components/knowledge-context.tsx), [app/api/knowledge/route.ts](../../app/api/knowledge/route.ts) |
+| Shared note state and autosave | [components/note-document-context.tsx](../../components/note-document-context.tsx) |
+| Workspace and context sidebar | [components/notes-workspace.tsx](../../components/notes-workspace.tsx), [components/notes-context-sidebar.tsx](../../components/notes-context-sidebar.tsx) |
+| Graph selection, rendering, and layout | [lib/knowledge-graph.ts](../../lib/knowledge-graph.ts), [components/knowledge-graph.tsx](../../components/knowledge-graph.tsx) |
+| Backup validation and persistence | [lib/backup.ts](../../lib/backup.ts), [lib/queries.ts](../../lib/queries.ts) |
+
