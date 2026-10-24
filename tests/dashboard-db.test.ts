@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
-describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('dashboard resume targets in an isolated database', () => {
+describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('Study resume targets in an isolated database', () => {
   it('resumes the saved chapter, tracks reading recency, and falls back within its own material', async () => {
     const { db, closeDb } = await import('../lib/db/client');
     const { studyResources, studyUnits } = await import('../lib/db/schema');
-    const { createStudyResource, editStudyUnit, getRecentStudyMaterials } = await import('../lib/study-queries');
+    const { createStudyResource, editStudyUnit, getRecentStudyMaterials, getStudyResumeTargets } = await import('../lib/study-queries');
     const { saveStudyPosition, deleteStudyResource } = await import('../app/study/actions');
     const { getTodayQueue } = await import('../lib/queries');
     const { knowledgeSnapshot } = await import('../lib/knowledge-index');
@@ -20,6 +20,8 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('dashboard resume targets in
       ids.push(course.id);
       const untouched = await createStudyResource({ title: 'New material', kind: 'external', sourceUrl: 'https://example.com/course' });
       ids.push(untouched.id);
+      expect(await getStudyResumeTargets()).toHaveLength(3);
+      expect(await getStudyResumeTargets(2)).toHaveLength(2);
       await db.update(studyUnits).set({ updatedAt: new Date('2020-01-01') }).where(inArray(studyUnits.resourceId, ids));
       expect((await getRecentStudyMaterials()).find((row) => row.resourceId === untouched.id)).toMatchObject({ unitId: untouched.unitId, hasOpened: false });
 

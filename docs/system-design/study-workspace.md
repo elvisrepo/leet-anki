@@ -4,6 +4,8 @@ Implemented on 2026-10-24. The Study tab handles uploaded PDF books, YouTube res
 
 ## Workspace and organization
 
+`/study` opens a lightweight library with materials sorted by recent chapter activity, saved chapter/page or playback details, and Resume/Start actions. Search covers titles, topics, and the saved chapter; a source-type filter separates PDF books, YouTube, and external course links. It reuses the existing AddMaterial upload/link dialog. The first-material prompt appears only for an empty library; a filtered empty result offers Clear filters. The landing route loads resource/resume metadata, without the knowledge snapshot, reader, or block editor. `/study/<id>` continues to open the full reading workspace.
+
 Materials are optionally grouped by a topic. A material contains ordered units, which can represent book chapters, sections, course modules, or lessons. Parent IDs provide nested navigation. Each material starts with a book-wide or course-wide notes document. Units have independent block notes, tags, completion state, and reading/playback positions.
 
 The desktop workspace contains the library, resizable Source and Notes panes, and an optional context sidebar on wide screens. Source-only and notes-only views are available. On smaller screens the library collapses, the source and notes switch views, and context opens in a native modal drawer. Contents navigation reuses the journal table of contents, including custom block titles and heading jumps.

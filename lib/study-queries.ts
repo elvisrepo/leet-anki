@@ -11,7 +11,7 @@ const resourceDto = (row: typeof studyResources.$inferSelect): StudyResource => 
 const unitDto = (row: typeof studyUnits.$inferSelect): StudyUnit => ({ ...row, updatedAt: row.updatedAt.toISOString() });
 export async function listStudyResources() { return (await db.select().from(studyResources).orderBy(asc(studyResources.topic), asc(studyResources.title))).map(resourceDto); }
 /** One resume target per material, using saved chapter identity and small metadata only. */
-export async function getRecentStudyMaterials(limit = 3) {
+export async function getStudyResumeTargets(limit?: number) {
   const targets = db.selectDistinctOn([studyUnits.resourceId], {
     resourceId: sql<string>`${studyResources.id}`.as('material_id'), title: sql<string>`${studyResources.title}`.as('material_title'), kind: studyResources.kind,
     unitId: sql<string>`${studyUnits.id}`.as('unit_id'), unitTitle: sql<string>`${studyUnits.title}`.as('unit_title'), lastPage: studyUnits.lastPage,
@@ -21,9 +21,11 @@ export async function getRecentStudyMaterials(limit = 3) {
     hasOpened: sql<boolean>`coalesce(${studyUnits.id} = ${studyResources.lastUnitId}, false)`.as('has_opened'),
   }).from(studyResources).innerJoin(studyUnits, eq(studyUnits.resourceId, studyResources.id))
     .orderBy(asc(studyUnits.resourceId), sql`case when ${studyUnits.id} = ${studyResources.lastUnitId} then 0 else 1 end`, asc(studyUnits.sortOrder), asc(studyUnits.id)).as('resume_targets');
-  const rows = await db.select().from(targets).orderBy(desc(targets.updatedAt), asc(targets.resourceId)).limit(Math.max(0, Math.min(10, Math.floor(limit))));
+  const query = db.select().from(targets).orderBy(desc(targets.updatedAt), asc(targets.resourceId));
+  const rows = await (limit === undefined ? query : query.limit(Math.max(0, Math.floor(limit))));
   return rows.map((row) => ({ ...row, updatedAt: row.updatedAt.toISOString() }));
 }
+export async function getRecentStudyMaterials(limit = 3) { return getStudyResumeTargets(Math.max(0, Math.min(10, Math.floor(limit)))); }
 export async function getStudyResource(id: string) { const [row] = await db.select().from(studyResources).where(eq(studyResources.id, id)); return row ? resourceDto(row) : null; }
 export async function listStudyUnits(resourceId: string) {
   const rows = await db.select({ id: studyUnits.id, resourceId: studyUnits.resourceId, parentId: studyUnits.parentId, title: studyUnits.title, sortOrder: studyUnits.sortOrder, pageStart: studyUnits.pageStart, pageEnd: studyUnits.pageEnd, sourceUrl: studyUnits.sourceUrl, lastPage: studyUnits.lastPage, lastSeconds: studyUnits.lastSeconds, lastVideoId: studyUnits.lastVideoId, completed: studyUnits.completed, tags: studyUnits.tags, updatedAt: studyUnits.updatedAt }).from(studyUnits).where(eq(studyUnits.resourceId, resourceId)).orderBy(asc(studyUnits.sortOrder));

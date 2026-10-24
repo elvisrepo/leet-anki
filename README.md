@@ -76,6 +76,10 @@ The dashboard shows the selected list's roadmap on the left, with its solved-pro
 - Practice has visible Coding, System Design, and Review sections. `/problems` lists coding problems and retains the selected NeetCode/Blind 75 list; `/system-design` lists all design prompts independently of that list. Existing problem/workspace URLs still work, and old `topic=system-design` catalog bookmarks redirect to the new page while preserving filters.
 - Coding and design catalogs reuse the same filters/table and query by the problem's track, including their topic counts. Due reviews and existing global summaries keep their original scope.
 
+## Study library
+
+Study opens your books and courses in recent order, with Resume links and saved chapter/page or video position. Search by title, topic, or chapter, filter by material type, and use Add material to upload a PDF or add a course. Opening a material brings up the existing Source + Notes workspace.
+
 ## Development checks
 
 - `pnpm typecheck` runs `next typegen` before TypeScript, so it works on a fresh checkout without starting the dev server or creating a production build.
