@@ -1304,13 +1304,14 @@ export async function listJournalEntries(): Promise<JournalEntryListItem[]> {
     tags: journalEntries.tags, pinned: journalEntries.pinned, updatedAt: journalEntries.updatedAt,
     blockCount: sql<number>`jsonb_array_length(${journalEntries.blocks})`,
     firstType: sql<string | null>`${journalEntries.blocks}->0->>'type'`,
+    firstTitle: sql<string | null>`left(${journalEntries.blocks}->0->>'title', 120)`,
     text: sql<string | null>`(select left(regexp_replace(b->>'text', '[[:space:]]+', ' ', 'g'), 1024)
       from jsonb_array_elements(${journalEntries.blocks}) b
       where b->>'type' = 'text' and length(trim(b->>'text')) > 0 limit 1)`,
   }).from(journalEntries).orderBy(desc(journalEntries.entryDate), desc(journalEntries.id));
   const labels: Record<string, string> = { board: 'Drawing', image: 'Image', embed: 'Embedded video', code: 'Code snippet', problem: 'Linked problem' };
-  return rows.map(({ text, firstType, ...row }) => ({ ...row,
-    preview: text ? journalPreviewText(text) : labels[firstType ?? ''] ?? '',
+  return rows.map(({ text, firstType, firstTitle, ...row }) => ({ ...row,
+    preview: text ? journalPreviewText(text) : firstTitle?.trim() || labels[firstType ?? ''] || '',
     updatedAt: row.updatedAt.toISOString(),
   }));
 }

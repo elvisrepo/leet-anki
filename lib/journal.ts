@@ -5,38 +5,43 @@
 
 import type { DateStr } from './dates';
 
-export interface TextBlock {
+export interface JournalBlockMetadata {
+  /** Optional user label, independent of the block's content. */
+  title?: string;
+}
+
+export interface TextBlock extends JournalBlockMetadata {
   id: string;
   type: 'text';
   text: string;
 }
 
-export interface BoardBlock {
+export interface BoardBlock extends JournalBlockMetadata {
   id: string;
   type: 'board';
   scene: unknown;
 }
 
-export interface ImageBlock {
+export interface ImageBlock extends JournalBlockMetadata {
   id: string;
   type: 'image';
   assetId: number;
 }
 
-export interface EmbedBlock {
+export interface EmbedBlock extends JournalBlockMetadata {
   id: string;
   type: 'embed';
   url: string;
 }
 
-export interface CodeBlock {
+export interface CodeBlock extends JournalBlockMetadata {
   id: string;
   type: 'code';
   language: string;
   code: string;
 }
 
-export interface ProblemBlock {
+export interface ProblemBlock extends JournalBlockMetadata {
   id: string;
   type: 'problem';
   problemId: number;
@@ -45,6 +50,7 @@ export interface ProblemBlock {
 export type JournalBlock = TextBlock | BoardBlock | ImageBlock | EmbedBlock | CodeBlock | ProblemBlock;
 
 export const MAX_BLOCKS = 200;
+export const MAX_BLOCK_TITLE_CHARS = 120;
 export const MAX_IMAGE_BYTES = 5_000_000;
 export const MAX_ENTRY_BYTES = 10_000_000;
 export const MAX_TEXT_CHARS = 200_000;
@@ -170,6 +176,10 @@ export function validateBlocks(input: unknown): BlocksValidation {
     if (typeof block.id !== 'string' || block.id.length === 0 || block.id.length > 64) {
       return { ok: false, error: `blocks[${i}].id must be a short string` };
     }
+    if (block.title !== undefined && (typeof block.title !== 'string' || block.title.length > MAX_BLOCK_TITLE_CHARS)) {
+      return { ok: false, error: `blocks[${i}].title must be a string up to ${MAX_BLOCK_TITLE_CHARS} characters` };
+    }
+    const metadata = typeof block.title === 'string' && block.title.trim() ? { title: block.title.trim() } : {};
     switch (block.type) {
       case 'text': {
         if (typeof block.text !== 'string') {
@@ -178,7 +188,7 @@ export function validateBlocks(input: unknown): BlocksValidation {
         if (block.text.length > MAX_TEXT_CHARS) {
           return { ok: false, error: `blocks[${i}].text is too long` };
         }
-        blocks.push({ id: block.id, type: 'text', text: block.text });
+        blocks.push({ ...metadata, id: block.id, type: 'text', text: block.text });
         break;
       }
       case 'board': {
@@ -191,21 +201,21 @@ export function validateBlocks(input: unknown): BlocksValidation {
         if (block.scene !== null && JSON.stringify(block.scene).length > MAX_BOARD_BYTES) {
           return { ok: false, error: `blocks[${i}].scene exceeds the 4MB board limit` };
         }
-        blocks.push({ id: block.id, type: 'board', scene: block.scene });
+        blocks.push({ ...metadata, id: block.id, type: 'board', scene: block.scene });
         break;
       }
       case 'image': {
         if (!Number.isInteger(block.assetId) || (block.assetId as number) <= 0) {
           return { ok: false, error: `blocks[${i}].assetId must be a positive integer` };
         }
-        blocks.push({ id: block.id, type: 'image', assetId: block.assetId as number });
+        blocks.push({ ...metadata, id: block.id, type: 'image', assetId: block.assetId as number });
         break;
       }
       case 'embed': {
         if (typeof block.url !== 'string' || block.url.length > 2048) {
           return { ok: false, error: `blocks[${i}].url must be a string` };
         }
-        blocks.push({ id: block.id, type: 'embed', url: block.url });
+        blocks.push({ ...metadata, id: block.id, type: 'embed', url: block.url });
         break;
       }
       case 'code': {
@@ -218,14 +228,14 @@ export function validateBlocks(input: unknown): BlocksValidation {
         if (block.code.length > MAX_CODE_CHARS) {
           return { ok: false, error: `blocks[${i}].code is too long` };
         }
-        blocks.push({ id: block.id, type: 'code', language: block.language, code: block.code });
+        blocks.push({ ...metadata, id: block.id, type: 'code', language: block.language, code: block.code });
         break;
       }
       case 'problem': {
         if (!Number.isInteger(block.problemId) || (block.problemId as number) <= 0) {
           return { ok: false, error: `blocks[${i}].problemId must be a positive integer` };
         }
-        blocks.push({ id: block.id, type: 'problem', problemId: block.problemId as number });
+        blocks.push({ ...metadata, id: block.id, type: 'problem', problemId: block.problemId as number });
         break;
       }
       default:
@@ -267,6 +277,7 @@ export function entryPreview(blocks: JournalBlock[], maxChars = 120): string {
     }
   }
   const first = blocks[0];
+  if (first?.title?.trim()) return first.title.trim();
   if (!first) return '';
   if (first.type === 'board') return 'Drawing';
   if (first.type === 'image') return 'Image';

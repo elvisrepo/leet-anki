@@ -225,6 +225,7 @@ function ReaderBlock({
           selected && 'ring-2 ring-accent ring-offset-2 ring-offset-[#0b0d12]',
         )}
       >
+        {block.title && <p className="mb-3 break-words text-sm font-semibold text-slate-200">{block.title}</p>}
         <BlockBody block={block} cards={cards} />
       </div>
       <JournalBlockInsert position="after" onInsert={(type) => onInsert(block.id, 'after', type)} />

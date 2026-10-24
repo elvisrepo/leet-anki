@@ -146,6 +146,25 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('knowledge integration in an
       expect(validateExport(legacyJournalBackup).ok).toBe(true);
       await applyImportPayload(legacyJournalBackup);
       expect(await getJournalEntry(journal.id)).toMatchObject({ tags: [], pinned: false });
+      const titledAssetId = await createJournalAsset('image/png', Buffer.from([4, 5, 6]));
+      const titledBlocks = [
+        { id: 'title-text', type: 'text' as const, title: 'Learning notes', text: '# Approach' },
+        { id: 'title-board', type: 'board' as const, title: 'Architecture diagram', scene },
+        { id: 'title-code', type: 'code' as const, title: 'Implementation', language: 'python', code: 'print(1)' },
+        { id: 'title-image', type: 'image' as const, title: 'Example screenshot', assetId: titledAssetId },
+        { id: 'title-video', type: 'embed' as const, title: 'Explanation', url: 'https://youtu.be/abcdefghijk' },
+        { id: 'title-problem', type: 'problem' as const, title: 'Practice exercise', problemId: problem.id },
+      ];
+      expect(await saveJournalEntry(journal.id, { title: 'Contents titles', blocks: titledBlocks })).toBe(true);
+      expect((await getJournalEntry(journal.id))?.blocks).toEqual(titledBlocks);
+      expect(await searchKnowledge('Architecture diagram')).toContain(`journal:${journal.id}`);
+      const titledBackup = JSON.parse(JSON.stringify(await getExportPayload()));
+      expect(validateExport(titledBackup).ok).toBe(true);
+      await applyImportPayload(titledBackup);
+      const restoredBlocks = (await getJournalEntry(journal.id))!.blocks;
+      expect(restoredBlocks.map((block) => block.title)).toEqual(titledBlocks.map((block) => block.title));
+      expect(restoredBlocks.find((block) => block.type === 'board')).toMatchObject({ scene });
+
 
     } finally { await closeDb(); }
   });

@@ -8,7 +8,17 @@ The shared `/journal` layout keeps the navigation sidebar and day-grouped timeli
 
 Selecting an entry displays it in the adjacent reading/editing pane. At widths below 1024 px, browsing and the selected entry occupy separate screens, with an Entries back link. Session storage remembers filters, the calendar month, and the last selected entry. Returning to `/journal` resumes that entry if it still exists. `/journal?browse=1` explicitly opens the list and prevents automatic resumption.
 
-An optional context sidebar provides connections, headings, and a local graph. It uses the existing Markdown heading parser, document links, React Flow graph, and D3 layout. Below 1536 px it opens in a native modal dialog with Escape, focus restoration, and background scroll locking. Tags organize and filter entries; they do not create graph edges.
+An optional context sidebar provides connections, a block-based table of contents, and a local graph. It uses the existing Markdown heading parser, document links, React Flow graph, and D3 layout. Below 1536 px it opens in a native modal dialog with Escape, focus restoration, and background scroll locking. Tags organize and filter entries; they do not create graph edges.
+
+## Table of contents
+
+Open **Context → Contents** for a live entry for every block, in document order. Text blocks use their first Markdown heading or first nonempty line; drawings, images, code, videos, and problem cards use useful defaults, including the linked problem's title. Root items are numbered so repeated block types remain distinguishable.
+
+Additional text headings are nested according to heading levels, using the existing Markdown parser. A first heading promoted to the block label is not repeated. A distinct custom title keeps all headings underneath it. Code fences are not treated as headings.
+
+In Edit mode, each block has an optional title field (up to 120 characters). Titles are stored as `block.title` in existing JSON, preserved by block validation and JSON backups, and included in the shared search index. Older blocks without titles retain automatic labels; no database migration is required. Custom titles also appear in the reading view.
+
+Contents update as titles, text, order, or block membership change. Selecting a block or heading scrolls to it, focuses it, and briefly highlights the destination. In rich-text editing mode a heading jump also positions the caret in that heading. On mobile the context dialog closes before focus moves to the destination; reduced-motion preferences disable animated scrolling. The desktop context sidebar stays visible while scrolling and scrolls its own contents when long.
 
 ## Persistence and saving
 
@@ -30,6 +40,6 @@ JSON backups include tags and pins. Older backups without those fields remain va
 
 - [Shared layout](../../app/journal/layout.tsx) and [workspace](../../components/journal-workspace.tsx)
 - [Entry editor and autosave](../../components/journal-entry-view.tsx)
-- [Context sidebar](../../components/journal-context.tsx) and [calendar](../../components/journal-browser.tsx)
+- [Contents model](../../lib/journal-toc.ts), [contents navigation](../../components/journal-toc.tsx), [context sidebar](../../components/journal-context.tsx) and [calendar](../../components/journal-browser.tsx)
 - [Filtering](../../lib/journal-workspace.ts) and [session preferences](../../components/use-journal-preferences.ts)
 - [Organization action](../../app/journal/actions.ts), [queries](../../lib/queries.ts), and [backup validation](../../lib/backup.ts)

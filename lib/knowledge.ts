@@ -81,7 +81,7 @@ export function documentLinks(blocks: JournalBlock[], documents: KnowledgeDocume
 }
 
 export function blockSearchText(blocks: JournalBlock[]): string {
-  return blocks.flatMap((block) => block.type === 'text' ? [block.text] : block.type === 'code' ? [block.code] : []).join('\n');
+  return blocks.flatMap((block) => [...(block.title ? [block.title] : []), ...(block.type === 'text' ? [block.text] : block.type === 'code' ? [block.code] : [])]).join('\n');
 }
 
 export function normalizeFolder(value: string): string {

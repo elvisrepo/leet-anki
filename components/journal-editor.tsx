@@ -17,6 +17,7 @@ import {
   newProblemBlock,
   newTextBlock,
   parseEmbed,
+  MAX_BLOCK_TITLE_CHARS,
   type JournalBlock,
 } from '@/lib/journal';
 import type { ProblemCard } from '@/lib/queries';
@@ -225,9 +226,12 @@ export function JournalEditor({
         {blocks.map((block, index) => (
           <div key={block.id} data-journal-block-id={block.id} className="group">
             <div className="mb-1 flex items-center justify-between">
-              <span className="text-[10px] font-medium tracking-wider text-muted uppercase">
-                {BLOCK_LABELS[block.type]}
-              </span>
+              <div className="flex min-w-0 flex-1 items-center gap-2 pr-2">
+                <span className="shrink-0 text-[10px] font-medium tracking-wider text-muted uppercase">{BLOCK_LABELS[block.type]}</span>
+                <input aria-label={`Block ${index + 1} title`} value={block.title ?? ''} maxLength={MAX_BLOCK_TITLE_CHARS}
+                  onChange={(event) => actions.updateBlock(block.id, (before) => ({ ...before, title: event.target.value || undefined }))}
+                  placeholder="Add a block title…" className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-2 py-1 text-xs text-slate-200 outline-none placeholder:text-muted/60 hover:border-panel-border focus:border-accent" />
+              </div>
               <BlockControls
                 onMove={(dir) => actions.moveBlock(block.id, dir)}
                 onRemove={() => actions.removeBlock(block.id)}
