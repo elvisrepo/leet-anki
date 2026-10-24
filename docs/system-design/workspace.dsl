@@ -16,7 +16,7 @@ workspace "LeetAnki" "C4 architecture of the coding practice, spaced repetition,
 
         app = softwareSystem "LeetAnki" "Single-user study workspace with optional shared-passcode protection. Canonical problems and progress are shared across NeetCode 150 and Blind 75." {
             browser = container "Browser application" "Interactive study UI, local editor preferences, diagrams, journal, and recording controls. Receives server-rendered pages and hydrates React components." "React 19, TypeScript, Tailwind CSS" {
-                studyUi = component "Study dashboard and sessions" "List selection, topic roadmap, progress, calendar, reviews, and mock interviews. The selected list scopes roadmap and new recommendations; due reviews and streaks remain global." "React, React Flow"
+                studyUi = component "Study dashboard and sessions" "Primary navigation groups coding, system-design catalogs, and reviews under Practice. Track-scoped catalogs share filters and counts. The selected list scopes coding roadmap and new recommendations; due reviews and streaks remain global." "React, React Flow"
                 solveUi = component "Solve and design workspace" "Coordinates problem content, timer, attempt outcomes, code/scene snapshots, and system-design review prompts." "React"
                 editor = component "Python editor" "Monaco context menu, completions, navigation, rename, four-space indentation, Auto toggle, draft autosave, and breakpoint controls." "Monaco Editor"
                 languageBridge = component "Python language bridge" "Maps editor-only platform types and source positions, adapts Pyright results, prioritizes local names, and manages language-worker lifecycle." "monaco-pyright-lsp, TypeScript"
@@ -33,7 +33,7 @@ workspace "LeetAnki" "C4 architecture of the coding practice, spaced repetition,
 
             server = container "Next.js application server" "One Node.js application serving pages, Server Actions, HTTP routes, and local worker/static assets. Executes study rules and persistence operations; user Python runs in the browser." "Next.js 16 App Router, Node.js, TypeScript" {
                 gate = component "Request and login gate" "proxy.ts checks the optional APP_PASSCODE cookie; streaming backup import bypasses proxy buffering and checks the same cookie in its route handler. Login/logout Server Actions set or clear it; the reminder endpoint can additionally check CRON_SECRET." "Next.js proxy, cookies"
-                pages = component "Server-rendered pages" "Loads dashboard, problems, solve/design workspaces, review/interview sessions, journal, analytics, and settings data." "React Server Components"
+                pages = component "Server-rendered pages" "Loads dashboard, problems, solve/design workspaces, review sessions, journal, analytics, and settings data." "React Server Components"
                 actions = component "Study and journal actions" "Validates mutations, logs attempts transactionally, updates progress, saves drafts/boards/notes/journal, and revalidates affected pages." "Next.js Server Actions"
                 api = component "HTTP route handlers" "Queue/calendar JSON, recording upload and byte-range replay, journal assets, export, backup download, and reminder trigger." "Next.js Route Handlers"
                 rules = component "Study rules and rollups" "Outcome ladders or SM-2 scheduling; date/timezone handling, topic completion, streaks, calendar, and analytics calculations." "Pure TypeScript functions"

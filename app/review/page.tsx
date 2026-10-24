@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { ReviewSession, type ReviewItem } from '@/components/review-session';
+import { PracticeNav } from '@/components/practice-nav';
 import { Card, EmptyState } from '@/components/ui';
 import { relativeDayLabel, todayInTz } from '@/lib/dates';
 import { getRandomQueue, getSettings, getTodayQueue } from '@/lib/queries';
@@ -41,6 +42,7 @@ export default async function ReviewPage({
 
   return (
     <div className="space-y-4">
+      <PracticeNav active="review" />
       <div className="flex justify-end">
         {random ? (
           <Link href="/review" className="text-xs text-muted hover:text-slate-200">
@@ -78,10 +80,10 @@ export default async function ReviewPage({
                 Back to dashboard
               </Link>
               <Link
-                href="/interview"
+                href="/problems"
                 className="rounded-lg border border-panel-border px-4 py-2 text-sm text-slate-200 hover:border-slate-500"
               >
-                Run a mock interview
+                Browse problems
               </Link>
             </div>
           </Card>

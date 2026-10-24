@@ -189,6 +189,7 @@ export async function getProblemListSummaries() {
 }
 
 export interface ProblemFilters {
+  track?: 'dsa' | 'design';
   list?: ProblemListFilter;
   topic?: string;
   difficulty?: Difficulty;
@@ -202,6 +203,7 @@ export async function getProblemsWithProgress(
   filters: ProblemFilters = {},
 ): Promise<ProblemListItem[]> {
   const conditions: (SQL | undefined)[] = [inProblemList(filters.list)];
+  if (filters.track) conditions.push(eq(problems.track, filters.track));
   if (filters.topic) conditions.push(eq(topics.slug, filters.topic));
   if (filters.difficulty) conditions.push(eq(problems.difficulty, filters.difficulty));
   if (filters.status) {
@@ -264,7 +266,7 @@ export interface TopicSummary {
   overdueCount: number;
 }
 
-export async function getTopicSummaries(today: DateStr, list?: ProblemListFilter): Promise<TopicSummary[]> {
+export async function getTopicSummaries(today: DateStr, list?: ProblemListFilter, track?: 'dsa' | 'design'): Promise<TopicSummary[]> {
   const rows = await db
     .select({
       id: topics.id,
@@ -278,7 +280,7 @@ export async function getTopicSummaries(today: DateStr, list?: ProblemListFilter
       overdueCount: sql<number>`count(case when ${progress.nextReviewDate} < ${today}::date then 1 end)::int`,
     })
     .from(topics)
-    .leftJoin(problems, and(eq(problems.topicId, topics.id), inProblemList(list)))
+    .leftJoin(problems, and(eq(problems.topicId, topics.id), inProblemList(list), track ? eq(problems.track, track) : undefined))
     .leftJoin(progress, eq(progress.problemId, problems.id))
     .groupBy(topics.id)
     .orderBy(asc(topics.sortOrder));
@@ -449,72 +451,6 @@ export async function getTodayQueue(
     })),
     dueCount: due.n,
   };
-}
-
-export interface InterviewProblem extends QueueProblem {
-  status: Status;
-}
-
-const INTERVIEW_WINDOW = 5;
-
-const NON_MASTERED = sql`${progress.status} is null or ${progress.status} <> 'mastered'`;
-
-function fetchInterviewRows(condition: SQL, limit = INTERVIEW_WINDOW) {
-  return db
-    .select({
-      problemId: problems.id,
-      slug: problems.slug,
-      title: problems.title,
-      difficulty: problems.difficulty,
-      topicSlug: topics.slug,
-      topicName: topics.name,
-      leetcodeUrl: problems.leetcodeUrl,
-      neetcodeUrl: problems.neetcodeUrl,
-      isPremium: problems.isPremium,
-      patternTags: problems.patternTags,
-      nextReviewDate: progress.nextReviewDate,
-      successStreak: progress.successStreak,
-      status: progress.status,
-    })
-    .from(problems)
-    .innerJoin(topics, eq(problems.topicId, topics.id))
-    .leftJoin(progress, eq(progress.problemId, problems.id))
-    .where(condition)
-    .orderBy(asc(topics.sortOrder), asc(problems.orderInTopic))
-    .limit(limit);
-}
-
-type InterviewRow = Awaited<ReturnType<typeof fetchInterviewRows>>[number];
-
-function toInterviewProblem(pick: InterviewRow): InterviewProblem {
-  return {
-    ...pick,
-    status: pick.status ?? 'not_started',
-    nextReviewDate: pick.nextReviewDate ?? null,
-    successStreak: pick.successStreak ?? 0,
-  };
-}
-
-/**
- * Mock-interview pick: random among the first few non-mastered problems in
- * roadmap order, so practice stays near the curriculum frontier.
- */
-export async function getInterviewCandidate(
-  excludeSlug?: string,
-): Promise<InterviewProblem | null> {
-  const rows = await fetchInterviewRows(NON_MASTERED);
-  if (rows.length === 0) return null;
-
-  const pool = excludeSlug && rows.length > 1 ? rows.filter((r) => r.slug !== excludeSlug) : rows;
-  return toInterviewProblem(pool[Math.floor(Math.random() * pool.length)]);
-}
-
-export async function getInterviewProblem(slug: string): Promise<InterviewProblem | null> {
-  const [row] = await fetchInterviewRows(
-    sql`(${NON_MASTERED}) and ${problems.slug} = ${slug}`,
-    1,
-  );
-  return row ? toInterviewProblem(row) : null;
 }
 
 export async function getAnalyticsRows(): Promise<AnalyticsRow[]> {

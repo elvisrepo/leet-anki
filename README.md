@@ -67,6 +67,19 @@ A free-form log of what you did, under the **Journal** tab:
 - `npm run test:knowledge-db` creates a disposable local database for reference/image/backup restore checks, then drops it; it requires a PostgreSQL account with CREATE DATABASE permission.
 - The catalog is loaded on demand and searched in the browser; graph/reference data is refreshed after saves. Images continue to live in `journal_assets`. Apply the new migration with `npm run db:migrate`.
 
+## Navigation and practice
+
+- Primary navigation is Today, Practice, Study, and Notes. Journal, Analytics, and Settings are available in the desktop header and the mobile More sheet. Mobile uses five fixed buttons without horizontal scrolling; the sheet supports keyboard focus containment, Escape, and focus return.
+- Practice has visible Coding, System Design, and Review sections. `/problems` lists coding problems and retains the selected NeetCode/Blind 75 list; `/system-design` lists all design prompts independently of that list. Existing problem/workspace URLs still work, and old `topic=system-design` catalog bookmarks redirect to the new page while preserving filters.
+- Coding and design catalogs reuse the same filters/table and query by the problem's track, including their topic counts. Due reviews and existing global summaries keep their original scope.
+
+## Development checks
+
+- `pnpm typecheck` runs `next typegen` before TypeScript, so it works on a fresh checkout without starting the dev server or creating a production build.
+- `pnpm lint` and `pnpm test` run the static checks and unit tests. Leave `DATABASE_URL` unset for the unit-only run; older database tests use its presence to decide whether to run.
+- `pnpm test:knowledge-db` uses the configured PostgreSQL account to create a randomly named disposable database, apply every migration, run practice catalog, image cleanup, knowledge index, Study/backup restore, and AI persistence checks, and drop the database afterward. AI tests use a test provider and do not call Gemini.
+- GitHub Actions runs these checks with PostgreSQL 16. Its `DATABASE_URL` is scoped to the isolated test step so ordinary unit tests cannot alter the service's admin database.
+
 ## Solve workspace
 
 Coding problems have a **Solve** button (problem page → *Solve*) that opens a split-screen workspace:

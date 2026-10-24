@@ -12,9 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
-    // Generated third-party Python language server bundle.
+    // Generated third-party editor and PDF reader bundles.
     "public/python-language/**",
     "public/monaco/**",
+    "public/pdf-reader/**",
   ]),
 ]);
 

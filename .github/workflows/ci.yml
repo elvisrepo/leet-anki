@@ -7,6 +7,20 @@ on:
 jobs:
   ci:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: leet
+          POSTGRES_PASSWORD: leet
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U leet -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -18,3 +32,9 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm test
+      - name: Run isolated database integration tests
+        run: pnpm test:knowledge-db
+        env:
+          # Keep DATABASE_URL scoped to this step: legacy tests in pnpm test
+          # must not run against the service's admin database.
+          DATABASE_URL: postgres://leet:leet@localhost:5432/postgres
