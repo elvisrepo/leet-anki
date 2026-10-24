@@ -4,9 +4,10 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import { saveBoard } from '@/app/actions';
 import { ExcalidrawCanvas } from '@/components/excalidraw-canvas';
 import { cn } from '@/lib/cn';
+import { drawingScene } from '@/lib/excalidraw-scene';
 import { sceneHasElements } from '@/lib/design';
 
-const EMPTY_SCENE = { type: 'excalidraw', version: 2, source: 'leetanki', elements: [] };
+const EMPTY_SCENE = drawingScene([]);
 
 export interface DesignBoardHandle {
   loadScene(scene: unknown): Promise<{ ok: boolean; error?: string }>;
@@ -30,10 +31,8 @@ export const DesignBoard = forwardRef<DesignBoardHandle, DesignBoardProps>(funct
   },
   ref,
 ) {
-  const initialElements =
-    ((initialScene as { elements?: unknown } | null)?.elements ?? []) as unknown[];
   const [status, setStatus] = useState<'idle' | 'dirty' | 'saving' | 'saved' | 'error'>('idle');
-  const [canvasElements, setCanvasElements] = useState<unknown[]>(initialElements);
+  const [canvasScene, setCanvasScene] = useState(initialScene);
   const [epoch, setEpoch] = useState(0);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingRef = useRef<unknown | null>(null);
@@ -54,17 +53,16 @@ export const DesignBoard = forwardRef<DesignBoardHandle, DesignBoardProps>(funct
       if (!sceneHasElements(scene)) {
         return { ok: false, error: 'That sketch is empty.' };
       }
-      const elements = (scene as { elements: unknown[] }).elements;
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = null;
       pendingRef.current = null;
-      setCanvasElements(elements);
+      setCanvasScene(scene);
       setEpoch((n) => n + 1);
       setStatus('saving');
       onSceneChange?.(scene);
       const result = await saveBoard({ problemId, scene });
       setStatus(result.ok ? 'saved' : 'error');
-      return { ok: true };
+      return result;
     },
   }));
 
@@ -82,7 +80,7 @@ export const DesignBoard = forwardRef<DesignBoardHandle, DesignBoardProps>(funct
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = null;
     pendingRef.current = null;
-    setCanvasElements([]);
+    setCanvasScene(EMPTY_SCENE);
     onSceneChange?.(null);
     setEpoch((e) => e + 1);
     setStatus('saving');
@@ -96,14 +94,8 @@ export const DesignBoard = forwardRef<DesignBoardHandle, DesignBoardProps>(funct
     <div className={cn('relative overflow-hidden rounded-lg border border-panel-border', className)}>
       <ExcalidrawCanvas
         key={epoch}
-        initialElements={canvasElements}
-        onChange={(elements) => {
-          const scene = {
-            type: 'excalidraw',
-            version: 2,
-            source: 'leetanki',
-            elements,
-          };
+        initialScene={canvasScene}
+        onChange={(scene) => {
           pendingRef.current = scene;
           onSceneChange?.(scene);
           setStatus('dirty');

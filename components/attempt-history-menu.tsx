@@ -77,10 +77,6 @@ function AttemptPreviewCard({
       : [];
   const shownLines = codeLines.slice(0, PREVIEW_LINE_LIMIT);
   const truncated = codeLines.length > PREVIEW_LINE_LIMIT;
-  const sceneElements =
-    preview.status === 'ready' && preview.scene
-      ? ((preview.scene as { elements?: unknown[] }).elements ?? [])
-      : [];
 
   return (
     <div
@@ -142,7 +138,7 @@ function AttemptPreviewCard({
         <div className="relative min-h-0 flex-1">
           <ExcalidrawCanvas
             key={preview.attempt.id}
-            initialElements={sceneElements}
+            initialScene={preview.scene}
             readOnly
             fitContent
             hideToolbar

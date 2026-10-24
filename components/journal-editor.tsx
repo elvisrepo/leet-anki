@@ -286,16 +286,14 @@ export function JournalEditor({
             {block.type === 'board' && (
               <div className="relative h-[420px] overflow-hidden rounded-lg border border-panel-border">
                 <ExcalidrawCanvas
-                  initialElements={
-                    ((block.scene as { elements?: unknown } | null)?.elements ?? []) as unknown[]
-                  }
-                  onChange={(elements) =>
+                  initialScene={block.scene}
+                  onChange={(scene) =>
                     actions.updateBlock(
                       block.id,
                       (b) =>
                         ({
                           ...b,
-                          scene: { type: 'excalidraw', version: 2, source: 'leetanki', elements },
+                          scene,
                         }) as JournalBlock,
                     )
                   }

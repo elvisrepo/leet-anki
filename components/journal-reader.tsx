@@ -111,9 +111,7 @@ function BlockBody({
       <div className="relative h-[420px] overflow-hidden rounded-lg border border-panel-border">
         <ExcalidrawCanvas
           readOnly
-          initialElements={
-            ((block.scene as { elements?: unknown } | null)?.elements ?? []) as unknown[]
-          }
+          initialScene={block.scene}
         />
       </div>
     );

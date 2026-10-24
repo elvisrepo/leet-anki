@@ -11,7 +11,8 @@ The notes feature extends the application's existing journal editor and PostgreS
 | Standalone notes | `knowledge_notes`: stable IDs, title, folder path, tags, JSON blocks, and timestamps |
 | Folders | `knowledge_folders`: folder paths; these are application metadata, not filesystem directories |
 | Journal entries and solutions | Existing `journal_entries` and `problem_solution_notes` records |
-| Images | Binary data in `journal_assets`; image blocks store asset IDs |
+| Separate image blocks | Binary data in `journal_assets`; image blocks store asset IDs |
+| Images inside drawings | Excalidraw `files` map with base64 data URLs, embedded in the block’s `scene` JSON alongside its `elements` |
 | Rich text | Tiptap/ProseMirror with Markdown serialization and the existing journal block editor |
 | Document discovery | A persistent derived index provides document metadata, outgoing references, and unresolved references; bodies remain in their source tables |
 | Search | PostgreSQL substring search over cached normalized text, accelerated by a `pg_trgm` GIN index |
@@ -48,6 +49,16 @@ The workspace has a document explorer, an editor, and a resizable/collapsible co
 The editor and Properties tab share one note-state provider and one serialized save queue. Saves are debounced by 900 ms, and later edits are saved after an in-flight save rather than being overwritten by an older request. Switching sidebar tabs does not remount the editor. Outline headings and the current document's sidebar graph references are derived from live editor state.
 
 Sidebar width and collapsed state are stored in browser localStorage. They are UI preferences rather than note content.
+
+## Drawing images and persistence
+
+Excalidraw image elements contain a `fileId`; the corresponding `scene.files[fileId]` contains the image MIME type, base64 data URL, and file metadata. All drawing editors now save both `elements` and `files`, and all readers, history previews, and sketch-loading paths restore both. File-only changes also count as edits. The integration uses Excalidraw's native `onChange` and `initialData` APIs.
+
+The complete scene lives in PostgreSQL JSON: inside note/journal/solution blocks, in a problem's design board, or in an attempt snapshot. Excalidraw images do not use `journal_assets`. The browser decodes their data URLs into images on load. Base64 is an encoding of the image file bytes, adding roughly one-third storage overhead; it is not a separate copy of uncompressed pixels.
+
+JSON exports/restores preserve the complete scene, including embedded image data; database dumps include it as well. The existing 4 MB serialized board limit and 10 MB entry limit still apply. Next.js Server Actions accept up to 12 MB of request data so the transport can carry these documents and encoding overhead. Saves beyond domain limits report an error rather than trimming images.
+
+Older element-only scenes still load. Image bytes omitted by the previous integration cannot be reconstructed from a file ID. This fix prevents that omission for subsequent saves; it does not recover already missing image data. Unsaved changes can still be lost if a page closes before autosave completes, or if saving fails; check the save status before leaving.
 
 ## Incremental indexing and refreshes
 

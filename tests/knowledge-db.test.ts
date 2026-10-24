@@ -106,6 +106,34 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('knowledge integration in an
         db.update(knowledgeNotes).set({ title: 'Concurrent target' }).where(eq(knowledgeNotes.id, 'target')).then(() => flushKnowledgeIndex()),
       ]);
       expect((await knowledgeSnapshot(tagged.cursor)).documents.map((doc) => doc.id).sort()).toEqual(['note:source', 'note:target']);
+      // Embedded drawing files must survive every source table and a JSON backup restore.
+      const { readDrawingScene } = await import('../lib/excalidraw-scene');
+      const { saveDesignBoard, snapshotBoardForAttempt, saveSolutionNotes, getSolutionNotes, saveJournalEntry, getAttemptScene } = await import('../lib/queries');
+      const { attempts } = await import('../lib/db/schema');
+      const scene = readDrawingScene({ elements: [{ id: 'picture', type: 'image', fileId: 'png-file', isDeleted: false }], files: {
+        'png-file': { id: 'png-file', mimeType: 'image/png', dataURL: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl1sAAAAASUVORK5CYII=', created: 1 },
+      } });
+      const drawing = { id: 'drawing', type: 'board' as const, scene };
+      await db.update(knowledgeNotes).set({ blocks: [drawing] }).where(eq(knowledgeNotes.id, 'source'));
+      await saveJournalEntry(journal.id, { title: 'Drawing journal', blocks: [drawing] });
+      await saveSolutionNotes(problem.id, [drawing]);
+      await saveDesignBoard(problem.id, scene);
+      const [attempt] = await db.insert(attempts).values({ problemId: problem.id, outcome: 'independent', studyDate: '2026-10-24', scene }).returning({ id: attempts.id });
+      const imageBackup = JSON.parse(JSON.stringify(await getExportPayload()));
+      const validatedImageBackup = validateExport(imageBackup);
+      expect(validatedImageBackup.ok).toBe(true);
+      if (!validatedImageBackup.ok) throw new Error('Drawing backup validation failed');
+      await applyImportPayload(validatedImageBackup.payload);
+      expect((await getKnowledgeNote('source'))?.blocks).toEqual([drawing]);
+      expect((await getJournalEntry(journal.id))?.blocks).toEqual([drawing]);
+      expect(await getSolutionNotes(problem.id)).toEqual([drawing]);
+      expect(await snapshotBoardForAttempt(problem.id)).toEqual(scene);
+      // Import allocates attempt IDs again; the full image payload is preserved.
+      const exportedImageBackup = await getExportPayload();
+      expect(exportedImageBackup.attempts.find((row) => row.scene)?.scene).toEqual(scene);
+      expect(attempt.id).toBeGreaterThan(0);
+      const [restoredAttempt] = await db.select({ id: attempts.id }).from(attempts).where(eq(attempts.problemId, problem.id));
+      expect(await getAttemptScene(restoredAttempt.id)).toEqual(scene);
     } finally { await closeDb(); }
   });
 });

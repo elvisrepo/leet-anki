@@ -74,7 +74,7 @@ export function AttemptSketch({ attemptId }: { attemptId: number }) {
               )}
               {!loading && !error && scene && (
                 <ExcalidrawCanvas
-                  initialElements={(scene.elements ?? []) as unknown[]}
+                  initialScene={scene}
                   readOnly
                 />
               )}

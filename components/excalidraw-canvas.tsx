@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
 import '@excalidraw/excalidraw/index.css';
+import { drawingScene, readDrawingScene, type DrawingScene } from '@/lib/excalidraw-scene';
 
 const Excalidraw = dynamic(
   () => import('@excalidraw/excalidraw').then((mod) => mod.Excalidraw),
@@ -19,25 +20,26 @@ const Excalidraw = dynamic(
 
 /**
  * Shared dark-theme Excalidraw canvas. Fires onChange only when the drawn
- * elements actually change, and ignores change events until the user has
+ * elements or embedded files actually change, and ignores change events until the user has
  * interacted with the canvas — Excalidraw emits a change on mount (empty or
  * re-normalized elements), which would otherwise mark the scene dirty and
  * persist an empty board over the stored one.
  */
 export function ExcalidrawCanvas({
-  initialElements,
+  initialScene,
   onChange,
   readOnly = false,
   fitContent = false,
   hideToolbar = false,
 }: {
-  initialElements: unknown[];
-  onChange?: (elements: readonly unknown[]) => void;
+  initialScene: unknown;
+  onChange?: (scene: DrawingScene) => void;
   readOnly?: boolean;
   fitContent?: boolean;
   hideToolbar?: boolean;
 }) {
-  const lastRef = useRef(JSON.stringify(initialElements));
+  const initial = useMemo(() => readDrawingScene(initialScene), [initialScene]);
+  const lastRef = useRef(JSON.stringify(initial));
   const interactedRef = useRef(false);
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
 
@@ -75,14 +77,15 @@ export function ExcalidrawCanvas({
         theme="dark"
         viewModeEnabled={readOnly}
         excalidrawAPI={setApi}
-        initialData={{ elements: initialElements as never }}
-        onChange={(elements) => {
+        initialData={{ elements: initial.elements as never, files: initial.files }}
+        onChange={(elements, _appState, files) => {
           if (readOnly || !onChange) return;
-          const json = JSON.stringify(elements);
+          const scene = drawingScene(elements, files);
+          const json = JSON.stringify(scene);
           if (json === lastRef.current) return;
           if (!interactedRef.current) return;
           lastRef.current = json;
-          onChange(elements);
+          onChange(scene);
         }}
       />
     </div>
