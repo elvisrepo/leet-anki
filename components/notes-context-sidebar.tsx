@@ -122,7 +122,7 @@ export function NotesContextSidebar({ documents, candidates, focusId, open, desk
     </div>
   </>;
   if (desktop && !open) return null;
-  if (desktop) return <aside id="notes-context-sidebar" aria-label="Note context sidebar" hidden={!open} className="sticky top-4 flex max-h-[calc(100dvh-8rem)] min-h-[480px] min-w-0 flex-col overflow-hidden rounded-xl border border-panel-border bg-panel">{content}</aside>;
+  if (desktop) return <aside id="notes-context-sidebar" aria-label="Note context sidebar" hidden={!open} className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-panel-border bg-panel">{content}</aside>;
   if (!open) return null;
   return <dialog ref={dialog} id="notes-context-sidebar" aria-labelledby="notes-context-title" onKeyDown={trapDrawerFocus} onCancel={(event) => { event.preventDefault(); onClose(); }} onClick={(event) => { if (event.target === event.currentTarget) { const rect = event.currentTarget.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right) onClose(); } }} className="fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-[min(92vw,420px)] max-w-none border-l border-panel-border bg-panel p-0 text-foreground outline-none backdrop:bg-black/65"><div className="flex h-full min-h-0 flex-col">{content}</div></dialog>;
 }
