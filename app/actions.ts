@@ -27,7 +27,9 @@ import {
   applyImportPayload,
   createJournalAsset,
   createJournalEntry,
-  deleteJournalEntry,
+  trashJournalEntry,
+  restoreJournalEntry,
+  permanentlyDeleteJournalEntry,
   getActivityDraftData,
   getAttemptCode,
   getAttemptScene,
@@ -636,10 +638,26 @@ export async function copyEntryDraft(input: { id: number; entryDate: string; tit
   } catch { return { ok: false, error: 'Could not keep the draft as a copy. Your browser draft is retained; try again.' }; }
 }
 
-export async function deleteEntry(id: number): Promise<void> {
-  if (!Number.isInteger(id) || id <= 0) return;
-  await deleteJournalEntry(id);
-  revalidatePath('/journal', 'layout');
+export async function deleteEntry(id: number, version?: string): Promise<SaveEntryResult> {
+  if (!Number.isSafeInteger(id) || id <= 0 || typeof version !== 'string' || !/^[a-f0-9]{32}$/.test(version)) return { ok: false, conflict: true, error: 'Reload the entry before moving it to Trash.' };
+  try {
+    if (!await trashJournalEntry(id, version)) return { ok: false, conflict: true, error: 'This entry changed elsewhere or is already in Trash. Your draft is retained.' };
+    revalidatePath('/journal', 'layout'); return { ok: true };
+  } catch { return { ok: false, error: 'Could not move the entry to Trash. Try again.' }; }
+}
+export async function restoreEntry(id: number): Promise<{ ok: boolean; error?: string }> {
+  if (!Number.isSafeInteger(id) || id <= 0) return { ok: false, error: 'Invalid journal entry.' };
+  try {
+    if (!await restoreJournalEntry(id)) return { ok: false, error: 'This entry is no longer in Trash. Refresh and try again.' };
+    revalidatePath('/journal', 'layout'); return { ok: true };
+  } catch { return { ok: false, error: 'Could not restore the entry. Try again.' }; }
+}
+export async function permanentlyDeleteEntry(id: number): Promise<{ ok: boolean; error?: string }> {
+  if (!Number.isSafeInteger(id) || id <= 0) return { ok: false, error: 'Invalid journal entry.' };
+  try {
+    if (!await permanentlyDeleteJournalEntry(id)) return { ok: false, error: 'Only entries currently in Trash can be deleted permanently.' };
+    revalidatePath('/journal', 'layout'); return { ok: true };
+  } catch { return { ok: false, error: 'Could not delete the entry permanently. Try again.' }; }
 }
 
 export type ActivityDraftResult = { ok: true; draft: string } | { ok: false; error: string };

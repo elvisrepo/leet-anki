@@ -16,7 +16,7 @@ export async function readKnowledgeSources(tx: Transaction | typeof db, ids: str
   const journalIds = numericIds(ids, 'journal:'), solutionIds = numericIds(ids, 'solution:'), problemIds = numericIds(ids, 'problem:');
   const [notes, journals, solutions, entries, units] = await Promise.all([
     noteIds.length ? tx.select().from(knowledgeNotes).where(and(inArray(knowledgeNotes.id, noteIds), isNull(knowledgeNotes.deletedAt))) : [],
-    journalIds.length ? tx.select().from(journalEntries).where(inArray(journalEntries.id, journalIds)) : [],
+    journalIds.length ? tx.select().from(journalEntries).where(and(inArray(journalEntries.id, journalIds), isNull(journalEntries.deletedAt))) : [],
     solutionIds.length ? tx.select({ id: problemSolutionNotes.problemId, blocks: problemSolutionNotes.blocks, updatedAt: problemSolutionNotes.updatedAt, title: problems.title, slug: problems.slug, tags: problems.patternTags }).from(problemSolutionNotes).innerJoin(problems, eq(problems.id, problemSolutionNotes.problemId)).where(inArray(problemSolutionNotes.problemId, solutionIds)) : [],
     problemIds.length ? tx.select({ id: problems.id, title: problems.title, slug: problems.slug, tags: problems.patternTags, description: problems.description }).from(problems).where(inArray(problems.id, problemIds)) : [],
     unitIds.length ? tx.select({ id: studyUnits.id, resourceId: studyUnits.resourceId, title: studyUnits.title, blocks: studyUnits.blocks, tags: studyUnits.tags, updatedAt: studyUnits.updatedAt, resourceTitle: studyResources.title, topic: studyResources.topic }).from(studyUnits).innerJoin(studyResources, eq(studyResources.id, studyUnits.resourceId)).where(inArray(studyUnits.id, unitIds)) : [],

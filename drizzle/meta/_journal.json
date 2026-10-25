@@ -176,6 +176,13 @@
       "when": 1792919934697,
       "tag": "0024_note_trash",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1792920444655,
+      "tag": "0025_journal_trash",
+      "breakpoints": true
     }
   ]
 }

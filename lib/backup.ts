@@ -86,6 +86,7 @@ export interface ExportJournalEntryRow {
   blocks: JournalBlock[];
   createdAt: string;
   updatedAt: string;
+  deletedAt?: string | null;
 }
 
 export interface ExportJournalAssetRow {
@@ -339,6 +340,7 @@ export function validateExport(input: unknown, options?: { studyPdfSizes: Record
         if (!isIsoDate(row.entryDate)) push(`journalEntries[${i}].entryDate must be YYYY-MM-DD`);
         if (!isNullableString(row.title)) push(`journalEntries[${i}].title must be null or string`);
         if (row.tags !== undefined && (!Array.isArray(row.tags) || row.tags.length > 30 || row.tags.some((tag: unknown) => typeof tag !== 'string' || tag.length > 50))) push(`journalEntries[${i}].tags must be up to 30 short strings`);
+        if (row.deletedAt !== undefined && row.deletedAt !== null && !isIsoTimestamp(row.deletedAt)) push(`journalEntries[${i}] has an invalid Trash timestamp`);
         if (row.pinned !== undefined && typeof row.pinned !== 'boolean') push(`journalEntries[${i}].pinned must be a boolean`);
         if (!isIsoTimestamp(row.createdAt)) {
           push(`journalEntries[${i}].createdAt must be an ISO timestamp`);

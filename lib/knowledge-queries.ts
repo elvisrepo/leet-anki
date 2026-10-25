@@ -61,7 +61,7 @@ export async function pinWikiReferences(targets?: string[], documentsBeforeRenam
     if (JSON.stringify(blocks) === JSON.stringify(before)) continue;
     const [kind, id] = document.id.split(':');
     if (kind === 'note') await db.update(knowledgeNotes).set({ blocks }).where(and(eq(knowledgeNotes.id, id), eq(knowledgeNotes.blocks, before), isNull(knowledgeNotes.deletedAt)));
-    if (kind === 'journal') await db.update(journalEntries).set({ blocks }).where(and(eq(journalEntries.id, Number(id)), eq(journalEntries.blocks, before)));
+    if (kind === 'journal') await db.update(journalEntries).set({ blocks }).where(and(eq(journalEntries.id, Number(id)), eq(journalEntries.blocks, before), isNull(journalEntries.deletedAt)));
     if (kind === 'study') await db.update(studyUnits).set({ blocks }).where(and(eq(studyUnits.id, id), eq(studyUnits.blocks, before)));
     if (kind === 'solution') await db.update(problemSolutionNotes).set({ blocks }).where(and(eq(problemSolutionNotes.problemId, Number(id)), eq(problemSolutionNotes.blocks, before)));
   }

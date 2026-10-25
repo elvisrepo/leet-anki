@@ -273,6 +273,7 @@ export const journalEntries = pgTable(
     blocks: jsonb('blocks').$type<JournalBlock[]>().notNull().default([]),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
   },
   (t) => [index('journal_entries_entry_date_idx').on(t.entryDate)],
 );

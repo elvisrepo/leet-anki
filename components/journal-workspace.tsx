@@ -29,7 +29,7 @@ export function JournalWorkspace({ initialEntries, initialKnowledge, today, chil
   useEffect(() => {
     const change = (event: Event) => {
       const item = (event as CustomEvent<JournalChange>).detail;
-      setChanges((before) => new Map(before).set(item.id, { ...item, patch: { ...before.get(item.id)?.patch, ...item.patch } }));
+      setChanges((before) => { const next = new Map(before); if (item.removed === false) next.delete(item.id); else next.set(item.id, { ...item, patch: { ...before.get(item.id)?.patch, ...item.patch } }); return next; });
     };
     window.addEventListener('journal-entry-changed', change);
     return () => window.removeEventListener('journal-entry-changed', change);
@@ -45,8 +45,9 @@ export function JournalWorkspace({ initialEntries, initialKnowledge, today, chil
   const tags = [...new Set(entries.flatMap((entry) => entry.tags))].sort();
   const activeHidden = activeId && !visible.some((entry) => entry.id === activeId);
   const scopeLabels = { all: 'All entries', today: 'Today', pinned: 'Pinned' };
+  if (pathname === '/journal/trash') return <>{children}</>;
   return <div className="mx-auto max-w-[1920px] space-y-4" data-testid="journal-workspace">
-    <header className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-xl font-semibold text-white">Journal</h1><p className="mt-1 text-xs text-muted">Reflect, connect, and return to what you learned.</p></div><NewEntryButton today={today} /></header>
+    <header className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-xl font-semibold text-white">Journal</h1><p className="mt-1 text-xs text-muted">Reflect, connect, and return to what you learned.</p></div><div className="flex flex-wrap items-center gap-2"><Link href="/journal/trash" className="rounded-lg border border-panel-border px-3 py-2 text-xs text-muted hover:text-accent">Trash</Link><NewEntryButton today={today} /></div></header>
     <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[180px_260px_minmax(0,1fr)] xl:grid-cols-[200px_280px_minmax(0,1fr)]">
       <aside aria-label="Journal filters" className={cn('min-w-0 rounded-xl border border-panel-border bg-panel p-3 lg:sticky lg:top-20', activeId && 'max-lg:hidden')}>
         <details open={desktop} className="space-y-4"><summary className="cursor-pointer text-xs font-medium text-muted lg:pointer-events-none lg:list-none">Browse journal</summary>

@@ -583,7 +583,7 @@ export async function getExportPayload(options?: { includeStudyPdfs: boolean }):
       id: journalEntries.id,
       entryDate: journalEntries.entryDate,
       title: journalEntries.title,
-      tags: journalEntries.tags, pinned: journalEntries.pinned,
+      tags: journalEntries.tags, pinned: journalEntries.pinned, deletedAt: journalEntries.deletedAt,
       blocks: journalEntries.blocks,
       createdAt: journalEntries.createdAt,
       updatedAt: journalEntries.updatedAt,
@@ -671,7 +671,7 @@ export async function getExportPayload(options?: { includeStudyPdfs: boolean }):
       id: r.id,
       entryDate: r.entryDate,
       title: r.title ?? null,
-      tags: r.tags, pinned: r.pinned,
+      tags: r.tags, pinned: r.pinned, deletedAt: r.deletedAt?.toISOString() ?? null,
       blocks: r.blocks,
       createdAt: r.createdAt.toISOString(),
       updatedAt: r.updatedAt.toISOString(),
@@ -841,7 +841,7 @@ export async function applyImportPayload(payload: ExportPayload, studyPdfSources
           ...(entry.id !== undefined ? { id: entry.id } : {}),
           entryDate: entry.entryDate,
           title: entry.title,
-          tags: entry.tags ?? [], pinned: entry.pinned ?? false,
+          tags: entry.tags ?? [], pinned: entry.pinned ?? false, deletedAt: entry.deletedAt ? new Date(entry.deletedAt) : null,
           blocks,
           createdAt: new Date(entry.createdAt),
           updatedAt: new Date(entry.updatedAt),
@@ -1279,7 +1279,7 @@ export async function listJournalEntries(): Promise<JournalEntryListItem[]> {
     text: sql<string | null>`(select left(regexp_replace(b->>'text', '[[:space:]]+', ' ', 'g'), 1024)
       from jsonb_array_elements(${journalEntries.blocks}) b
       where b->>'type' = 'text' and length(trim(b->>'text')) > 0 limit 1)`,
-  }).from(journalEntries).orderBy(desc(journalEntries.entryDate), desc(journalEntries.id));
+  }).from(journalEntries).where(isNull(journalEntries.deletedAt)).orderBy(desc(journalEntries.entryDate), desc(journalEntries.id));
   const labels: Record<string, string> = { board: 'Drawing', image: 'Image', embed: 'Embedded video', code: 'Code snippet', problem: 'Linked problem' };
   return rows.map(({ text, firstType, firstTitle, ...row }) => ({ ...row,
     preview: text ? journalPreviewText(text) : firstTitle?.trim() || labels[firstType ?? ''] || '',
@@ -1288,7 +1288,7 @@ export async function listJournalEntries(): Promise<JournalEntryListItem[]> {
 }
 
 /** Includes organization and link rewrites, even when updated_at is unchanged. */
-export const journalEntryVersion = sql<string>`md5(jsonb_build_array(${journalEntries.entryDate}, ${journalEntries.title}, ${journalEntries.tags}, ${journalEntries.pinned}, ${journalEntries.blocks}, extract(epoch from ${journalEntries.updatedAt}))::text)`;
+export const journalEntryVersion = sql<string>`md5(jsonb_build_array(${journalEntries.entryDate}, ${journalEntries.title}, ${journalEntries.tags}, ${journalEntries.pinned}, ${journalEntries.blocks}, ${journalEntries.deletedAt}, extract(epoch from ${journalEntries.updatedAt}))::text)`;
 
 export interface JournalEntry {
   id: number;
@@ -1302,7 +1302,7 @@ export interface JournalEntry {
 }
 
 export async function getJournalEntry(id: number): Promise<JournalEntry | null> {
-  const [row] = await db.select({ entry: journalEntries, version: journalEntryVersion }).from(journalEntries).where(eq(journalEntries.id, id));
+  const [row] = await db.select({ entry: journalEntries, version: journalEntryVersion }).from(journalEntries).where(and(eq(journalEntries.id, id), isNull(journalEntries.deletedAt)));
   if (!row) return null;
   const value = row.entry, validated = validateBlocks(value.blocks);
   return { id: value.id, entryDate: value.entryDate, title: value.title, tags: value.tags, pinned: value.pinned, blocks: validated.ok ? validated.blocks : [], updatedAt: value.updatedAt.toISOString(), version: row.version };
@@ -1313,7 +1313,7 @@ export async function organizeJournalEntry(id: number, input: { tags?: string[];
   const rows = await db.update(journalEntries).set({
     ...(input.tags !== undefined ? { tags: normalizeTags(input.tags) } : {}),
     ...(input.pinned !== undefined ? { pinned: input.pinned } : {}), updatedAt: new Date(),
-  }).where(eq(journalEntries.id, id)).returning({ id: journalEntries.id });
+  }).where(and(eq(journalEntries.id, id), isNull(journalEntries.deletedAt))).returning({ id: journalEntries.id });
   await flushKnowledgeIndex();
   return rows.length > 0;
 }
@@ -1345,10 +1345,10 @@ export async function saveJournalEntryVersioned(id: number, input: JournalSnapsh
 }
 async function writeJournalEntry(id: number, input: JournalSnapshot, version?: string): Promise<string | null> {
   input = { ...input, blocks: await canonicalizeDocumentBlocks(input.blocks) };
-  const [existing] = await db.select({ blocks: journalEntries.blocks }).from(journalEntries).where(eq(journalEntries.id, id));
+  const [existing] = await db.select({ blocks: journalEntries.blocks }).from(journalEntries).where(and(eq(journalEntries.id, id), isNull(journalEntries.deletedAt)));
   const rows = await db.update(journalEntries)
     .set({ title: input.title, blocks: input.blocks, ...(input.tags !== undefined ? { tags: normalizeTags(input.tags) } : {}), ...(input.pinned !== undefined ? { pinned: input.pinned } : {}), updatedAt: new Date() })
-    .where(and(eq(journalEntries.id, id), version === undefined ? undefined : eq(journalEntryVersion, version)))
+    .where(and(eq(journalEntries.id, id), isNull(journalEntries.deletedAt), version === undefined ? undefined : eq(journalEntryVersion, version)))
     .returning({ version: journalEntryVersion });
   if (!rows.length) return null;
   if (existing) {
@@ -1370,7 +1370,7 @@ export async function copyJournalDraft(id: number, input: { entryDate: string; t
   await db.insert(journalEntries).values(values).onConflictDoNothing();
   // SQL structural equality ignores JSON object key ordering and detects changed copies.
   const [existing] = await db.select({ id: journalEntries.id }).from(journalEntries).where(and(
-    eq(journalEntries.id, id), eq(journalEntries.entryDate, values.entryDate),
+    eq(journalEntries.id, id), isNull(journalEntries.deletedAt), eq(journalEntries.entryDate, values.entryDate),
     sql`${journalEntries.title} is not distinct from ${values.title}`,
     eq(journalEntries.pinned, values.pinned), eq(journalEntries.tags, values.tags), eq(journalEntries.blocks, values.blocks),
   ));
@@ -1390,7 +1390,7 @@ export async function getJournalEntryByDate(entryDate: string): Promise<JournalE
   const [row] = await db
     .select({ id: journalEntries.id, title: journalEntries.title, blocks: journalEntries.blocks })
     .from(journalEntries)
-    .where(eq(journalEntries.entryDate, entryDate))
+    .where(and(eq(journalEntries.entryDate, entryDate), isNull(journalEntries.deletedAt)))
     .orderBy(desc(journalEntries.createdAt), desc(journalEntries.id))
     .limit(1);
   if (!row) return null;
@@ -1417,6 +1417,28 @@ export async function appendQuickJournalText(
   }
   return null;
 }
+
+export async function getTrashedJournalEntries() {
+  const rows = await db.select({ id: journalEntries.id, title: journalEntries.title, entryDate: journalEntries.entryDate, tags: journalEntries.tags, pinned: journalEntries.pinned, deletedAt: journalEntries.deletedAt, blockCount: sql<number>`jsonb_array_length(${journalEntries.blocks})` })
+    .from(journalEntries).where(isNotNull(journalEntries.deletedAt)).orderBy(desc(journalEntries.deletedAt), desc(journalEntries.id));
+  return rows.map((row) => ({ ...row, deletedAt: row.deletedAt!.toISOString() }));
+}
+export async function trashJournalEntry(id: number, version: string): Promise<boolean> {
+  const rows = await db.update(journalEntries).set({ deletedAt: new Date(), updatedAt: new Date() }).where(and(eq(journalEntries.id, id), isNull(journalEntries.deletedAt), eq(journalEntryVersion, version))).returning({ id: journalEntries.id });
+  if (rows.length) await flushKnowledgeIndex();
+  return rows.length > 0;
+}
+export async function restoreJournalEntry(id: number): Promise<boolean> {
+  const rows = await db.update(journalEntries).set({ deletedAt: null, updatedAt: new Date() }).where(and(eq(journalEntries.id, id), isNotNull(journalEntries.deletedAt))).returning({ id: journalEntries.id });
+  if (rows.length) await flushKnowledgeIndex();
+  return rows.length > 0;
+}
+export async function permanentlyDeleteJournalEntry(id: number): Promise<boolean> {
+  const rows = await db.delete(journalEntries).where(and(eq(journalEntries.id, id), isNotNull(journalEntries.deletedAt))).returning({ id: journalEntries.id });
+  if (rows.length) { await flushKnowledgeIndex(); await deleteOrphanJournalAssets(); }
+  return rows.length > 0;
+}
+/** Hard-delete helper for intentional internal cleanup; UI deletion goes through Trash. */
 
 export async function deleteJournalEntry(id: number): Promise<void> {
   const rows = await db
