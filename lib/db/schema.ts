@@ -293,6 +293,7 @@ export const knowledgeNotes = pgTable('knowledge_notes', {
   blocks: jsonb('blocks').$type<JournalBlock[]>().notNull().default([]),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
 });
 
 export const knowledgeFolders = pgTable('knowledge_folders', {

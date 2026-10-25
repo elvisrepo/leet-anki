@@ -1,6 +1,6 @@
 'use server';
 
-import { and, eq, like, or, sql } from 'drizzle-orm';
+import { and, eq, isNull, isNotNull, like, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/client';
 import { knowledgeFolders, knowledgeNotes } from '@/lib/db/schema';
 import { canonicalizeDocumentBlocks, getPinnedKnowledgeNoteIds, setKnowledgeNotePinned, pinWikiReferences, getKnowledgeNote, knowledgeNoteVersion, getKnowledgeDocumentHeaders } from '@/lib/knowledge-queries';
@@ -8,7 +8,7 @@ import { flushKnowledgeIndex } from '@/lib/knowledge-index';
 import { normalizeFolder, normalizeTags } from '@/lib/knowledge';
 import { validateBlocks } from '@/lib/journal';
 import { revalidatePath } from 'next/cache';
-import { getProblemCards } from '@/lib/queries';
+import { deleteOrphanJournalAssets, getProblemCards } from '@/lib/queries';
 
 export async function loadNoteDraftCards(ids: number[]) {
   if (!Array.isArray(ids) || ids.length > 200 || ids.some((id) => !Number.isSafeInteger(id) || id <= 0)) return [];
@@ -48,14 +48,14 @@ export async function saveNote(input: { id: string; title: string; folder: strin
   if (typeof input.version !== 'string' || !/^[a-f0-9]{32}$/.test(input.version)) return { ok: false, conflict: true, error: 'This draft has no current version. Load the latest note or keep your draft as a copy.' };
   try {
     const folder = normalizeFolder(input.folder);
-    const [existing] = await db.select({ title: knowledgeNotes.title, version: knowledgeNoteVersion }).from(knowledgeNotes).where(eq(knowledgeNotes.id, input.id));
+    const [existing] = await db.select({ title: knowledgeNotes.title, version: knowledgeNoteVersion }).from(knowledgeNotes).where(and(eq(knowledgeNotes.id, input.id), isNull(knowledgeNotes.deletedAt)));
     if (!existing) return { ok: false, conflict: true, error: 'This note was deleted. You can keep your draft as a new note.' };
     if (existing.version !== input.version) return { ok: false, conflict: true, error: 'This note changed elsewhere. Your draft has been kept.' };
     const renameHeaders = existing.title !== input.title.trim() ? await getKnowledgeDocumentHeaders() : undefined;
     const blocks = await canonicalizeDocumentBlocks(valid.blocks);
     const updated = await db.transaction(async (tx) => {
       if (folder) await tx.insert(knowledgeFolders).values({ path: folder }).onConflictDoNothing();
-      return tx.update(knowledgeNotes).set({ title: input.title.trim().slice(0, 200) || 'Untitled', folder, tags: normalizeTags(input.tags), blocks, updatedAt: new Date() }).where(and(eq(knowledgeNotes.id, input.id), eq(knowledgeNoteVersion, input.version!))).returning({ version: knowledgeNoteVersion });
+      return tx.update(knowledgeNotes).set({ title: input.title.trim().slice(0, 200) || 'Untitled', folder, tags: normalizeTags(input.tags), blocks, updatedAt: new Date() }).where(and(eq(knowledgeNotes.id, input.id), eq(knowledgeNoteVersion, input.version!), isNull(knowledgeNotes.deletedAt))).returning({ version: knowledgeNoteVersion });
     });
     if (!updated.length) return { ok: false, conflict: true, error: 'This note changed elsewhere or was deleted. Your draft has been kept.' };
     if (renameHeaders) await pinWikiReferences([existing.title], renameHeaders);
@@ -71,22 +71,46 @@ export async function copyNoteDraft(input: { id: string; title: string; folder: 
   if (!valid.ok) return valid;
   try {
     const folder = normalizeFolder(input.folder), blocks = await canonicalizeDocumentBlocks(valid.blocks);
+    const title = `${input.title.trim().slice(0, 185) || 'Untitled'} (draft copy)`, tags = normalizeTags(input.tags);
     await db.transaction(async (tx) => {
       if (folder) await tx.insert(knowledgeFolders).values({ path: folder }).onConflictDoNothing();
-      await tx.insert(knowledgeNotes).values({ id: input.id, title: `${input.title.trim().slice(0, 185) || 'Untitled'} (draft copy)`, folder, tags: normalizeTags(input.tags), blocks }).onConflictDoNothing();
+      await tx.insert(knowledgeNotes).values({ id: input.id, title, folder, tags, blocks }).onConflictDoNothing();
     });
+    const [copy] = await db.select({ id: knowledgeNotes.id }).from(knowledgeNotes).where(and(eq(knowledgeNotes.id, input.id), isNull(knowledgeNotes.deletedAt), eq(knowledgeNotes.title, title), eq(knowledgeNotes.folder, folder), eq(knowledgeNotes.tags, tags), eq(knowledgeNotes.blocks, blocks)));
+    if (!copy) return { ok: false as const, error: 'The draft copy changed or moved to Trash. Your browser draft is retained; edit it to create a new copy.' };
     await flushKnowledgeIndex(); revalidatePath('/notes', 'layout');
     return { ok: true as const, id: input.id };
   } catch { return { ok: false as const, error: 'Could not keep the draft as a copy. Your browser draft is retained; try again.' }; }
 }
 
-export async function deleteNote(id: string): Promise<{ ok: boolean; error?: string }> {
+/** Move to Trash; content and image references remain authoritative until permanent deletion. */
+export async function deleteNote(id: string, version?: string): Promise<import('@/lib/note-autosave').NoteSaveResult> {
+  if (typeof version !== 'string' || !/^[a-f0-9]{32}$/.test(version)) return { ok: false, conflict: true, error: 'Reload the note before moving it to Trash.' };
   try {
-    await db.delete(knowledgeNotes).where(eq(knowledgeNotes.id, id));
-    await flushKnowledgeIndex();
-    revalidatePath('/notes', 'layout');
+    const rows = await db.update(knowledgeNotes).set({ deletedAt: new Date(), updatedAt: new Date() }).where(and(eq(knowledgeNotes.id, id), isNull(knowledgeNotes.deletedAt), eq(knowledgeNoteVersion, version))).returning({ id: knowledgeNotes.id });
+    if (!rows.length) return { ok: false, conflict: true, error: 'This note changed elsewhere or is already in Trash. Your draft is retained.' };
+    await flushKnowledgeIndex(); revalidatePath('/notes', 'layout');
     return { ok: true };
-  } catch { return { ok: false, error: 'Could not delete the note.' }; }
+  } catch { return { ok: false, error: 'Could not move the note to Trash. Try again.' }; }
+}
+export async function restoreNote(id: string): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const restored = await db.transaction(async (tx) => {
+      const [row] = await tx.update(knowledgeNotes).set({ deletedAt: null, updatedAt: new Date() }).where(and(eq(knowledgeNotes.id, id), isNotNull(knowledgeNotes.deletedAt))).returning({ folder: knowledgeNotes.folder });
+      if (!row) return false;
+      if (row.folder) await tx.insert(knowledgeFolders).values({ path: row.folder }).onConflictDoNothing();
+      return true;
+    });
+    if (!restored) return { ok: false, error: 'This note is no longer in Trash. Refresh to see its current state.' };
+    await flushKnowledgeIndex(); revalidatePath('/notes', 'layout'); return { ok: true };
+  } catch { return { ok: false, error: 'Could not restore the note. Try again.' }; }
+}
+export async function permanentlyDeleteNote(id: string): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const rows = await db.delete(knowledgeNotes).where(and(eq(knowledgeNotes.id, id), isNotNull(knowledgeNotes.deletedAt))).returning({ id: knowledgeNotes.id });
+    if (!rows.length) return { ok: false, error: 'Only notes currently in Trash can be deleted permanently. Refresh and try again.' };
+    await flushKnowledgeIndex(); await deleteOrphanJournalAssets(); revalidatePath('/notes', 'layout'); return { ok: true };
+  } catch { return { ok: false, error: 'Could not delete the note permanently. Try again.' }; }
 }
 
 export async function createFolder(value: string): Promise<{ ok: boolean; error?: string }> {
@@ -107,13 +131,13 @@ export async function renameFolder(from: string, to: string): Promise<{ ok: bool
     await db.transaction(async (tx) => {
       const folders = await tx.select().from(knowledgeFolders);
       if (folders.some((row) => row.path === newPath || row.path.startsWith(`${newPath}/`))) throw new Error('A folder with that name already exists.');
-      const notes = await tx.select({ id: knowledgeNotes.id, folder: knowledgeNotes.folder }).from(knowledgeNotes);
+      const notes = await tx.select({ id: knowledgeNotes.id, folder: knowledgeNotes.folder }).from(knowledgeNotes).where(isNull(knowledgeNotes.deletedAt));
       for (const row of folders.filter((row) => row.path === oldPath || row.path.startsWith(`${oldPath}/`))) {
         await tx.delete(knowledgeFolders).where(eq(knowledgeFolders.path, row.path));
         await tx.insert(knowledgeFolders).values({ path: newPath + row.path.slice(oldPath.length) }).onConflictDoNothing();
       }
       for (const row of notes.filter((row) => row.folder === oldPath || row.folder.startsWith(`${oldPath}/`))) {
-        await tx.update(knowledgeNotes).set({ folder: newPath + row.folder.slice(oldPath.length) }).where(eq(knowledgeNotes.id, row.id));
+        await tx.update(knowledgeNotes).set({ folder: newPath + row.folder.slice(oldPath.length) }).where(and(eq(knowledgeNotes.id, row.id), isNull(knowledgeNotes.deletedAt)));
       }
     });
     await flushKnowledgeIndex();
@@ -125,7 +149,7 @@ export async function renameFolder(from: string, to: string): Promise<{ ok: bool
 export async function deleteFolder(value: string): Promise<{ ok: boolean; error?: string }> {
   try {
     const path = normalizeFolder(value);
-    const rows = await db.select({ id: knowledgeNotes.id }).from(knowledgeNotes).where(or(eq(knowledgeNotes.folder, path), like(knowledgeNotes.folder, `${path.replace(/[\\%_]/g, '\\$&')}/%`))).limit(1);
+    const rows = await db.select({ id: knowledgeNotes.id }).from(knowledgeNotes).where(and(isNull(knowledgeNotes.deletedAt), or(eq(knowledgeNotes.folder, path), like(knowledgeNotes.folder, `${path.replace(/[\\%_]/g, '\\$&')}/%`)))).limit(1);
     if (rows.length) return { ok: false, error: 'Move the notes out of this folder before deleting it.' };
     await db.delete(knowledgeFolders).where(or(eq(knowledgeFolders.path, path), like(knowledgeFolders.path, `${path.replace(/[\\%_]/g, '\\$&')}/%`)));
     revalidatePath('/notes', 'layout');
@@ -147,7 +171,7 @@ export async function ensureWikiNote(target: string): Promise<{ ok: true; href: 
     if (/^(note:|journal:|solution:|problem:|study:|\/)/.test(title)) return { ok: false, error: 'That document no longer exists. Choose another note.' };
     const id = await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${title.toLocaleLowerCase()}, 0))`);
-      const rows = await tx.select({ id: knowledgeNotes.id }).from(knowledgeNotes).where(sql`lower(${knowledgeNotes.title}) = ${title.toLocaleLowerCase()}`);
+      const rows = await tx.select({ id: knowledgeNotes.id }).from(knowledgeNotes).where(and(sql`lower(${knowledgeNotes.title}) = ${title.toLocaleLowerCase()}`, isNull(knowledgeNotes.deletedAt)));
       if (rows.length > 1) throw new Error('Ambiguous title');
       if (rows[0]) return rows[0].id;
       const id = crypto.randomUUID();

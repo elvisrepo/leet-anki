@@ -677,7 +677,7 @@ export async function getExportPayload(options?: { includeStudyPdfs: boolean }):
       updatedAt: r.updatedAt.toISOString(),
     })),
     solutionNotes: solutionRows.map((row) => ({ ...row, updatedAt: row.updatedAt.toISOString() })),
-    knowledgeNotes: knowledgeNoteRows.map((row) => ({ ...row, pinned: pinnedNotes.has(row.id), createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() })),
+    knowledgeNotes: knowledgeNoteRows.map((row) => ({ ...row, pinned: pinnedNotes.has(row.id), deletedAt: row.deletedAt?.toISOString() ?? null, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() })),
     knowledgeFolders: knowledgeFolderRows.map((row) => row.path),
     journalAssets: Object.fromEntries(
       journalAssetRows.map((r) => [
@@ -858,8 +858,8 @@ export async function applyImportPayload(payload: ExportPayload, studyPdfSources
       }
       for (const note of payload.knowledgeNotes ?? []) {
         const blocks = note.blocks.map((block) => block.type === 'image' ? { ...block, assetId: assetIdMap.get(block.assetId) ?? block.assetId } : block);
-        const { pinned, ...metadata } = note;
-        await tx.insert(knowledgeNotes).values({ ...metadata, blocks, createdAt: new Date(note.createdAt), updatedAt: new Date(note.updatedAt) });
+        const { pinned, deletedAt, ...metadata } = note;
+        await tx.insert(knowledgeNotes).values({ ...metadata, deletedAt: deletedAt ? new Date(deletedAt) : null, blocks, createdAt: new Date(note.createdAt), updatedAt: new Date(note.updatedAt) });
         if (pinned) await tx.insert(knowledgeNotePins).values({ noteId: note.id });
       }
       if (payload.journalEntries !== undefined) await tx.execute(sql`select setval(pg_get_serial_sequence('journal_entries', 'id'), coalesce((select max(id) from journal_entries), 1), exists(select 1 from journal_entries))`);
@@ -869,7 +869,7 @@ export async function applyImportPayload(payload: ExportPayload, studyPdfSources
       await tx.delete(knowledgeFolders);
       for (const path of payload.knowledgeFolders) await tx.insert(knowledgeFolders).values({ path }).onConflictDoNothing();
     }
-    for (const note of payload.knowledgeNotes ?? []) if (note.folder) await tx.insert(knowledgeFolders).values({ path: note.folder }).onConflictDoNothing();
+    for (const note of payload.knowledgeNotes ?? []) if (note.folder && !note.deletedAt) await tx.insert(knowledgeFolders).values({ path: note.folder }).onConflictDoNothing();
 
     await tx
       .insert(settings)

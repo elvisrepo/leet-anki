@@ -28,7 +28,7 @@ interface NoteDocumentState {
   localError: string;
   restoreDraft: () => void;
   discardDraft: () => Promise<void>;
-  flush: () => Promise<void>;
+  flush: () => Promise<import('@/lib/note-autosave').NoteSaveResult>;
   remove: () => Promise<void>;
   changeTitle: (title: string) => void;
   changeFolder: (folder: string) => void;
@@ -62,7 +62,8 @@ export function NoteDocumentProvider({ note, initialCards, children }: { note: K
   const current = useRef(note);
   useEffect(() => { current.current = { ...current.current, folder: folderValue }; }, [folderValue]);
   const flush = useCallback(async () => {
-    if (!recoveryRef.current) await saver.current?.flush();
+    if (recoveryRef.current) return { ok: false as const, error: 'Resolve draft recovery first.' };
+    return await saver.current?.flush() ?? { ok: true as const };
   }, []);
   useEffect(() => {
     let active = true;
@@ -176,14 +177,15 @@ export function NoteDocumentProvider({ note, initialCards, children }: { note: K
   };
   const remove = async () => {
     if (resolvingRef.current) return;
-    if (!window.confirm('Delete this note? Links to it will become unresolved.')) return;
+    if (!window.confirm('Move this note to Trash? You can restore it later.')) return;
     setDeleting(true);
     deletingRef.current = true;
     try {
-      await flush();
-      const result = await deleteNote(note.id);
+      const saved = await flush();
+      if (!saved.ok) { setError('Save or keep your draft as a copy before moving this note to Trash.'); setDeleting(false); deletingRef.current = false; return; }
+      const result = await deleteNote(note.id, current.current.version);
       if (result.ok) { await saver.current?.deleted().catch(() => {}); notifyKnowledgeChanged(); router.push('/notes'); router.refresh(); }
-      else { setError(result.error ?? 'Could not delete'); setDeleting(false); deletingRef.current = false; }
+      else { setConflict(Boolean(result.conflict)); setError(result.error ?? 'Could not move to Trash'); setDeleting(false); deletingRef.current = false; }
     } catch { setError('Could not delete the note. Try again.'); setDeleting(false); deletingRef.current = false; }
   };
   return <NoteDocumentContext.Provider value={{ editorEpoch, note: { ...value, folder: folderValue, updatedAt: savedAt }, tagText, knownTags, tagPrefix, cards, actions, status, error, deleting, conflict, resolving, loadLatest, keepDraft, ready, recovery, localError, restoreDraft, discardDraft, flush, remove,

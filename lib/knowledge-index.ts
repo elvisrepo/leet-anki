@@ -1,4 +1,4 @@
-import { and, arrayOverlaps, eq, gt, inArray, like, or, sql } from 'drizzle-orm';
+import { and, arrayOverlaps, eq, gt, inArray, isNull, like, or, sql } from 'drizzle-orm';
 import { db } from './db/client';
 import { knowledgeDocumentIndex as catalog, knowledgeIndexDirty as dirty, knowledgeIndexState as state, knowledgeNotes, journalEntries, problemSolutionNotes, problems, studyUnits, studyResources } from './db/schema';
 import { blockSearchText, type KnowledgeDocument, type DocumentKind } from './knowledge';
@@ -15,7 +15,7 @@ export async function readKnowledgeSources(tx: Transaction | typeof db, ids: str
   const unitIds = ids.filter((id) => id.startsWith('study:')).map((id) => id.slice(6));
   const journalIds = numericIds(ids, 'journal:'), solutionIds = numericIds(ids, 'solution:'), problemIds = numericIds(ids, 'problem:');
   const [notes, journals, solutions, entries, units] = await Promise.all([
-    noteIds.length ? tx.select().from(knowledgeNotes).where(inArray(knowledgeNotes.id, noteIds)) : [],
+    noteIds.length ? tx.select().from(knowledgeNotes).where(and(inArray(knowledgeNotes.id, noteIds), isNull(knowledgeNotes.deletedAt))) : [],
     journalIds.length ? tx.select().from(journalEntries).where(inArray(journalEntries.id, journalIds)) : [],
     solutionIds.length ? tx.select({ id: problemSolutionNotes.problemId, blocks: problemSolutionNotes.blocks, updatedAt: problemSolutionNotes.updatedAt, title: problems.title, slug: problems.slug, tags: problems.patternTags }).from(problemSolutionNotes).innerJoin(problems, eq(problems.id, problemSolutionNotes.problemId)).where(inArray(problemSolutionNotes.problemId, solutionIds)) : [],
     problemIds.length ? tx.select({ id: problems.id, title: problems.title, slug: problems.slug, tags: problems.patternTags, description: problems.description }).from(problems).where(inArray(problems.id, problemIds)) : [],
