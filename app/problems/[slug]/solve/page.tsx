@@ -41,6 +41,7 @@ export default async function SolvePage({ params, searchParams }: { params: Prom
       initialSolution={solution}
       solutionCards={solutionCards}
       initialScene={detail.boardScene}
+      initialBoardVersion={detail.boardVersion}
       initialDescription={description}
       initialCode={code}
       attempts={attempts}

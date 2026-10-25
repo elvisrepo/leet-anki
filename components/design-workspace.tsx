@@ -56,6 +56,7 @@ export function DesignWorkspace({
   description,
   referenceImages,
   initialScene,
+  initialBoardVersion,
   followUps,
   attempts,
 }: {
@@ -67,6 +68,7 @@ export function DesignWorkspace({
   description: string | null;
   referenceImages: DesignReferenceImage[];
   initialScene: unknown;
+  initialBoardVersion?: string;
   followUps: string[];
   attempts: DesignAttemptSummary[];
 }) {
@@ -445,6 +447,7 @@ export function DesignWorkspace({
             ref={boardRef}
             problemId={problemId}
             initialScene={initialScene}
+                initialVersion={initialBoardVersion}
             className="min-h-0 flex-1"
             clearSignal={clearSignal}
             onSceneChange={(scene) => {

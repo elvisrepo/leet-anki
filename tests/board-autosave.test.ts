@@ -153,4 +153,43 @@ describe('durable drawing autosave', () => {
     expect(save).toHaveBeenLastCalledWith(scene);
     expect(states.at(-1)).toEqual({ status: 'saved' });
   });
+  it('pauses conflicted saves while retaining complete scenes independently for each tab', async () => {
+    const id = ++problemId, keyA = `board:${id}:a`, keyB = `board:${id}:b`;
+    const save = vi.fn(async () => ({ ok: false as const, conflict: true, error: 'Changed elsewhere' }));
+    const a = new BoardAutosave(id, save, () => {}, { key: keyA, version: 'old' });
+    const b = new BoardAutosave(id, save, () => {}, { key: keyB, version: 'old' }); editors.push(a, b);
+    const scene = readDrawingScene({ elements: [{ id: 'image', fileId: 'picture' }], files: { picture: { id: 'picture', mimeType: 'image/png', dataURL: 'data:image/png;base64,AAEC', created: 1 } } });
+    a.change(scene); await a.flush();
+    const edited = { ...scene, elements: [...scene.elements, { id: 'new' }] }; a.change(edited);
+    await a.flush(); await a.flush(false); a.stop(); expect(save).toHaveBeenCalledOnce();
+    expect(await b.restore()).toBeUndefined();
+    const reopened = new BoardAutosave(id, save, () => {}, { key: keyA, version: 'new-server' }); editors.push(reopened);
+    expect(await reopened.restore()).toMatchObject({ scene: edited, version: 'old' });
+    await reopened.flush(false); reopened.stop(); expect(save).toHaveBeenCalledOnce();
+    await reopened.useSaved('latest'); expect(await reopened.restore()).toBeUndefined();
+  });
+
+  it('advances queued snapshots to its own acknowledged version before retry/reload', async () => {
+    const id = ++problemId, request = deferred<{ ok: true; version: string }>();
+    const save = vi.fn<ConstructorParameters<typeof BoardAutosave>[1]>().mockReturnValueOnce(request.promise).mockResolvedValue({ ok: false, error: 'Offline' });
+    const a = new BoardAutosave(id, save, () => {}, { version: 'base' }); editors.push(a);
+    a.change(drawingScene([{ id: 'first' }])); const saving = a.flush();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    const newest = drawingScene([{ id: 'newest' }]); a.change(newest); request.resolve({ ok: true, version: 'next' }); await saving;
+    expect(save).toHaveBeenLastCalledWith(newest, 'next');
+    expect(await editor(id, save).autosave.restore()).toMatchObject({ scene: newest, version: 'next' });
+  });
+
+  it('migrates older shared-key drafts without giving them a new server version or autosaving recovery', async () => {
+    const id = ++problemId, scene = drawingScene([{ id: 'legacy' }]);
+    const old = editor(id, async () => ({ ok: false, error: 'Offline' })).autosave;
+    old.change(scene); await old.flush(); old.stop();
+    const save = vi.fn(async () => ({ ok: false as const, conflict: true, error: 'Missing base version' }));
+    const next = new BoardAutosave(id, save, () => {}, { key: `board:${id}:tab`, version: 'latest-server' }); editors.push(next);
+    expect(await next.restore()).toMatchObject({ scene }); await next.flush(false); expect(save).not.toHaveBeenCalled();
+    await next.flush(); expect(save).toHaveBeenCalledWith(scene);
+    expect(await editor(id, save).autosave.restore()).toBeUndefined();
+    expect(await next.restore()).toMatchObject({ scene });
+  });
+
 });

@@ -21,7 +21,7 @@ const serverWrites = new Map<string, Promise<NoteSaveResult>>();
 export function noteDraftKey(id: string, storage: Pick<Storage, 'getItem' | 'setItem'>): string {
   return documentDraftKey('note', id, storage);
 }
-export function documentDraftKey(kind: 'note' | 'journal' | 'study', id: string, storage: Pick<Storage, 'getItem' | 'setItem'>): string {
+export function documentDraftKey(kind: 'note' | 'journal' | 'study' | 'board', id: string, storage: Pick<Storage, 'getItem' | 'setItem'>): string {
   const name = 'leetanki:note-draft-tab';
   let tab = storage.getItem(name);
   if (!tab) { tab = crypto.randomUUID(); storage.setItem(name, tab); }
@@ -32,7 +32,25 @@ export function documentDraftKey(kind: 'note' | 'journal' | 'study', id: string,
 export async function claimNoteDraftKey(id: string, storage: Pick<Storage, 'getItem' | 'setItem'>, locks?: Pick<LockManager, 'request'>) {
   return claimDocumentDraftKey('note', id, storage, locks);
 }
-export async function claimDocumentDraftKey(kind: 'note' | 'journal' | 'study', id: string, storage: Pick<Storage, 'getItem' | 'setItem'>, locks?: Pick<LockManager, 'request'>) {
+type DraftKeyClaim = { key: string; release: () => void };
+const draftKeyClaims = new WeakMap<object, Map<string, { count: number; promise: Promise<DraftKeyClaim> }>>();
+/** Share overlapping mounts in one document; separate browser tabs have separate registries. */
+export function claimDocumentDraftKey(kind: 'note' | 'journal' | 'study' | 'board', id: string, storage: Pick<Storage, 'getItem' | 'setItem'>, locks?: Pick<LockManager, 'request'>): Promise<DraftKeyClaim> {
+  let claims = draftKeyClaims.get(storage);
+  if (!claims) { claims = new Map(); draftKeyClaims.set(storage, claims); }
+  const name = `${kind}:${id}`, registry = claims;
+  let entry = registry.get(name);
+  if (!entry) { entry = { count: 0, promise: acquireDocumentDraftKey(kind, id, storage, locks) }; registry.set(name, entry); }
+  const shared = entry; shared.count++;
+  return shared.promise.then((claim) => {
+    let released = false;
+    return { key: claim.key, release: () => {
+      if (released) return; released = true; shared.count--;
+      queueMicrotask(() => { if (shared.count === 0 && registry.get(name) === shared) { registry.delete(name); claim.release(); } });
+    } };
+  }, (error) => { if (registry.get(name) === shared) registry.delete(name); throw error; });
+}
+async function acquireDocumentDraftKey(kind: 'note' | 'journal' | 'study' | 'board', id: string, storage: Pick<Storage, 'getItem' | 'setItem'>, locks?: Pick<LockManager, 'request'>) {
   let key = documentDraftKey(kind, id, storage);
   if (!locks) return { key, release: () => {} };
   for (let attempt = 0; attempt < 3; attempt++) {

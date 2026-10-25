@@ -77,6 +77,7 @@ export function SolveWorkspace({
   initialSolution,
   solutionCards,
   initialScene,
+  initialBoardVersion,
   initialDescription,
   initialCode,
   attempts,
@@ -91,6 +92,7 @@ export function SolveWorkspace({
   initialSolution: import('@/lib/journal').JournalBlock[];
   solutionCards: import('@/lib/queries').ProblemCard[];
   initialScene: unknown;
+  initialBoardVersion?: string;
   initialDescription: { html: string; python3: string | null; fetchedAt: string } | null;
   initialCode: string | null;
   attempts: AttemptSnapshotSummary[];
@@ -493,6 +495,7 @@ export function SolveWorkspace({
                 ref={boardRef}
                 problemId={problemId}
                 initialScene={initialScene}
+                initialVersion={initialBoardVersion}
                 className="min-h-0 flex-1"
                 clearSignal={clearSignal}
                 onSceneChange={(scene) => {

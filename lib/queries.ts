@@ -985,6 +985,7 @@ export interface ProblemDetail extends ProblemListItem {
   description: string | null;
   referenceImages: DesignReferenceImage[];
   boardScene: unknown | null;
+  boardVersion?: string;
   history: AttemptTimelineEntry[];
 }
 
@@ -1026,7 +1027,7 @@ export async function getProblemDetail(slug: string): Promise<ProblemDetail | nu
       .orderBy(desc(attempts.attemptedAt))
       .limit(50),
     db
-      .select({ scene: designBoards.scene })
+      .select({ scene: designBoards.scene, version: designBoardVersion })
       .from(designBoards)
       .where(eq(designBoards.problemId, row.id)),
   ]);
@@ -1038,8 +1039,22 @@ export async function getProblemDetail(slug: string): Promise<ProblemDetail | nu
     description: row.description,
     referenceImages: row.referenceImages,
     boardScene: boardRow[0]?.scene ?? null,
+    boardVersion: boardRow[0]?.version ?? 'absent',
     history,
   };
+}
+
+export const designBoardVersion = sql<string>`md5(jsonb_build_array(${designBoards.scene}, extract(epoch from ${designBoards.updatedAt}))::text)`;
+export async function getDesignBoard(problemId: number) {
+  const [row] = await db.select({ scene: designBoards.scene, version: designBoardVersion }).from(designBoards).where(eq(designBoards.problemId, problemId));
+  return row ?? { scene: null, version: 'absent' };
+}
+/** An absent board can only be inserted once; existing boards update atomically against their version. */
+export async function saveDesignBoardVersioned(problemId: number, scene: unknown, version: string): Promise<string | null> {
+  const rows = version === 'absent'
+    ? await db.insert(designBoards).values({ problemId, scene }).onConflictDoNothing().returning({ version: designBoardVersion })
+    : await db.update(designBoards).set({ scene, updatedAt: new Date() }).where(and(eq(designBoards.problemId, problemId), eq(designBoardVersion, version))).returning({ version: designBoardVersion });
+  return rows[0]?.version ?? null;
 }
 
 export async function saveDesignBoard(problemId: number, scene: unknown): Promise<void> {

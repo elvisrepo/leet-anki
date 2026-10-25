@@ -29,7 +29,7 @@ describe('note save conflict handling', () => {
     expect(save.mock.calls[1][0]).toMatchObject({ title: 'Typed during save', version: 'next' });
     expect((await controller.readDraft())?.note).toMatchObject({ title: 'Typed during save', version: 'next' });
   });
-  it.each(['note', 'journal', 'study'] as const)('gives duplicated %s tabs separate draft keys while preserving reload recovery', async (kind) => {
+  it.each(['note', 'journal', 'study', 'board'] as const)('gives duplicated %s tabs separate draft keys while preserving reload recovery', async (kind) => {
     const held = new Set<string>();
     const locks = { request: async (name: string, _options: unknown, callback: (lock: object | null) => Promise<void>) => {
       if (held.has(name)) return callback(null);
@@ -48,6 +48,17 @@ describe('note save conflict handling', () => {
     await vi.waitFor(() => expect(held.size).toBe(0));
     const reloaded = await claimDocumentDraftKey(kind, 'same-note', original, locks);
     expect(reloaded.key).toBe(first.key); reloaded.release();
+  });
+
+  it('shares a pending tab-key claim across overlapping mounts without rotating recovery identity', async () => {
+    const request = vi.fn(async (_name: string, _options: unknown, callback: (lock: object | null) => Promise<void>) => { await Promise.resolve(); await callback({}); });
+    const locks = { request } as unknown as Pick<LockManager, 'request'>;
+    const storage = { getItem: () => 'reload-tab', setItem: vi.fn() };
+    const first = claimDocumentDraftKey('board', '7', storage, locks);
+    const second = claimDocumentDraftKey('board', '7', storage, locks);
+    const oldMount = await first; oldMount.release(); const liveMount = await second;
+    expect(liveMount.key).toBe('board:7:reload-tab'); expect(request).toHaveBeenCalledOnce(); expect(storage.setItem).not.toHaveBeenCalled();
+    liveMount.release();
   });
 
 });

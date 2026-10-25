@@ -36,7 +36,8 @@ import {
   getProblemLeetcodeUrl,
   getProblemsWithProgress,
   getSettings,
-  saveDesignBoard,
+  getDesignBoard,
+  saveDesignBoardVersioned,
   saveProblemCode,
   saveJournalEntryVersioned,
   getJournalEntry,
@@ -309,11 +310,12 @@ export async function updateProblemNotes(input: {
 
 export type UpdateSettingsResult = { ok: true } | { ok: false; error: string };
 
-export type SaveBoardResult = { ok: true } | { ok: false; error: string };
+export type SaveBoardResult = import('@/lib/note-autosave').NoteSaveResult;
 
 export async function saveBoard(input: {
   problemId: number;
   scene: unknown;
+  version?: string;
 }): Promise<SaveBoardResult> {
   if (!Number.isInteger(input.problemId) || input.problemId <= 0) {
     return { ok: false, error: 'Invalid problem id' };
@@ -327,12 +329,26 @@ export async function saveBoard(input: {
   }
 
   try {
-    await saveDesignBoard(input.problemId, input.scene);
-    return { ok: true };
+    if (typeof input.version !== 'string' || (input.version !== 'absent' && !/^[a-f0-9]{32}$/.test(input.version))) return { ok: false, conflict: true, error: 'This drawing has no current version. Load the latest board or keep a copy.' };
+    const version = await saveDesignBoardVersioned(input.problemId, input.scene, input.version);
+    if (!version) return { ok: false, conflict: true, error: 'This board changed elsewhere. Your drawing has been kept.' };
+    return { ok: true, version };
   } catch (error) {
     console.error('saveBoard failed', error);
     return { ok: false, error: 'Could not save the board. Try again.' };
   }
+}
+
+export async function loadLatestBoard(problemId: number) {
+  if (!Number.isSafeInteger(problemId) || problemId <= 0) throw new Error('Invalid problem');
+  return getDesignBoard(problemId);
+}
+export async function copyBoardDraft(input: { id: string; problemId: number; scene: unknown }) {
+  if (!Number.isSafeInteger(input.problemId) || input.problemId <= 0 || typeof input.scene !== 'object' || !input.scene || JSON.stringify(input.scene).length > 4_000_000) return { ok: false as const, error: 'Invalid or oversized drawing.' };
+  const { copyNoteDraft } = await import('@/app/notes/actions');
+  const { problems } = await import('@/lib/db/schema');
+  const [problem] = await db.select({ title: problems.title }).from(problems).where(eq(problems.id, input.problemId));
+  return copyNoteDraft({ id: input.id, title: problem ? `${problem.title} · Whiteboard` : 'Whiteboard', folder: '', tags: [], blocks: [{ id: 'drawing', type: 'board', scene: input.scene }] });
 }
 
 export type AttemptSceneResult = { ok: true; scene: unknown } | { ok: false; error: string };

@@ -33,6 +33,7 @@ export default async function DesignPage({ params }: { params: Promise<{ slug: s
       description={detail.description}
       referenceImages={detail.referenceImages}
       initialScene={detail.boardScene}
+      initialBoardVersion={detail.boardVersion}
       followUps={detail.interviewPrompts}
       attempts={attempts}
     />
