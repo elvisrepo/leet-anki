@@ -2,14 +2,15 @@ import { createStore, get, set, update } from 'idb-keyval';
 import type { KnowledgeNote } from './knowledge-queries';
 import type { JournalBlock } from './journal';
 
-export type NoteSaveResult = { ok: true } | { ok: false; error: string };
-export interface DraftDocument { id: string; title: string; blocks: JournalBlock[]; tags: string[] }
+export type NoteSaveResult = { ok: true; version?: string } | { ok: false; error: string; conflict?: boolean };
+export interface DraftDocument { id: string; title: string; blocks: JournalBlock[]; tags: string[]; version?: string }
 export interface DocumentDraft<T extends DraftDocument> { token: string; note: T }
 export type NoteDraft = DocumentDraft<KnowledgeNote>;
 export interface NoteSaveState {
   status: 'idle' | 'dirty' | 'saving' | 'saved' | 'error';
   error?: string;
   localError?: string;
+  conflict?: boolean;
 }
 let store: ReturnType<typeof createStore> | undefined;
 const drafts = () => store ??= createStore('leetanki-note-drafts', 'notes');
@@ -27,12 +28,33 @@ export function documentDraftKey(kind: 'note' | 'journal' | 'study', id: string,
   return `${kind}:${id}:${tab}`;
 }
 
+/** Duplicating a tab clones sessionStorage. Claim its key so live tabs cannot share a draft. */
+export async function claimNoteDraftKey(id: string, storage: Pick<Storage, 'getItem' | 'setItem'>, locks?: Pick<LockManager, 'request'>) {
+  let key = noteDraftKey(id, storage);
+  if (!locks) return { key, release: () => {} };
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const acquired = await new Promise<boolean>((resolve, reject) => {
+      void locks.request(`leetanki-draft:${key}`, { ifAvailable: true }, async (lock) => {
+        resolve(Boolean(lock));
+        if (lock) await held;
+      }).catch(reject);
+    });
+    if (acquired) return { key, release };
+    storage.setItem('leetanki:note-draft-tab', crypto.randomUUID());
+    key = noteDraftKey(id, storage);
+  }
+  throw new Error('Could not claim a separate browser draft');
+}
+
 export class DocumentAutosave<T extends DraftDocument> {
   private pending: DocumentDraft<T> | undefined;
   private inFlight: Promise<NoteSaveResult> | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private stopped = false;
   private held = false;
+  private conflict = false;
   private canStore = true;
   private state: NoteSaveState = { status: 'idle' };
   constructor(
@@ -40,7 +62,7 @@ export class DocumentAutosave<T extends DraftDocument> {
     private readonly id: string,
     private readonly save: (note: T) => Promise<NoteSaveResult>,
     private readonly notify: (state: NoteSaveState) => void,
-    private readonly saved: () => void,
+    private readonly saved: (version?: string) => void,
     private readonly label = 'note',
   ) {}
   private publish(state: NoteSaveState) { this.state = state; if (!this.stopped) this.notify(state); }
@@ -70,7 +92,12 @@ export class DocumentAutosave<T extends DraftDocument> {
     const draft = { token: crypto.randomUUID(), note };
     this.pending = draft;
     this.held = false;
-    this.publish({ status: 'dirty', localError: this.state.localError });
+    this.publish({ status: this.conflict ? 'error' : 'dirty', error: this.conflict ? this.state.error : undefined, conflict: this.conflict, localError: this.state.localError });
+    this.storeDraft(draft);
+    clearTimeout(this.timer);
+    if (!this.conflict) this.timer = setTimeout(() => { void this.flush(); }, 900);
+  }
+  private storeDraft(draft: DocumentDraft<T>) {
     const next = (localWrites.get(this.key) ?? Promise.resolve()).then(async () => {
       if (this.pending !== draft) return;
       if (!this.canStore) return; // Preserve any unread recovery copy on storage errors.
@@ -83,14 +110,13 @@ export class DocumentAutosave<T extends DraftDocument> {
     });
     localWrites.set(this.key, next);
     void next.then(() => { if (localWrites.get(this.key) === next) localWrites.delete(this.key); });
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => { void this.flush(); }, 900);
   }
   async discard(token: string) {
     await localWrites.get(this.key);
     await update<DocumentDraft<T> | undefined>(this.key, (current) => current?.token === token ? undefined : current, drafts());
   }
   async flush(explicit = true): Promise<NoteSaveResult> {
+    if (this.conflict) return { ok: false, conflict: true, error: this.state.error ?? 'Resolve the conflicting note before saving.' };
     if (this.held && !explicit) return { ok: true };
     this.held = false;
     clearTimeout(this.timer);
@@ -113,16 +139,29 @@ export class DocumentAutosave<T extends DraftDocument> {
       const result = await request;
       if (serverWrites.get(this.id) === request) serverWrites.delete(this.id);
       if (!result.ok) {
-        this.publish({ status: 'error', error: result.error, localError: this.state.localError });
+        this.conflict = Boolean(result.conflict);
+        this.publish({ status: 'error', error: result.error, conflict: result.conflict, localError: this.state.localError });
         return result;
       }
       try { await this.discard(draft.token); } catch { /* Retain a recovery copy when cleanup fails. */ }
       if (this.pending === draft) this.pending = undefined;
-      this.saved();
+      if (result.version && this.pending) {
+        this.pending = { ...this.pending, note: { ...this.pending.note, version: result.version } };
+        this.storeDraft(this.pending);
+      }
+      this.saved(result.version);
       if (this.stopped && this.pending) return { ok: true };
     }
     this.publish({ status: 'saved' });
     return { ok: true };
+  }
+  /** Explicitly discard pending edits after loading latest or saving a separate copy. */
+  async useSaved() {
+    clearTimeout(this.timer);
+    await this.inFlight;
+    if (this.pending) await this.discard(this.pending.token);
+    this.pending = undefined; this.conflict = false; this.held = false;
+    this.publish({ status: 'idle' });
   }
   hasPending() { return Boolean(this.pending); }
   async deleted() {

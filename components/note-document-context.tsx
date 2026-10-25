@@ -1,15 +1,16 @@
 'use client';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { deleteNote, saveNote, loadNoteDraftCards } from '@/app/notes/actions';
+import { deleteNote, saveNote, loadNoteDraftCards, loadLatestNote, copyNoteDraft } from '@/app/notes/actions';
 import { type JournalEditorActions } from './journal-editor';
 import { notifyKnowledgeChanged, useKnowledge } from './knowledge-context';
 import type { KnowledgeNote } from '@/lib/knowledge-queries';
 import type { ProblemCard } from '@/lib/queries';
-import { NoteAutosave, noteDraftKey, type NoteDraft } from '@/lib/note-autosave';
+import { NoteAutosave, claimNoteDraftKey, type NoteDraft } from '@/lib/note-autosave';
 
 interface NoteDocumentState {
   note: KnowledgeNote;
+  editorEpoch: number;
   tagText: string;
   knownTags: string[];
   tagPrefix: string;
@@ -18,6 +19,10 @@ interface NoteDocumentState {
   status: string;
   error: string;
   deleting: boolean;
+  conflict: boolean;
+  resolving: boolean;
+  loadLatest: () => Promise<void>;
+  keepDraft: () => Promise<void>;
   ready: boolean;
   recovery: NoteDraft | null;
   localError: string;
@@ -36,10 +41,13 @@ export function NoteDocumentProvider({ note, initialCards, children }: { note: K
   const router = useRouter();
   const { documents } = useKnowledge();
   const [value, setValue] = useState(note);
+  const [editorEpoch, setEditorEpoch] = useState(0);
   const [cards, setCards] = useState<Record<number, ProblemCard>>(() => Object.fromEntries(initialCards.map((card) => [card.id, card])));
   const [savedAt, setSavedAt] = useState(note.updatedAt);
   const [status, setStatus] = useState('Checking browser drafts…');
   const [error, setError] = useState('');
+  const [conflict, setConflict] = useState(false), [resolving, setResolving] = useState(false);
+  const resolvingRef = useRef(false), copyId = useRef<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [ready, setReady] = useState(false);
   const [recovery, setRecovery] = useState<NoteDraft | null>(null);
@@ -58,41 +66,50 @@ export function NoteDocumentProvider({ note, initialCards, children }: { note: K
   }, []);
   useEffect(() => {
     let active = true;
-    let key: string;
-    try { key = noteDraftKey(note.id, window.sessionStorage); }
-    catch { key = `note:${note.id}:fallback`; }
-    const controller = new NoteAutosave(key, note.id, saveNote, (state) => {
-      if (!active) return;
-      setStatus(({ idle: 'Autosaves', dirty: 'Unsaved changes…', saving: 'Saving…', saved: 'Saved ✓', error: 'Save failed' })[state.status]);
-      setError(state.error ?? ''); setLocalError(state.localError ?? '');
-    }, () => {
-      if (active) setSavedAt(new Date().toISOString());
-      notifyKnowledgeChanged();
-    });
-    saver.current = controller;
-    void controller.readDraft().then((draft) => {
+    let cleanup = () => {};
+    const initialize = async () => {
+      let claim: { key: string; release: () => void };
+      try { claim = await claimNoteDraftKey(note.id, window.sessionStorage, navigator.locks); }
+      catch {
+        // A unique fallback prevents live tabs sharing drafts when storage is unavailable.
+        claim = { key: `note:${note.id}:fallback:${crypto.randomUUID()}`, release: () => {} };
+        if (active) setLocalError('Could not retain a tab identity for recovery. Keep this page open until saved.');
+      }
+      if (!active) { claim.release(); return; }
+      const controller = new NoteAutosave(claim.key, note.id, saveNote, (state) => {
+        if (!active) return;
+        setStatus(state.conflict ? 'Conflicting changes · draft kept' : ({ idle: 'Autosaves', dirty: 'Unsaved changes…', saving: 'Saving…', saved: 'Saved ✓', error: 'Save failed' })[state.status]);
+        setConflict(Boolean(state.conflict));
+        setError(state.error ?? ''); setLocalError(state.localError ?? '');
+      }, (version) => {
+        if (version) current.current = { ...current.current, version };
+        if (active) setSavedAt(new Date().toISOString());
+        notifyKnowledgeChanged();
+      });
+      saver.current = controller;
+      const automatic = () => { if (!recoveryRef.current) void controller.flush(false); };
+      const hide = () => { if (document.visibilityState === 'hidden') automatic(); };
+      const warn = (event: BeforeUnloadEvent) => { if (controller.hasPending()) { event.preventDefault(); event.returnValue = ''; } };
+      document.addEventListener('visibilitychange', hide);
+      window.addEventListener('online', automatic); window.addEventListener('pagehide', automatic); window.addEventListener('beforeunload', warn);
+      cleanup = () => {
+        controller.stop(); claim.release();
+        document.removeEventListener('visibilitychange', hide);
+        window.removeEventListener('online', automatic); window.removeEventListener('pagehide', automatic); window.removeEventListener('beforeunload', warn);
+      };
+      const draft = await controller.readDraft();
       if (!active) return;
       if (draft) { recoveryRef.current = draft; setRecovery(draft); setStatus('Unsaved browser draft found'); }
       else setStatus('Autosaves');
       readyRef.current = true; setReady(true);
-    });
-    const automatic = () => { if (!recoveryRef.current) void controller.flush(false); };
-    const hide = () => { if (document.visibilityState === 'hidden') automatic(); };
-    const warn = (event: BeforeUnloadEvent) => { if (controller.hasPending()) { event.preventDefault(); event.returnValue = ''; } };
-    document.addEventListener('visibilitychange', hide);
-    window.addEventListener('online', automatic);
-    window.addEventListener('pagehide', automatic);
-    window.addEventListener('beforeunload', warn);
-    return () => {
-      active = false; readyRef.current = false; controller.stop();
-      document.removeEventListener('visibilitychange', hide);
-      window.removeEventListener('online', automatic); window.removeEventListener('pagehide', automatic); window.removeEventListener('beforeunload', warn);
     };
+    void initialize();
+    return () => { active = false; readyRef.current = false; cleanup(); };
   }, [note.id]);
   const restoreDraft = () => {
     const draft = recoveryRef.current;
     if (!draft || !saver.current) return;
-    current.current = draft.note; setValue(draft.note); setTagText(draft.note.tags.join(', '));
+    current.current = draft.note; setValue(draft.note); setEditorEpoch((before) => before + 1); setTagText(draft.note.tags.join(', '));
     setFolderDraft({ value: draft.note.folder, base: note.folder });
     recoveryRef.current = null; setRecovery(null);
     saver.current.recover(draft);
@@ -109,10 +126,39 @@ export function NoteDocumentProvider({ note, initialCards, children }: { note: K
     } catch { setError('Could not discard the browser draft. Try again.'); }
   };
   const change = (patch: Partial<KnowledgeNote>) => {
-    if (!readyRef.current || recoveryRef.current || deletingRef.current) return;
+    if (!readyRef.current || recoveryRef.current || deletingRef.current || resolvingRef.current) return;
+    copyId.current = null;
     current.current = { ...current.current, folder: folderValue, ...patch };
     setValue(current.current);
     saver.current?.change(current.current);
+  };
+  const loadLatest = async () => {
+    if (resolvingRef.current) return;
+    resolvingRef.current = true; setResolving(true);
+    try {
+      const latest = await loadLatestNote(note.id);
+      if (!latest) { setError('The saved note was deleted. Keep your draft as a copy to recover it.'); return; }
+      const ids = latest.blocks.flatMap((block) => block.type === 'problem' ? [block.problemId] : []);
+      const rows = ids.length ? await loadNoteDraftCards(ids) : [];
+      await saver.current?.useSaved();
+      current.current = latest; setValue(latest); setEditorEpoch((before) => before + 1); setSavedAt(latest.updatedAt); setTagText(latest.tags.join(', '));
+      setFolderDraft({ value: latest.folder, base: note.folder });
+      setCards(Object.fromEntries(rows.map((card) => [card.id, card]))); setConflict(false); setError('');
+      notifyKnowledgeChanged();
+    } catch { setError('Could not load the latest note. Your draft is retained; try again.'); }
+    finally { resolvingRef.current = false; setResolving(false); }
+  };
+  const keepDraft = async () => {
+    if (resolvingRef.current) return;
+    resolvingRef.current = true; setResolving(true);
+    try {
+      copyId.current ??= crypto.randomUUID();
+      const result = await copyNoteDraft({ ...current.current, id: copyId.current });
+      if (!result.ok) { setError(result.error); return; }
+      await saver.current?.useSaved();
+      notifyKnowledgeChanged(); router.push(`/notes/${result.id}`); router.refresh();
+    } catch { setError('Could not finish keeping the copy. Your browser draft is retained; try again.'); }
+    finally { resolvingRef.current = false; setResolving(false); }
   };
   const actions: JournalEditorActions = {
     setTitle: (title) => change({ title }),
@@ -129,6 +175,7 @@ export function NoteDocumentProvider({ note, initialCards, children }: { note: K
     discoverCards: (discovered) => setCards((prev) => ({ ...prev, ...Object.fromEntries(discovered.map((card) => [card.id, card])) })),
   };
   const remove = async () => {
+    if (resolvingRef.current) return;
     if (!window.confirm('Delete this note? Links to it will become unresolved.')) return;
     setDeleting(true);
     deletingRef.current = true;
@@ -139,9 +186,9 @@ export function NoteDocumentProvider({ note, initialCards, children }: { note: K
       else { setError(result.error ?? 'Could not delete'); setDeleting(false); deletingRef.current = false; }
     } catch { setError('Could not delete the note. Try again.'); setDeleting(false); deletingRef.current = false; }
   };
-  return <NoteDocumentContext.Provider value={{ note: { ...value, folder: folderValue, updatedAt: savedAt }, tagText, knownTags, tagPrefix, cards, actions, status, error, deleting, ready, recovery, localError, restoreDraft, discardDraft, flush, remove,
+  return <NoteDocumentContext.Provider value={{ editorEpoch, note: { ...value, folder: folderValue, updatedAt: savedAt }, tagText, knownTags, tagPrefix, cards, actions, status, error, deleting, conflict, resolving, loadLatest, keepDraft, ready, recovery, localError, restoreDraft, discardDraft, flush, remove,
     changeTitle: (title: string) => change({ title }),
-    changeFolder: (folder: string) => { if (!readyRef.current || recoveryRef.current || deletingRef.current) return; setFolderDraft({ value: folder, base: note.folder }); change({ folder }); },
-    changeTags: (text: string) => { if (!readyRef.current || recoveryRef.current || deletingRef.current) return; setTagText(text); change({ tags: text.split(',').map((tag) => tag.trim()).filter(Boolean) }); },
+    changeFolder: (folder: string) => { if (!readyRef.current || recoveryRef.current || deletingRef.current || resolvingRef.current) return; setFolderDraft({ value: folder, base: note.folder }); change({ folder }); },
+    changeTags: (text: string) => { if (!readyRef.current || recoveryRef.current || deletingRef.current || resolvingRef.current) return; setTagText(text); change({ tags: text.split(',').map((tag) => tag.trim()).filter(Boolean) }); },
   }}>{children}</NoteDocumentContext.Provider>;
 }

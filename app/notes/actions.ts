@@ -1,9 +1,9 @@
 'use server';
 
-import { eq, like, or, sql } from 'drizzle-orm';
+import { and, eq, like, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/client';
 import { knowledgeFolders, knowledgeNotes } from '@/lib/db/schema';
-import { canonicalizeDocumentBlocks, getPinnedKnowledgeNoteIds, setKnowledgeNotePinned, pinWikiReferences } from '@/lib/knowledge-queries';
+import { canonicalizeDocumentBlocks, getPinnedKnowledgeNoteIds, setKnowledgeNotePinned, pinWikiReferences, getKnowledgeNote, knowledgeNoteVersion, getKnowledgeDocumentHeaders } from '@/lib/knowledge-queries';
 import { flushKnowledgeIndex } from '@/lib/knowledge-index';
 import { normalizeFolder, normalizeTags } from '@/lib/knowledge';
 import { validateBlocks } from '@/lib/journal';
@@ -39,23 +39,45 @@ export async function createNote(title = 'Untitled', folder = ''): Promise<{ ok:
   } catch { return { ok: false, error: 'Could not create the note.' }; }
 }
 
-export async function saveNote(input: { id: string; title: string; folder: string; tags: string[]; blocks: unknown }): Promise<{ ok: true } | { ok: false; error: string }> {
+export async function loadLatestNote(id: string) { return getKnowledgeNote(id); }
+
+export async function saveNote(input: { id: string; title: string; folder: string; tags: string[]; blocks: unknown; version?: string }): Promise<import('@/lib/note-autosave').NoteSaveResult> {
   if (typeof input.title !== 'string' || typeof input.folder !== 'string' || !Array.isArray(input.tags) || input.tags.some((tag) => typeof tag !== 'string')) return { ok: false, error: 'Invalid note metadata.' };
   const valid = validateBlocks(input.blocks);
   if (!valid.ok) return valid;
+  if (typeof input.version !== 'string' || !/^[a-f0-9]{32}$/.test(input.version)) return { ok: false, conflict: true, error: 'This draft has no current version. Load the latest note or keep your draft as a copy.' };
   try {
     const folder = normalizeFolder(input.folder);
-    const [existing] = await db.select({ title: knowledgeNotes.title }).from(knowledgeNotes).where(eq(knowledgeNotes.id, input.id));
-    if (existing && existing.title !== input.title.trim()) await pinWikiReferences([existing.title]);
+    const [existing] = await db.select({ title: knowledgeNotes.title, version: knowledgeNoteVersion }).from(knowledgeNotes).where(eq(knowledgeNotes.id, input.id));
+    if (!existing) return { ok: false, conflict: true, error: 'This note was deleted. You can keep your draft as a new note.' };
+    if (existing.version !== input.version) return { ok: false, conflict: true, error: 'This note changed elsewhere. Your draft has been kept.' };
+    const renameHeaders = existing.title !== input.title.trim() ? await getKnowledgeDocumentHeaders() : undefined;
     const blocks = await canonicalizeDocumentBlocks(valid.blocks);
     const updated = await db.transaction(async (tx) => {
       if (folder) await tx.insert(knowledgeFolders).values({ path: folder }).onConflictDoNothing();
-      return tx.update(knowledgeNotes).set({ title: input.title.trim().slice(0, 200) || 'Untitled', folder, tags: normalizeTags(input.tags), blocks, updatedAt: new Date() }).where(eq(knowledgeNotes.id, input.id)).returning({ id: knowledgeNotes.id });
+      return tx.update(knowledgeNotes).set({ title: input.title.trim().slice(0, 200) || 'Untitled', folder, tags: normalizeTags(input.tags), blocks, updatedAt: new Date() }).where(and(eq(knowledgeNotes.id, input.id), eq(knowledgeNoteVersion, input.version!))).returning({ version: knowledgeNoteVersion });
     });
-    if (!updated.length) return { ok: false, error: 'Note no longer exists.' };
+    if (!updated.length) return { ok: false, conflict: true, error: 'This note changed elsewhere or was deleted. Your draft has been kept.' };
+    if (renameHeaders) await pinWikiReferences([existing.title], renameHeaders);
     await flushKnowledgeIndex();
-    return { ok: true };
+    return { ok: true, version: updated[0].version };
   } catch (error) { return { ok: false, error: error instanceof Error && error.message.startsWith('Choose a folder path') ? error.message : 'Could not save the note. Try again.' }; }
+}
+
+/** Client-generated identity makes retrying a copy request safe after a lost response. */
+export async function copyNoteDraft(input: { id: string; title: string; folder: string; tags: string[]; blocks: unknown }) {
+  if (typeof input.id !== 'string' || !/^[a-f0-9-]{36}$/i.test(input.id) || typeof input.title !== 'string' || typeof input.folder !== 'string' || !Array.isArray(input.tags) || input.tags.some((tag) => typeof tag !== 'string')) return { ok: false as const, error: 'Invalid draft.' };
+  const valid = validateBlocks(input.blocks);
+  if (!valid.ok) return valid;
+  try {
+    const folder = normalizeFolder(input.folder), blocks = await canonicalizeDocumentBlocks(valid.blocks);
+    await db.transaction(async (tx) => {
+      if (folder) await tx.insert(knowledgeFolders).values({ path: folder }).onConflictDoNothing();
+      await tx.insert(knowledgeNotes).values({ id: input.id, title: `${input.title.trim().slice(0, 185) || 'Untitled'} (draft copy)`, folder, tags: normalizeTags(input.tags), blocks }).onConflictDoNothing();
+    });
+    await flushKnowledgeIndex(); revalidatePath('/notes', 'layout');
+    return { ok: true as const, id: input.id };
+  } catch { return { ok: false as const, error: 'Could not keep the draft as a copy. Your browser draft is retained; try again.' }; }
 }
 
 export async function deleteNote(id: string): Promise<{ ok: boolean; error?: string }> {

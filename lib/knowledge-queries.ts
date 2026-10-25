@@ -1,4 +1,4 @@
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import { db } from './db/client';
 import { journalEntries, knowledgeNotes, knowledgeFolders, knowledgeNotePins, problemSolutionNotes, studyUnits } from './db/schema';
 import { linkWikiMarkdown, type KnowledgeDocument } from './knowledge';
@@ -6,12 +6,15 @@ import { flushKnowledgeIndex, getKnowledgeHeaders, knowledgeSnapshot, readKnowle
 import type { JournalBlock } from './journal';
 
 export interface KnowledgeNote {
-  id: string; title: string; folder: string; tags: string[]; blocks: JournalBlock[]; updatedAt: string; createdAt?: string;
+  id: string; title: string; folder: string; tags: string[]; blocks: JournalBlock[]; updatedAt: string; createdAt?: string; version?: string;
 }
 
+/** Content fingerprint also detects folder moves/link normalization that do not touch updated_at. */
+export const knowledgeNoteVersion = sql<string>`md5(jsonb_build_array(${knowledgeNotes.title}, ${knowledgeNotes.folder}, ${knowledgeNotes.tags}, ${knowledgeNotes.blocks}, extract(epoch from ${knowledgeNotes.updatedAt}))::text)`;
+
 export async function getKnowledgeNote(id: string): Promise<KnowledgeNote | null> {
-  const [row] = await db.select().from(knowledgeNotes).where(eq(knowledgeNotes.id, id));
-  return row ? { ...row, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() } : null;
+  const [row] = await db.select({ note: knowledgeNotes, version: knowledgeNoteVersion }).from(knowledgeNotes).where(eq(knowledgeNotes.id, id));
+  return row ? { ...row.note, version: row.version, createdAt: row.note.createdAt.toISOString(), updatedAt: row.note.updatedAt.toISOString() } : null;
 }
 
 export async function getKnowledgeDocuments(): Promise<KnowledgeDocument[]> {
@@ -40,10 +43,10 @@ export async function getKnowledgeFolders(): Promise<string[]> {
 }
 
 /** Pin newly resolved and incoming wiki links before a create/rename changes title lookup. */
-export async function pinWikiReferences(targets?: string[]): Promise<void> {
+export async function pinWikiReferences(targets?: string[], documentsBeforeRename?: KnowledgeDocument[]): Promise<void> {
   const ids = await wikiSourceIds(targets);
   if (!ids.length) return;
-  const documents = await getKnowledgeHeaders();
+  const documents = documentsBeforeRename ?? await getKnowledgeHeaders();
   const sources = await readKnowledgeSources(db, ids);
   for (const { document, blocks: before } of sources) {
     const blocks = before.map((block) => block.type === 'text' ? { ...block, text: linkWikiMarkdown(block.text, documents) } : block);
