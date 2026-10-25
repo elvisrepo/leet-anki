@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { logout } from '@/app/actions';
+import { GlobalSearch } from './global-search';
 import { cn } from '@/lib/cn';
 
 const PRIMARY = [
@@ -102,6 +103,7 @@ export function Nav({ gateOn }: { gateOn: boolean }) {
         <div className="ml-auto hidden items-center gap-1 border-l border-panel-border pl-3 md:flex">
           {SECONDARY.map((link) => <Link key={link.href} href={link.href} title={link.label} aria-current={isActive(pathname, link.href) ? 'page' : undefined} className={cn('flex items-center gap-2 rounded-md p-2 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-accent lg:px-3', isActive(pathname, link.href) ? 'bg-white/10 text-white' : 'text-muted hover:bg-white/5 hover:text-slate-200')}><TabIcon name={link.icon} /><span className="sr-only lg:not-sr-only">{link.label}</span></Link>)}
         </div>
+        {pathname !== '/login' && <GlobalSearch />}
         {gateOn && (
           <form action={logout} className="ml-auto shrink-0 md:ml-2">
             <button

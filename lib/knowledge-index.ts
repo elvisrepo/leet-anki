@@ -1,4 +1,4 @@
-import { and, arrayOverlaps, eq, gt, inArray, isNull, like, or, sql } from 'drizzle-orm';
+import { and, arrayOverlaps, asc, desc, eq, gt, inArray, isNull, like, or, sql } from 'drizzle-orm';
 import { db } from './db/client';
 import { knowledgeDocumentIndex as catalog, knowledgeIndexDirty as dirty, knowledgeIndexState as state, knowledgeNotes, journalEntries, problemSolutionNotes, problems, studyUnits, studyResources } from './db/schema';
 import { blockSearchText, type KnowledgeDocument, type DocumentKind } from './knowledge';
@@ -115,6 +115,19 @@ export async function searchKnowledge(query: string): Promise<string[]> {
   const pattern = '%' + query.trim().toLocaleLowerCase().replace(/[\\%_]/g, '\\$&') + '%';
   const rows = await db.select({ id: catalog.id }).from(catalog).where(and(eq(catalog.deleted, false), like(catalog.normalizedText, pattern)));
   return rows.map((row) => row.id);
+}
+
+/** Bounded metadata/snippets for the global switcher; never returns document bodies or image bytes. */
+export async function searchKnowledgeResults(query: string): Promise<import('./global-search').GlobalSearchResult[]> {
+  await flushKnowledgeIndex();
+  const text = query.trim().toLocaleLowerCase();
+  const escaped = text.replace(/[\\%_]/g, '\\$&');
+  const rank = sql<number>`case when lower(${catalog.title}) = ${text} then 0 when lower(${catalog.title}) like ${escaped + '%'} then 1 when lower(${catalog.title}) like ${'%' + escaped + '%'} then 2 else 3 end`;
+  const rows = await db.select({ id: catalog.id, title: catalog.title, kind: catalog.kind, href: catalog.href, folder: catalog.folder, tags: catalog.tags,
+    snippet: sql<string>`substring(${catalog.searchText} from greatest(1, strpos(lower(${catalog.searchText}), ${text}) - 60) for 200)` })
+    .from(catalog).where(and(eq(catalog.deleted, false), text ? like(catalog.normalizedText, '%' + escaped + '%') : undefined))
+    .orderBy(...(text ? [rank] : []), desc(catalog.sourceUpdatedAt), asc(catalog.title), asc(catalog.id)).limit(text ? 20 : 8);
+  return rows.map((row) => ({ ...row, kind: row.kind as DocumentKind, snippet: row.snippet.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() }));
 }
 
 export async function wikiSourceIds(targets?: string[]): Promise<string[]> {
