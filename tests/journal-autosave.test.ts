@@ -53,4 +53,16 @@ describe('journal draft recovery', () => {
     expect(journalKey).not.toBe(noteKey);
     expect(documentDraftKey('journal', '1', storage)).toBe(journalKey);
   });
+  it('keeps journal metadata and new edits locally after a conflict without retrying the stale snapshot', async () => {
+    const value = { ...draft(), version: 'base-version' };
+    const save = vi.fn(async () => ({ ok: false as const, conflict: true, error: 'Entry changed elsewhere' }));
+    const controller = editor(value, save); controller.change(value); await controller.flush();
+    const latest = { ...value, title: 'Retain my work', tags: ['unmerged'], pinned: false };
+    controller.change(latest); await controller.flush(false); await controller.flush(); controller.stop();
+    expect(save).toHaveBeenCalledOnce();
+    const reopened = editor(value, save);
+    expect((await reopened.readDraft())?.note).toEqual(latest);
+    await controller.useSaved(); expect(await controller.readDraft()).toBeUndefined();
+  });
+
 });

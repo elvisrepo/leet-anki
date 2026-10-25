@@ -1272,6 +1272,9 @@ export async function listJournalEntries(): Promise<JournalEntryListItem[]> {
   }));
 }
 
+/** Includes organization and link rewrites, even when updated_at is unchanged. */
+export const journalEntryVersion = sql<string>`md5(jsonb_build_array(${journalEntries.entryDate}, ${journalEntries.title}, ${journalEntries.tags}, ${journalEntries.pinned}, ${journalEntries.blocks}, extract(epoch from ${journalEntries.updatedAt}))::text)`;
+
 export interface JournalEntry {
   id: number;
   entryDate: string;
@@ -1280,14 +1283,14 @@ export interface JournalEntry {
   pinned: boolean;
   blocks: JournalBlock[];
   updatedAt: string;
+  version?: string;
 }
 
 export async function getJournalEntry(id: number): Promise<JournalEntry | null> {
-  const [row] = await db.select().from(journalEntries).where(eq(journalEntries.id, id));
+  const [row] = await db.select({ entry: journalEntries, version: journalEntryVersion }).from(journalEntries).where(eq(journalEntries.id, id));
   if (!row) return null;
-  const validated = validateBlocks(row.blocks);
-  return { id: row.id, entryDate: row.entryDate, title: row.title, tags: row.tags, pinned: row.pinned,
-    blocks: validated.ok ? validated.blocks : [], updatedAt: row.updatedAt.toISOString() };
+  const value = row.entry, validated = validateBlocks(value.blocks);
+  return { id: value.id, entryDate: value.entryDate, title: value.title, tags: value.tags, pinned: value.pinned, blocks: validated.ok ? validated.blocks : [], updatedAt: value.updatedAt.toISOString(), version: row.version };
 }
 
 /** Organization is independent of the body autosave, so pin/tag edits cannot overwrite content. */
@@ -1317,27 +1320,48 @@ export async function createJournalEntry(input: {
   return row.id;
 }
 
-export async function saveJournalEntry(
-  id: number,
-  input: { title: string | null; blocks: JournalBlock[]; tags?: string[]; pinned?: boolean },
-): Promise<boolean> {
+interface JournalSnapshot { title: string | null; blocks: JournalBlock[]; tags?: string[]; pinned?: boolean }
+/** Body-only internal callers preserve organization; editors must use the versioned path. */
+export async function saveJournalEntry(id: number, input: JournalSnapshot): Promise<boolean> {
+  return (await writeJournalEntry(id, input)) !== null;
+}
+export async function saveJournalEntryVersioned(id: number, input: JournalSnapshot, version: string): Promise<string | null> {
+  return writeJournalEntry(id, input, version);
+}
+async function writeJournalEntry(id: number, input: JournalSnapshot, version?: string): Promise<string | null> {
   input = { ...input, blocks: await canonicalizeDocumentBlocks(input.blocks) };
-  const [existing] = await db
-    .select({ blocks: journalEntries.blocks })
-    .from(journalEntries)
-    .where(eq(journalEntries.id, id));
-  const rows = await db
-    .update(journalEntries)
+  const [existing] = await db.select({ blocks: journalEntries.blocks }).from(journalEntries).where(eq(journalEntries.id, id));
+  const rows = await db.update(journalEntries)
     .set({ title: input.title, blocks: input.blocks, ...(input.tags !== undefined ? { tags: normalizeTags(input.tags) } : {}), ...(input.pinned !== undefined ? { pinned: input.pinned } : {}), updatedAt: new Date() })
-    .where(eq(journalEntries.id, id))
-    .returning({ id: journalEntries.id });
-  if (rows.length > 0 && existing) {
-    const before = imageAssetIds(existing.blocks);
-    const after = imageAssetIds(input.blocks);
+    .where(and(eq(journalEntries.id, id), version === undefined ? undefined : eq(journalEntryVersion, version)))
+    .returning({ version: journalEntryVersion });
+  if (!rows.length) return null;
+  if (existing) {
+    const before = imageAssetIds(existing.blocks), after = imageAssetIds(input.blocks);
     if ([...before].some((assetId) => !after.has(assetId))) await deleteOrphanJournalAssets();
   }
   await flushKnowledgeIndex();
-  return rows.length > 0;
+  return rows[0].version;
+}
+
+/** Reserve an existing sequence value before copying; retrying a lost reservation only leaves a harmless gap. */
+export async function reserveJournalDraftCopyId(): Promise<number> {
+  const rows = await db.execute<{ id: number }>(sql`select nextval(pg_get_serial_sequence('journal_entries', 'id'))::int as id`);
+  return rows[0].id;
+}
+export async function copyJournalDraft(id: number, input: { entryDate: string; title: string | null; tags: string[]; pinned: boolean; blocks: JournalBlock[] }): Promise<boolean> {
+  const blocks = await canonicalizeDocumentBlocks(input.blocks);
+  const values = { ...input, id, blocks, tags: normalizeTags(input.tags) };
+  await db.insert(journalEntries).values(values).onConflictDoNothing();
+  // SQL structural equality ignores JSON object key ordering and detects changed copies.
+  const [existing] = await db.select({ id: journalEntries.id }).from(journalEntries).where(and(
+    eq(journalEntries.id, id), eq(journalEntries.entryDate, values.entryDate),
+    sql`${journalEntries.title} is not distinct from ${values.title}`,
+    eq(journalEntries.pinned, values.pinned), eq(journalEntries.tags, values.tags), eq(journalEntries.blocks, values.blocks),
+  ));
+  if (!existing) return false;
+  await flushKnowledgeIndex();
+  return true;
 }
 
 export interface JournalEntryByDate {
@@ -1364,15 +1388,19 @@ export async function appendQuickJournalText(
   entryDate: string,
   text: string,
 ): Promise<{ id: number; created: boolean } | null> {
-  const existing = await getJournalEntryByDate(entryDate);
-  if (existing) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const target = await getJournalEntryByDate(entryDate);
+    if (!target) {
+      const id = await createJournalEntry({ entryDate, title: null, blocks: [newTextBlock(text)] });
+      return { id, created: true };
+    }
+    const existing = await getJournalEntry(target.id);
+    if (!existing) continue;
     const validated = validateBlocks([...existing.blocks, newTextBlock(text)]);
     if (!validated.ok) return null;
-    await saveJournalEntry(existing.id, { title: existing.title, blocks: validated.blocks });
-    return { id: existing.id, created: false };
+    if (await saveJournalEntryVersioned(existing.id, { title: existing.title, blocks: validated.blocks }, existing.version!)) return { id: existing.id, created: false };
   }
-  const id = await createJournalEntry({ entryDate, title: null, blocks: [newTextBlock(text)] });
-  return { id, created: true };
+  return null;
 }
 
 export async function deleteJournalEntry(id: number): Promise<void> {

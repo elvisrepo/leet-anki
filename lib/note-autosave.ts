@@ -30,7 +30,10 @@ export function documentDraftKey(kind: 'note' | 'journal' | 'study', id: string,
 
 /** Duplicating a tab clones sessionStorage. Claim its key so live tabs cannot share a draft. */
 export async function claimNoteDraftKey(id: string, storage: Pick<Storage, 'getItem' | 'setItem'>, locks?: Pick<LockManager, 'request'>) {
-  let key = noteDraftKey(id, storage);
+  return claimDocumentDraftKey('note', id, storage, locks);
+}
+export async function claimDocumentDraftKey(kind: 'note' | 'journal' | 'study', id: string, storage: Pick<Storage, 'getItem' | 'setItem'>, locks?: Pick<LockManager, 'request'>) {
+  let key = documentDraftKey(kind, id, storage);
   if (!locks) return { key, release: () => {} };
   for (let attempt = 0; attempt < 3; attempt++) {
     let release!: () => void;
@@ -43,7 +46,7 @@ export async function claimNoteDraftKey(id: string, storage: Pick<Storage, 'getI
     });
     if (acquired) return { key, release };
     storage.setItem('leetanki:note-draft-tab', crypto.randomUUID());
-    key = noteDraftKey(id, storage);
+    key = documentDraftKey(kind, id, storage);
   }
   throw new Error('Could not claim a separate browser draft');
 }

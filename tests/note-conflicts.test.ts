@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { NoteAutosave, claimNoteDraftKey, type NoteSaveResult } from '../lib/note-autosave';
+import { NoteAutosave, claimDocumentDraftKey, type NoteSaveResult } from '../lib/note-autosave';
 import type { KnowledgeNote } from '../lib/knowledge-queries';
 const controllers: NoteAutosave[] = [];
 afterEach(() => controllers.splice(0).forEach((controller) => controller.stop()));
@@ -29,7 +29,7 @@ describe('note save conflict handling', () => {
     expect(save.mock.calls[1][0]).toMatchObject({ title: 'Typed during save', version: 'next' });
     expect((await controller.readDraft())?.note).toMatchObject({ title: 'Typed during save', version: 'next' });
   });
-  it('gives duplicated tabs separate draft keys while preserving the original key for reload recovery', async () => {
+  it.each(['note', 'journal'] as const)('gives duplicated %s tabs separate draft keys while preserving reload recovery', async (kind) => {
     const held = new Set<string>();
     const locks = { request: async (name: string, _options: unknown, callback: (lock: object | null) => Promise<void>) => {
       if (held.has(name)) return callback(null);
@@ -41,12 +41,12 @@ describe('note save conflict handling', () => {
       return { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); } };
     };
     const original = makeStorage(), duplicate = makeStorage();
-    const first = await claimNoteDraftKey('same-note', original, locks);
-    const second = await claimNoteDraftKey('same-note', duplicate, locks);
-    expect(first.key).toBe('note:same-note:cloned-tab'); expect(second.key).not.toBe(first.key);
+    const first = await claimDocumentDraftKey(kind, 'same-note', original, locks);
+    const second = await claimDocumentDraftKey(kind, 'same-note', duplicate, locks);
+    expect(first.key).toBe(`${kind}:same-note:cloned-tab`); expect(second.key).not.toBe(first.key);
     first.release(); second.release();
     await vi.waitFor(() => expect(held.size).toBe(0));
-    const reloaded = await claimNoteDraftKey('same-note', original, locks);
+    const reloaded = await claimDocumentDraftKey(kind, 'same-note', original, locks);
     expect(reloaded.key).toBe(first.key); reloaded.release();
   });
 

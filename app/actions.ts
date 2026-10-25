@@ -38,7 +38,10 @@ import {
   getSettings,
   saveDesignBoard,
   saveProblemCode,
-  saveJournalEntry,
+  saveJournalEntryVersioned,
+  getJournalEntry,
+  reserveJournalDraftCopyId,
+  copyJournalDraft,
   saveProblemDescription,
   snapshotBoardForAttempt,
   type ProblemCard,
@@ -566,7 +569,7 @@ export async function quickWriteEntry(input: { text: string }): Promise<QuickWri
   }
 }
 
-export type SaveEntryResult = { ok: true } | { ok: false; error: string };
+export type SaveEntryResult = import('@/lib/note-autosave').NoteSaveResult;
 
 export async function saveEntry(input: {
   id: number;
@@ -574,6 +577,7 @@ export async function saveEntry(input: {
   blocks: unknown;
   tags?: string[];
   pinned?: boolean;
+  version?: string;
 }): Promise<SaveEntryResult> {
   if (!Number.isInteger(input.id) || input.id <= 0) {
     return { ok: false, error: 'Invalid entry id' };
@@ -586,13 +590,34 @@ export async function saveEntry(input: {
   const title = rawTitle ? rawTitle.slice(0, 200) : null;
 
   try {
-    const found = await saveJournalEntry(input.id, { title, blocks: validated.blocks, tags: input.tags, pinned: input.pinned });
-    if (!found) return { ok: false, error: 'Entry not found' };
-    return { ok: true };
+    if (typeof input.version !== 'string' || !/^[a-f0-9]{32}$/.test(input.version)) return { ok: false, conflict: true, error: 'This draft has no current version. Load the latest entry or keep your draft as a copy.' };
+    const version = await saveJournalEntryVersioned(input.id, { title, blocks: validated.blocks, tags: input.tags, pinned: input.pinned }, input.version);
+    if (!version) return { ok: false, conflict: true, error: 'This entry changed elsewhere or was deleted. Your draft has been kept.' };
+    return { ok: true, version };
   } catch (error) {
     console.error('saveEntry failed', error);
     return { ok: false, error: 'Could not save the entry. Try again.' };
   }
+}
+
+export async function loadLatestJournalEntry(id: number) {
+  if (!Number.isSafeInteger(id) || id <= 0) return null;
+  return getJournalEntry(id);
+}
+export async function reserveJournalCopy(): Promise<CreateEntryResult> {
+  try { return { ok: true, id: await reserveJournalDraftCopyId() }; }
+  catch { return { ok: false, error: 'Could not prepare a draft copy. Your browser draft is retained; try again.' }; }
+}
+export async function copyEntryDraft(input: { id: number; entryDate: string; title: string; tags: string[]; pinned: boolean; blocks: unknown }): Promise<CreateEntryResult> {
+  if (!Number.isSafeInteger(input.id) || input.id <= 0 || input.id > 2147483647 || typeof input.entryDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(input.entryDate) || typeof input.title !== 'string' || !Array.isArray(input.tags) || input.tags.length > 30 || input.tags.some((tag) => typeof tag !== 'string' || tag.length > 50) || typeof input.pinned !== 'boolean') return { ok: false, error: 'Invalid journal draft.' };
+  const valid = validateBlocks(input.blocks);
+  if (!valid.ok) return valid;
+  try {
+    const copied = await copyJournalDraft(input.id, { entryDate: input.entryDate, title: `${input.title.trim().slice(0, 185) || 'Untitled'} (draft copy)`, tags: input.tags, pinned: input.pinned, blocks: valid.blocks });
+    if (!copied) return { ok: false, error: 'The draft copy has changed. Your browser draft is retained.' };
+    revalidatePath('/journal', 'layout');
+    return { ok: true, id: input.id };
+  } catch { return { ok: false, error: 'Could not keep the draft as a copy. Your browser draft is retained; try again.' }; }
 }
 
 export async function deleteEntry(id: number): Promise<void> {

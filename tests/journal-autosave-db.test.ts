@@ -10,7 +10,7 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('journal snapshot saves in a
     try {
       id = await createJournalEntry({ entryDate: '2026-10-24', title: 'Before', blocks: [] });
       const blocks = [newTextBlock('Recovered entry body')];
-      expect(await saveEntry({ id, title: 'Recovered', blocks, tags: ['reflection'], pinned: true })).toEqual({ ok: true });
+      expect(await saveEntry({ id, title: 'Recovered', blocks, tags: ['reflection'], pinned: true, version: (await getJournalEntry(id))!.version })).toMatchObject({ ok: true, version: expect.any(String) });
       expect(await getJournalEntry(id)).toMatchObject({ title: 'Recovered', blocks, tags: ['reflection'], pinned: true });
       expect((await saveEntry({ id, title: 'Invalid', blocks, tags: ['x'.repeat(51)], pinned: false })).ok).toBe(false);
       expect(await getJournalEntry(id)).toMatchObject({ title: 'Recovered', tags: ['reflection'], pinned: true });
