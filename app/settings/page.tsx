@@ -1,5 +1,6 @@
 import { DbBackup } from '@/components/db-backup';
 import { ImportExport } from '@/components/import-export';
+import { MarkdownExportSettings } from '@/components/markdown-export';
 import { SettingsForm } from '@/components/settings-form';
 import { SettingsWorkspace } from '@/components/settings-workspace';
 import { SettingsInsights } from '@/components/settings-insights';
@@ -25,6 +26,7 @@ export default async function SettingsPage() {
             <h2 className="text-xl font-semibold text-white">Backups & data</h2>
             <p className="mt-1.5 text-sm text-muted">Take a copy of your work, or restore from a saved backup.</p>
           </div>
+          <MarkdownExportSettings />
           <ImportExport />
           <details className="group rounded-xl border border-panel-border bg-panel">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-5 outline-none focus-visible:ring-2 focus-visible:ring-accent sm:p-6">
