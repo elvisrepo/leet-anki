@@ -65,3 +65,9 @@ The reader operates on the PDF's existing text layer; no OCR service is added. R
 - [File storage](../../lib/study-storage.ts), [upload](../../app/api/study/pdf/route.ts), [file serving](../../app/api/study/pdf/[id]/route.ts)
 - [Backup validation](../../lib/study-backup.ts), [file staging/restore](../../lib/study-backup-storage.ts), [import endpoint](../../app/api/import/route.ts)
 - [EmbedPDF upstream](https://github.com/embedpdf/embed-pdf-viewer), [YouTube Player API](https://developers.google.com/youtube/iframe_api_reference)
+
+## Recoverable note drafts
+
+Chapter and lesson notes reuse `DocumentAutosave` and `idb-keyval`, with per-tab IndexedDB keys `study:<unit-id>:<tab-id>`. Each snapshot contains the blocks and tags together, including complete embedded Excalidraw scenes and source citations. Saves debounce for 900 ms; failed requests retain the latest snapshot and offer Retry save. Online and visibility events retry pending work. Reloading the same tab offers Restore draft or Use saved notes before editing or inserting quotations. Restoring updates the live context sidebar and loads linked problem cards. Recovered drafts stay local until Save recovered draft or another edit; chapter navigation does not silently save them. Successful intentional deletion clears the current chapter draft.
+
+Local drafts supplement server saves and portable backups. Clearing browser data removes them; image asset references still depend on server storage. PDF annotations and reading/playback positions keep their existing independent save paths. Cross-tab server conflict detection is separate work.
