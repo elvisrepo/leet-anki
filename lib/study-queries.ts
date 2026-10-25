@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { db } from './db/client';
 import { studyResources, studyUnits, studyAnnotations } from './db/schema';
@@ -7,9 +7,9 @@ import { flushKnowledgeIndex } from './knowledge-index';
 import { normalizeTags } from './knowledge';
 import { MAX_PDF_BYTES, orderedStudyUnits, safeSourceUrl, youtubeId, youtubePlaylistId, type StudyKind, type StudyResource, type StudyUnit, type StudyAnnotation } from './study';
 import { validateBlocks } from './journal';
-const resourceDto = (row: typeof studyResources.$inferSelect): StudyResource => ({ ...row, createdAt: row.createdAt.toISOString() });
-const unitDto = (row: typeof studyUnits.$inferSelect): StudyUnit => ({ ...row, updatedAt: row.updatedAt.toISOString() });
-export async function listStudyResources() { return (await db.select().from(studyResources).orderBy(asc(studyResources.topic), asc(studyResources.title))).map(resourceDto); }
+const resourceDto = (row: typeof studyResources.$inferSelect): StudyResource => ({ ...row, createdAt: row.createdAt.toISOString(), deletedAt: row.deletedAt?.toISOString() ?? null });
+const unitDto = (row: typeof studyUnits.$inferSelect): StudyUnit => ({ ...row, updatedAt: row.updatedAt.toISOString(), deletedAt: row.deletedAt?.toISOString() ?? null });
+export async function listStudyResources() { return (await db.select().from(studyResources).where(isNull(studyResources.deletedAt)).orderBy(asc(studyResources.topic), asc(studyResources.title))).map(resourceDto); }
 /** One resume target per material, using saved chapter identity and small metadata only. */
 export async function getStudyResumeTargets(limit?: number) {
   const targets = db.selectDistinctOn([studyUnits.resourceId], {
@@ -20,24 +20,39 @@ export async function getStudyResumeTargets(limit?: number) {
     updatedAt: studyUnits.updatedAt,
     hasOpened: sql<boolean>`coalesce(${studyUnits.id} = ${studyResources.lastUnitId}, false)`.as('has_opened'),
   }).from(studyResources).innerJoin(studyUnits, eq(studyUnits.resourceId, studyResources.id))
+    .where(and(isNull(studyResources.deletedAt), isNull(studyUnits.deletedAt)))
     .orderBy(asc(studyUnits.resourceId), sql`case when ${studyUnits.id} = ${studyResources.lastUnitId} then 0 else 1 end`, asc(studyUnits.sortOrder), asc(studyUnits.id)).as('resume_targets');
   const query = db.select().from(targets).orderBy(desc(targets.updatedAt), asc(targets.resourceId));
   const rows = await (limit === undefined ? query : query.limit(Math.max(0, Math.floor(limit))));
   return rows.map((row) => ({ ...row, updatedAt: row.updatedAt.toISOString() }));
 }
 export async function getRecentStudyMaterials(limit = 3) { return getStudyResumeTargets(Math.max(0, Math.min(10, Math.floor(limit)))); }
-export async function getStudyResource(id: string) { const [row] = await db.select().from(studyResources).where(eq(studyResources.id, id)); return row ? resourceDto(row) : null; }
+export async function getStudyResource(id: string) { const [row] = await db.select().from(studyResources).where(and(eq(studyResources.id, id), isNull(studyResources.deletedAt))); return row ? resourceDto(row) : null; }
 export async function listStudyUnits(resourceId: string) {
-  const rows = await db.select({ id: studyUnits.id, resourceId: studyUnits.resourceId, parentId: studyUnits.parentId, title: studyUnits.title, sortOrder: studyUnits.sortOrder, pageStart: studyUnits.pageStart, pageEnd: studyUnits.pageEnd, sourceUrl: studyUnits.sourceUrl, lastPage: studyUnits.lastPage, lastSeconds: studyUnits.lastSeconds, lastVideoId: studyUnits.lastVideoId, completed: studyUnits.completed, tags: studyUnits.tags, updatedAt: studyUnits.updatedAt }).from(studyUnits).where(eq(studyUnits.resourceId, resourceId)).orderBy(asc(studyUnits.sortOrder));
+  const rows = await db.select({ id: studyUnits.id, resourceId: studyUnits.resourceId, parentId: studyUnits.parentId, title: studyUnits.title, sortOrder: studyUnits.sortOrder, pageStart: studyUnits.pageStart, pageEnd: studyUnits.pageEnd, sourceUrl: studyUnits.sourceUrl, lastPage: studyUnits.lastPage, lastSeconds: studyUnits.lastSeconds, lastVideoId: studyUnits.lastVideoId, completed: studyUnits.completed, tags: studyUnits.tags, updatedAt: studyUnits.updatedAt }).from(studyUnits).innerJoin(studyResources, eq(studyResources.id, studyUnits.resourceId)).where(and(eq(studyUnits.resourceId, resourceId), isNull(studyUnits.deletedAt), isNull(studyResources.deletedAt))).orderBy(asc(studyUnits.sortOrder));
   return rows.map((row) => ({ ...row, updatedAt: row.updatedAt.toISOString() }));
 }
 /** Reading position/completion touch updated_at; only editable note content participates. */
-export const studyNoteVersion = sql<string>`md5(jsonb_build_array(${studyUnits.blocks}, ${studyUnits.tags})::text)`;
+export const studyNoteVersion = sql<string>`md5(jsonb_build_array(${studyUnits.blocks}, ${studyUnits.tags}, ${studyUnits.noteRevision})::text)`;
 export async function getStudyUnit(id: string, resourceId?: string): Promise<StudyUnit | null> {
-  const [row] = await db.select({ unit: studyUnits, version: studyNoteVersion }).from(studyUnits).where(and(eq(studyUnits.id, id), resourceId ? eq(studyUnits.resourceId, resourceId) : undefined));
+  const [row] = await db.select({ unit: studyUnits, version: studyNoteVersion }).from(studyUnits).innerJoin(studyResources, eq(studyResources.id, studyUnits.resourceId)).where(and(eq(studyUnits.id, id), isNull(studyUnits.deletedAt), isNull(studyResources.deletedAt), resourceId ? eq(studyUnits.resourceId, resourceId) : undefined));
   return row ? { ...unitDto(row.unit), version: row.version } : null;
 }
-export async function listStudyAnnotations(resourceId: string): Promise<StudyAnnotation[]> { return (await db.select().from(studyAnnotations).where(eq(studyAnnotations.resourceId, resourceId)).orderBy(asc(studyAnnotations.page), asc(studyAnnotations.createdAt))).map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })); }
+export async function listStudyAnnotations(resourceId: string): Promise<StudyAnnotation[]> {
+  const rows = await db.select({ annotation: studyAnnotations }).from(studyAnnotations).innerJoin(studyUnits, eq(studyUnits.id, studyAnnotations.unitId)).innerJoin(studyResources, eq(studyResources.id, studyUnits.resourceId))
+    .where(and(eq(studyAnnotations.resourceId, resourceId), isNull(studyUnits.deletedAt), isNull(studyResources.deletedAt))).orderBy(asc(studyAnnotations.page), asc(studyAnnotations.createdAt));
+  return rows.map(({ annotation }) => ({ ...annotation, createdAt: annotation.createdAt.toISOString() }));
+}
+type StudyTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+/** Serialize material mutations with Trash/restore; always lock material before its chapters. */
+export async function withActiveStudyResource<T>(id: string, action: (tx: StudyTransaction) => Promise<T>): Promise<T> {
+  return db.transaction(async (tx) => {
+    const [resource] = await tx.select({ id: studyResources.id }).from(studyResources).where(and(eq(studyResources.id, id), isNull(studyResources.deletedAt))).for('update');
+    if (!resource) throw new Error('Material no longer exists');
+    return action(tx);
+  });
+}
+
 export async function createStudyResource(input: { title: string; topic?: string; kind: StudyKind; sourceUrl?: string; fileName?: string; byteSize?: number }) {
   const title = input.title.trim(); if (!title || title.length > 200) throw new Error('Choose a title up to 200 characters');
   if (!['pdf', 'youtube', 'external'].includes(input.kind)) throw new Error('Invalid material type');
@@ -56,7 +71,12 @@ export async function saveStudyBlocks(id: string, input: { blocks: unknown; tags
   const valid = validateBlocks(input.blocks); if (!valid.ok) throw new Error(valid.error);
   if (!Array.isArray(input.tags) || input.tags.some((tag) => typeof tag !== 'string')) throw new Error('Invalid tags');
   const blocks = await canonicalizeDocumentBlocks(valid.blocks);
-  const rows = await db.update(studyUnits).set({ blocks, tags: normalizeTags(input.tags), updatedAt: new Date() }).where(and(eq(studyUnits.id, id), version === undefined ? undefined : eq(studyNoteVersion, version))).returning({ version: studyNoteVersion });
+  const unit = await getStudyUnit(id);
+  if (!unit) { if (version !== undefined) return null; throw new Error('Study notes no longer exist'); }
+  let rows;
+  try {
+    rows = await withActiveStudyResource(unit.resourceId, async (tx) => await tx.update(studyUnits).set({ blocks, tags: normalizeTags(input.tags), updatedAt: new Date() }).where(and(eq(studyUnits.id, id), isNull(studyUnits.deletedAt), version === undefined ? undefined : eq(studyNoteVersion, version))).returning({ version: studyNoteVersion }));
+  } catch (error) { if (version !== undefined && error instanceof Error && error.message === 'Material no longer exists') return null; throw error; }
   if (!rows.length) { if (version !== undefined) return null; throw new Error('Study notes no longer exist'); }
   await flushKnowledgeIndex(); return rows[0].version;
 }
@@ -80,15 +100,18 @@ export async function editStudyUnit(resourceId: string, input: { id?: string; ti
   if (before && before.title !== title) await pinWikiReferences([`${resource.title} · ${before.title}`]);
   const values = { title, parentId: input.parentId, pageStart: input.pageStart, pageEnd: input.pageEnd, sourceUrl, updatedAt: new Date() };
   const id = input.id ?? randomUUID();
-  if (input.id) await db.update(studyUnits).set(values).where(and(eq(studyUnits.id, id), eq(studyUnits.resourceId, resourceId)));
-  else await db.insert(studyUnits).values({ ...values, id, resourceId, sortOrder: Math.max(0, ...units.map((unit) => unit.sortOrder)) + 1 });
+  await withActiveStudyResource(resourceId, async (tx) => {
+    if (input.parentId) { const [parent] = await tx.select({ id: studyUnits.id }).from(studyUnits).where(and(eq(studyUnits.id, input.parentId), eq(studyUnits.resourceId, resourceId), isNull(studyUnits.deletedAt))); if (!parent) throw new Error('Restore the parent chapter first'); }
+    if (input.id) { const rows = await tx.update(studyUnits).set(values).where(and(eq(studyUnits.id, id), eq(studyUnits.resourceId, resourceId), isNull(studyUnits.deletedAt))).returning({ id: studyUnits.id }); if (!rows.length) throw new Error('Chapter no longer exists'); }
+    else await tx.insert(studyUnits).values({ ...values, id, resourceId, sortOrder: Math.max(0, ...units.map((unit) => unit.sortOrder)) + 1 });
+  });
   await flushKnowledgeIndex(); return id;
 }
 export async function initializeStudyPdf(resourceId: string, pageCount: number, outline: { title: string; page: number; parent: number | null }[]) {
   if (!Number.isSafeInteger(pageCount) || pageCount < 1 || pageCount > 100000 || !Array.isArray(outline) || outline.length > 1000) throw new Error('Invalid PDF outline');
   await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${resourceId}, 1))`);
-    const [resource] = await tx.select().from(studyResources).where(eq(studyResources.id, resourceId));
+    const [resource] = await tx.select().from(studyResources).where(and(eq(studyResources.id, resourceId), isNull(studyResources.deletedAt))).for('update');
     if (!resource || resource.kind !== 'pdf') throw new Error('PDF not found');
     if (resource.outlineImported) return;
     const existing = await tx.select({ id: studyUnits.id }).from(studyUnits).where(eq(studyUnits.resourceId, resourceId));

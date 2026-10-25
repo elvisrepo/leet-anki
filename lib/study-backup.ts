@@ -12,6 +12,7 @@ export function validateStudyBackup(input: unknown, imageAssets: unknown, pdfSiz
   for (const row of input.resources) {
     if (!record(row) || !id(row.id) || resources.has(row.id)) { fail('invalid or duplicate material id'); continue; }
     resources.set(row.id, row);
+    if (row.deletedAt !== undefined && row.deletedAt !== null && !timestamp(row.deletedAt)) fail('invalid material Trash timestamp');
     if (typeof row.title !== 'string' || !row.title.trim() || row.title.length > 200 || typeof row.topic !== 'string' || row.topic.length > 100 || !['pdf', 'youtube', 'external'].includes(String(row.kind)) || !timestamp(row.createdAt) || typeof row.outlineImported !== 'boolean' || (row.pageCount !== null && !positive(row.pageCount))) fail('invalid material metadata');
     if (row.kind === 'pdf') {
       if (pdfSizes !== undefined) {
@@ -34,6 +35,8 @@ export function validateStudyBackup(input: unknown, imageAssets: unknown, pdfSiz
   for (const row of input.units) {
     if (!record(row) || !id(row.id) || units.has(row.id)) { fail('invalid or duplicate chapter id'); continue; }
     units.set(row.id, row);
+    if (row.deletedAt !== undefined && row.deletedAt !== null && !timestamp(row.deletedAt)) fail('invalid chapter Trash timestamp');
+    if (row.noteRevision !== undefined && (!Number.isSafeInteger(row.noteRevision) || Number(row.noteRevision) < 0 || Number(row.noteRevision) > 2147483647)) fail('invalid chapter note revision');
     const resource = resources.get(String(row.resourceId));
     if (row.lastVideoId !== undefined && row.lastVideoId !== null && (typeof row.lastVideoId !== 'string' || !/^[\w-]{11}$/.test(row.lastVideoId))) fail('invalid saved video id');
     if (!resource || typeof row.title !== 'string' || !row.title.trim() || row.title.length > 200 || !Number.isSafeInteger(row.sortOrder) || typeof row.completed !== 'boolean' || !positive(row.lastPage) || !Number.isSafeInteger(row.lastSeconds) || Number(row.lastSeconds) < 0 || !timestamp(row.updatedAt)) fail('invalid chapter metadata');
@@ -43,9 +46,10 @@ export function validateStudyBackup(input: unknown, imageAssets: unknown, pdfSiz
     const valid = validateBlocks(row.blocks); if (!valid.ok) fail(valid.error); else for (const block of valid.blocks) if (block.type === 'image' && (!record(imageAssets) || !record(imageAssets[String(block.assetId)]))) fail('notes reference a missing image asset');
   }
   for (const row of units.values()) if (row.parentId !== null && (!units.has(String(row.parentId)) || units.get(String(row.parentId))?.resourceId !== row.resourceId)) fail('invalid chapter parent');
+  for (const row of units.values()) if (!row.deletedAt && row.parentId !== null && units.get(String(row.parentId))?.deletedAt) fail('active chapter has a trashed parent');
   const typed = [...units.values()] as unknown as StudyBackup['units'];
   if (orderedStudyUnits(typed).length !== typed.length) fail('chapter hierarchy contains a cycle');
-  for (const [resourceId, resource] of resources) { if (!typed.some((unit) => unit.resourceId === resourceId)) fail('each material needs at least one notes document'); if (resource.lastUnitId != null && units.get(String(resource.lastUnitId))?.resourceId !== resourceId) fail('invalid last chapter reference'); }
+  for (const [resourceId, resource] of resources) { if (!typed.some((unit) => unit.resourceId === resourceId && !unit.deletedAt)) fail('each material needs at least one notes document'); if (resource.lastUnitId != null && units.get(String(resource.lastUnitId))?.resourceId !== resourceId) fail('invalid last chapter reference'); }
   for (const row of input.annotations) {
     if (!record(row) || typeof row.id !== 'string' || !/^[\w-]{1,100}$/.test(row.id) || annotations.has(row.id)) { fail('invalid or duplicate annotation id'); continue; }
     annotations.add(row.id);

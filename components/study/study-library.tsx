@@ -32,7 +32,7 @@ export function StudyLibrary({ resources, targets }: { resources: StudyResource[
   return <div className="mx-auto max-w-6xl space-y-6">
     <header className="flex flex-wrap items-center justify-between gap-4">
       <div><h1 className="text-2xl font-semibold tracking-tight text-white">Study</h1><p className="mt-1 text-sm text-muted">{resources.length ? 'Pick up where you left off.' : 'Your books and courses, with room for your notes.'}</p></div>
-      <Button onClick={() => setAdding(true)}>+ Add material</Button>
+      <div className="flex flex-wrap items-center gap-2"><Link href="/study/trash" className="rounded-lg border border-panel-border px-3 py-2 text-xs text-muted">Trash</Link><Button onClick={() => setAdding(true)}>+ Add material</Button></div>
     </header>
 
     {resources.length > 0 ? <>

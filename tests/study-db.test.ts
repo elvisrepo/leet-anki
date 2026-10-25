@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,7 +14,7 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('Study persistence in an iso
     const { getExportPayload, applyImportPayload, createJournalAsset, deleteOrphanJournalAssets, getJournalAsset } = await import('../lib/queries');
     const { validateExport } = await import('../lib/backup');
     const { knowledgeSnapshot, searchKnowledge } = await import('../lib/knowledge-index');
-    const { saveStudyAnnotation, saveStudyPosition, deleteStudyResource, deleteStudyUnit } = await import('../app/study/actions');
+    const { saveStudyAnnotation, saveStudyPosition, deleteStudyResource, deleteStudyUnit, permanentlyDeleteStudyItem } = await import('../app/study/actions');
     const { eq } = await import('drizzle-orm');
     const { studyHref } = await import('../lib/study');
     const stream = (value: Uint8Array) => new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(value); controller.close(); } });
@@ -81,12 +82,12 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('Study persistence in an iso
       expect((await db.select().from(studyAnnotations).where(eq(studyAnnotations.id, annotationId)))[0]).toMatchObject(annotation);
       const cursor = (await knowledgeSnapshot()).cursor;
       expect((await saveStudyPosition(section.id, {})).ok).toBe(true);
-      expect((await deleteStudyUnit(section.id)).ok).toBe(true);
+      const trashedSection = await deleteStudyUnit(section.id); if (!trashedSection.ok) throw new Error(trashedSection.error); expect(trashedSection.ok).toBe(true);
       expect((await getStudyResource(book.id))?.lastUnitId).not.toBe(section.id);
       expect((await knowledgeSnapshot(cursor)).removed).toContain(`study:${section.id}`);
       const latestBackup = await getExportPayload(); expect(validateExport(latestBackup).ok).toBe(true);
-      expect((await deleteStudyResource(book.id)).ok).toBe(true); expect(await getStudyResource(book.id)).toBeNull(); await expect(readFile(studyFilePath(restored!.fileName!))).rejects.toThrow();
-      await deleteStudyResource(youtube.id); await deleteStudyResource(course.id); units = await listStudyUnits(book.id); expect(units).toEqual([]);
+      expect((await deleteStudyResource(book.id)).ok).toBe(true); expect(await getStudyResource(book.id)).toBeNull(); expect(await readFile(studyFilePath(restored!.fileName!))).toEqual(bytes); expect((await permanentlyDeleteStudyItem('material', book.id)).ok).toBe(true); await expect(readFile(studyFilePath(restored!.fileName!))).rejects.toThrow();
+      await deleteStudyResource(youtube.id); await permanentlyDeleteStudyItem('material', youtube.id); await deleteStudyResource(course.id); await permanentlyDeleteStudyItem('material', course.id); units = await listStudyUnits(book.id); expect(units).toEqual([]);
       expect(await db.select().from(studyResources)).toEqual([]); expect(await db.select().from(studyUnits)).toEqual([]);
     } finally { await closeDb(); if (previous === undefined) delete process.env.STUDY_PDF_DIR; else process.env.STUDY_PDF_DIR = previous; await rm(folder, { recursive: true, force: true }); }
   });

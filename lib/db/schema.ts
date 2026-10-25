@@ -346,6 +346,7 @@ export const studyResources = pgTable('study_resources', {
   lastUnitId: text('last_unit_id'),
   outlineImported: boolean('outline_imported').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
 });
 export const studyUnits = pgTable('study_units', {
   id: text('id').primaryKey(), resourceId: text('resource_id').notNull().references(() => studyResources.id, { onDelete: 'cascade' }),
@@ -355,6 +356,8 @@ export const studyUnits = pgTable('study_units', {
   lastVideoId: text('last_video_id'),
   completed: boolean('completed').notNull().default(false), blocks: jsonb('blocks').$type<JournalBlock[]>().notNull().default([]),
   tags: text('tags').array().notNull().default([]), updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  noteRevision: integer('note_revision').notNull().default(0),
 }, (table) => [index('study_units_resource_idx').on(table.resourceId)]);
 export const studyAnnotations = pgTable('study_annotations', {
   id: text('id').primaryKey(), resourceId: text('resource_id').notNull().references(() => studyResources.id, { onDelete: 'cascade' }),

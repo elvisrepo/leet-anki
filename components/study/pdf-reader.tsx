@@ -3,7 +3,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import type { AnnotationPlugin, AnnotationScope, AnnotationTransferItem, DocumentManagerPlugin, ScrollPlugin, ScrollScope, SelectionPlugin, SelectionScope, PDFViewerConfig, EmbedPdfContainer, PluginRegistry, AnnotationEvent } from '@embedpdf/react-pdf-viewer';
 import { initializePdf, removeStudyAnnotation, saveStudyAnnotation } from '@/app/study/actions';
 import type { StudyResource, StudyUnit, StudyAnnotation } from '@/lib/study';
-export interface PdfReaderHandle { jump: (page: number, annotation?: StudyAnnotation) => void; deleteAnnotation: (item: StudyAnnotation) => void }
+export interface PdfReaderHandle { flush: () => Promise<boolean>; jump: (page: number, annotation?: StudyAnnotation) => void; deleteAnnotation: (item: StudyAnnotation) => void }
 interface Props { resource: StudyResource; unit: StudyUnit; annotations: StudyAnnotation[]; initialPage?: number; initialHighlight?: string; onPosition: (page: number) => void; onCitation: (text: string, page: number) => void; onAnnotation: (item: StudyAnnotation | null, id: string) => void; onInitialized: () => void }
 export const StudyPdfReader = forwardRef<PdfReaderHandle, Props>(function StudyPdfReader(props, ref) {
   const container = useRef<HTMLDivElement>(null), scope = useRef<AnnotationScope | null>(null), scroll = useRef<ScrollScope | null>(null), selection = useRef<SelectionScope | null>(null);
@@ -11,18 +11,25 @@ export const StudyPdfReader = forwardRef<PdfReaderHandle, Props>(function StudyP
   useEffect(() => { latest.current = props; }, [props]);
   const [ready, setReady] = useState(false), [error, setError] = useState(''), [selected, setSelected] = useState(''), [annotationStatus, setAnnotationStatus] = useState('Highlights autosave');
   const selectedRef = useRef(''), selectedPage = useRef(1), requestedPage = useRef<number | null>(null);
-  const pending = useRef(new Map<string, { item: StudyAnnotation; deleted: boolean }>()), saving = useRef(false);
-  const flush = useRef(async () => {});
-  flush.current = async () => {
-    if (saving.current || !pending.current.size) return; saving.current = true; setAnnotationStatus('Saving highlights…');
+  const pending = useRef(new Map<string, { item: StudyAnnotation; deleted: boolean }>()), saving = useRef<Promise<boolean> | null>(null);
+  const flush = useRef<() => Promise<boolean>>(async () => true);
+  flush.current = () => {
+    if (saving.current) return saving.current;
+    if (!pending.current.size) return Promise.resolve(true);
+    const run = async () => {
+      setAnnotationStatus('Saving highlights…');
     try { while (pending.current.size) {
       const [id, entry] = pending.current.entries().next().value!;
       const result = entry.deleted ? await removeStudyAnnotation(entry.item.resourceId, id) : await saveStudyAnnotation(entry.item);
       if (!result.ok) throw new Error(result.error);
       if (pending.current.get(id) === entry) pending.current.delete(id);
-    } setError(''); setAnnotationStatus('Highlights saved ✓'); } catch (failure) { setError(failure instanceof Error ? failure.message : 'Could not save highlights'); setAnnotationStatus('Highlight save failed'); } finally { saving.current = false; }
+    } setError(''); setAnnotationStatus('Highlights saved ✓'); return true; } catch (failure) { setError(failure instanceof Error ? failure.message : 'Could not save highlights'); setAnnotationStatus('Highlight save failed'); return false; }
+    };
+    const work = run().finally(() => { saving.current = null; }); saving.current = work; return work;
   };
+
   useImperativeHandle(ref, () => ({
+    flush: () => flush.current(),
     jump: (page, annotation) => {
       requestedPage.current = page; scroll.current?.scrollToPage({ pageNumber: page, behavior: 'instant' });
       const native = annotation?.data.annotation as { id?: string; pageIndex?: number } | undefined;

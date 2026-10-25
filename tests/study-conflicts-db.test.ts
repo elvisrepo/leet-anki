@@ -6,7 +6,7 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('study note optimistic concu
     const { db, closeDb } = await import('../lib/db/client');
     const { studyUnits, knowledgeNotes } = await import('../lib/db/schema');
     const { createStudyResource, getStudyUnit } = await import('../lib/study-queries');
-    const { saveStudyNote, saveStudyPosition, loadLatestStudyNote, deleteStudyResource } = await import('../app/study/actions');
+    const { saveStudyNote, saveStudyPosition, loadLatestStudyNote, deleteStudyResource, permanentlyDeleteStudyItem } = await import('../app/study/actions');
     const { copyNoteDraft } = await import('../app/notes/actions');
     const { getKnowledgeNote } = await import('../lib/knowledge-queries');
     const { eq } = await import('drizzle-orm');
@@ -40,7 +40,7 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('study note optimistic concu
       expect(await copyNoteDraft(draft)).toMatchObject({ ok: true, id: copyId });
       expect(await getKnowledgeNote(copyId)).toMatchObject({ title: 'Recovered chapter (draft copy)', tags: ['draft'], blocks });
     } finally {
-      if (resourceId) await deleteStudyResource(resourceId);
+      if (resourceId) { await deleteStudyResource(resourceId); await permanentlyDeleteStudyItem('material', resourceId); }
       await db.delete(knowledgeNotes).where(eq(knowledgeNotes.id, copyId)); await closeDb();
     }
   });

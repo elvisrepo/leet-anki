@@ -7,7 +7,7 @@ export async function exportStudy(includePdfs = true): Promise<StudyBackup> {
   const [resources, units, annotations] = await Promise.all([db.select().from(studyResources), db.select().from(studyUnits), db.select().from(studyAnnotations)]);
   const pdfs: Record<string, string> = {};
   if (includePdfs) for (const resource of resources) if (resource.kind === 'pdf') { if (!resource.fileName) throw new Error(`Missing PDF for ${resource.title}`); pdfs[resource.id] = await studyPdfBase64(resource.fileName); }
-  return { resources: resources.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })), units: units.map((row) => ({ ...row, updatedAt: row.updatedAt.toISOString() })), annotations: annotations.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })), pdfs };
+  return { resources: resources.map((row) => ({ ...row, createdAt: row.createdAt.toISOString(), deletedAt: row.deletedAt?.toISOString() ?? null })), units: units.map((row) => ({ ...row, updatedAt: row.updatedAt.toISOString(), deletedAt: row.deletedAt?.toISOString() ?? null })), annotations: annotations.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })), pdfs };
 }
 export interface StudyPdfStream { stream: ReadableStream<Uint8Array>; done: Promise<void> }
 export type StudyPdfSources = Map<string, () => StudyPdfStream>;
@@ -32,8 +32,8 @@ export async function prepareStudyRestore(input: StudyBackup, sources?: StudyPdf
 export async function restoreStudy(tx: Transaction, input: Awaited<ReturnType<typeof prepareStudyRestore>>, assets: Map<number, number>) {
   const previous = await tx.select({ name: studyResources.fileName }).from(studyResources);
   await tx.delete(studyResources);
-  for (const resource of input.resources) await tx.insert(studyResources).values({ ...resource, createdAt: new Date(resource.createdAt) });
-  for (const unit of input.units) await tx.insert(studyUnits).values({ ...unit, blocks: unit.blocks.map((block) => block.type === 'image' ? { ...block, assetId: assets.get(block.assetId) ?? block.assetId } : block), updatedAt: new Date(unit.updatedAt) });
+  for (const resource of input.resources) await tx.insert(studyResources).values({ ...resource, deletedAt: resource.deletedAt ? new Date(resource.deletedAt) : null, createdAt: new Date(resource.createdAt) });
+  for (const unit of input.units) await tx.insert(studyUnits).values({ ...unit, deletedAt: unit.deletedAt ? new Date(unit.deletedAt) : null, noteRevision: unit.noteRevision ?? 0, blocks: unit.blocks.map((block) => block.type === 'image' ? { ...block, assetId: assets.get(block.assetId) ?? block.assetId } : block), updatedAt: new Date(unit.updatedAt) });
   for (const annotation of input.annotations) await tx.insert(studyAnnotations).values({ ...annotation, createdAt: new Date(annotation.createdAt) });
   return previous.flatMap((row) => row.name ?? []);
 }

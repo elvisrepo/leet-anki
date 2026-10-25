@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 
 describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('Study resume targets in an isolated database', () => {
   it('resumes the saved chapter, tracks reading recency, and falls back within its own material', async () => {

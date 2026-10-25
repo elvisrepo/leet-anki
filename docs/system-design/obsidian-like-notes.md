@@ -175,7 +175,7 @@ Validation includes simultaneous writers, metadata and link changes, missing ver
 
 ## Study notes: conflicting edits
 
-Chapter and lesson notes now send their base version through `saveStudyNote`. `saveStudyBlocks` checks it in the SQL UPDATE that writes blocks and tags together. Its fingerprint covers only blocks and tags: opening a chapter, moving pages, playback position, completion, and other source settings must not invalidate note edits. Study's `updated_at` also measures reading recency, so it deliberately does not participate in this version. Identical note content has the same version; a concurrent change back to identical content needs no conflict.
+Chapter and lesson notes now send their base version through `saveStudyNote`. `saveStudyBlocks` checks it in the SQL UPDATE that writes blocks and tags together. Its fingerprint covers blocks, tags, and the lifecycle revision used by Trash/restore: opening a chapter, moving pages, playback position, completion, and other source settings must not invalidate note edits. Study's `updated_at` also measures reading recency, so it deliberately does not participate in this version. Identical note content within the same lifecycle has the same version; Trash/restore advances the lifecycle so stale tabs cannot overwrite a restored chapter.
 
 The shared controller retains local edits and pauses server retries on stale/missing versions or deleted notes. Successful responses advance queued drafts to the acknowledged version. Study also claims per-tab draft keys with Web Locks, including duplicated tabs. **Load latest saved version** updates blocks, tags, problem cards, and the live context sidebar, and remounts block editors so existing IDs do not retain stale content. Chapter navigation waits while recovery, resolution, or a failed save is pending.
 
@@ -205,7 +205,7 @@ Active note reads, pin listings, wiki completion, and the persistent graph/searc
 
 Portable backups include all Notes and an optional nullable ISO `deletedAt` field. Restore preserves Trash state, image references, and pins. Older backups without the field import notes as active. Explicit backups remain independent copies: permanently deleting a note does not delete older backup archives. Retrying a conflict-copy request cannot claim a changed or trashed existing note as a successful active copy.
 
-Validation covers index removal and restored backlinks, stale writes and active-note permanent-delete rejection, old image retention, metadata/pin recovery, folder recreation, Trash backup round-trips and older backups, and the browser move/restore/permanent-delete flow on desktop and mobile. Migration `0024` is additive and has been applied to the local development database. Journal Trash is described below; Study Trash remains future work.
+Validation covers index removal and restored backlinks, stale writes and active-note permanent-delete rejection, old image retention, metadata/pin recovery, folder recreation, Trash backup round-trips and older backups, and the browser move/restore/permanent-delete flow on desktop and mobile. Migration `0024` is additive and has been applied to the local development database. Journal Trash is described below; Study Trash is documented in [study-workspace.md](study-workspace.md#study-trash).
 
 ## Journal Trash
 
@@ -217,4 +217,4 @@ Active timeline/calendar data, index/search/graph source reads, organization upd
 
 Portable backups include optional nullable ISO `deletedAt` for journal entries. Restores preserve Trash and pin state, stable IDs, and remapped image references. Older backups without the field import journal entries as active. Permanent deletion leaves independent backup archives untouched.
 
-Validation covers stale writes and active-entry permanent-delete rejection, image retention/cleanup, restored backlinks, quick additions ignoring Trash, backup round-trips and older backups, and desktop/mobile browser move/restore/permanent-delete flows. Migration `0025` has been applied to the local development database. Study Trash remains separate future work.
+Validation covers stale writes and active-entry permanent-delete rejection, image retention/cleanup, restored backlinks, quick additions ignoring Trash, backup round-trips and older backups, and desktop/mobile browser move/restore/permanent-delete flows. Migration `0025` has been applied to the local development database. Study Trash is documented in [study-workspace.md](study-workspace.md#study-trash).

@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, isNull, isNotNull, sql } from 'drizzle-orm';
 import { db } from './db/client';
-import { journalEntries, knowledgeNotes, knowledgeFolders, knowledgeNotePins, problemSolutionNotes, studyUnits } from './db/schema';
+import { journalEntries, knowledgeNotes, knowledgeFolders, knowledgeNotePins, problemSolutionNotes, studyUnits, studyResources } from './db/schema';
 import { linkWikiMarkdown, type KnowledgeDocument } from './knowledge';
 import { flushKnowledgeIndex, getKnowledgeHeaders, knowledgeSnapshot, readKnowledgeSources, wikiSourceIds } from './knowledge-index';
 import type { JournalBlock } from './journal';
@@ -62,7 +62,7 @@ export async function pinWikiReferences(targets?: string[], documentsBeforeRenam
     const [kind, id] = document.id.split(':');
     if (kind === 'note') await db.update(knowledgeNotes).set({ blocks }).where(and(eq(knowledgeNotes.id, id), eq(knowledgeNotes.blocks, before), isNull(knowledgeNotes.deletedAt)));
     if (kind === 'journal') await db.update(journalEntries).set({ blocks }).where(and(eq(journalEntries.id, Number(id)), eq(journalEntries.blocks, before), isNull(journalEntries.deletedAt)));
-    if (kind === 'study') await db.update(studyUnits).set({ blocks }).where(and(eq(studyUnits.id, id), eq(studyUnits.blocks, before)));
+    if (kind === 'study') await db.update(studyUnits).set({ blocks }).where(and(eq(studyUnits.id, id), eq(studyUnits.blocks, before), isNull(studyUnits.deletedAt), sql`exists (select 1 from ${studyResources} where ${studyResources.id} = ${studyUnits.resourceId} and ${studyResources.deletedAt} is null)`));
     if (kind === 'solution') await db.update(problemSolutionNotes).set({ blocks }).where(and(eq(problemSolutionNotes.problemId, Number(id)), eq(problemSolutionNotes.blocks, before)));
   }
   await flushKnowledgeIndex();

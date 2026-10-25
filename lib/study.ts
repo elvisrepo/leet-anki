@@ -1,8 +1,8 @@
 import type { JournalBlock } from './journal';
 export const MAX_PDF_BYTES = 100_000_000;
 export type StudyKind = 'pdf' | 'youtube' | 'external';
-export interface StudyResource { id: string; title: string; topic: string; kind: StudyKind; sourceUrl: string | null; fileName: string | null; byteSize: number; pageCount: number | null; outlineImported: boolean; lastUnitId: string | null; createdAt: string }
-export interface StudyUnit { id: string; resourceId: string; parentId: string | null; title: string; sortOrder: number; pageStart: number | null; pageEnd: number | null; sourceUrl: string | null; lastPage: number; lastSeconds: number; lastVideoId: string | null; completed: boolean; blocks: JournalBlock[]; tags: string[]; updatedAt: string; version?: string }
+export interface StudyResource { id: string; title: string; topic: string; kind: StudyKind; sourceUrl: string | null; fileName: string | null; byteSize: number; pageCount: number | null; outlineImported: boolean; lastUnitId: string | null; createdAt: string; deletedAt?: string | null }
+export interface StudyUnit { id: string; resourceId: string; parentId: string | null; title: string; sortOrder: number; pageStart: number | null; pageEnd: number | null; sourceUrl: string | null; lastPage: number; lastSeconds: number; lastVideoId: string | null; completed: boolean; blocks: JournalBlock[]; tags: string[]; updatedAt: string; version?: string; deletedAt?: string | null; noteRevision?: number }
 export type StudyUnitSummary = Omit<StudyUnit, 'blocks'>;
 /** Annotation payload is the reader's portable JSON, associated with the immutable source PDF. */
 export interface StudyAnnotation { id: string; resourceId: string; unitId: string; page: number; text: string; comment: string; color: string; kind: 'annotation' | 'bookmark'; data: Record<string, unknown>; createdAt: string }
