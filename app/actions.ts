@@ -572,18 +572,21 @@ export async function saveEntry(input: {
   id: number;
   title: string | null;
   blocks: unknown;
+  tags?: string[];
+  pinned?: boolean;
 }): Promise<SaveEntryResult> {
   if (!Number.isInteger(input.id) || input.id <= 0) {
     return { ok: false, error: 'Invalid entry id' };
   }
   const validated = validateBlocks(input.blocks);
   if (!validated.ok) return { ok: false, error: validated.error };
+  if ((input.tags !== undefined && (!Array.isArray(input.tags) || input.tags.length > 30 || input.tags.some((tag) => typeof tag !== 'string' || tag.length > 50))) || (input.pinned !== undefined && typeof input.pinned !== 'boolean')) return { ok: false, error: 'Invalid journal metadata.' };
 
   const rawTitle = typeof input.title === 'string' ? input.title.trim() : '';
   const title = rawTitle ? rawTitle.slice(0, 200) : null;
 
   try {
-    const found = await saveJournalEntry(input.id, { title, blocks: validated.blocks });
+    const found = await saveJournalEntry(input.id, { title, blocks: validated.blocks, tags: input.tags, pinned: input.pinned });
     if (!found) return { ok: false, error: 'Entry not found' };
     return { ok: true };
   } catch (error) {

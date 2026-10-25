@@ -1,8 +1,11 @@
 import { createStore, get, set, update } from 'idb-keyval';
 import type { KnowledgeNote } from './knowledge-queries';
+import type { JournalBlock } from './journal';
 
 export type NoteSaveResult = { ok: true } | { ok: false; error: string };
-export interface NoteDraft { token: string; note: KnowledgeNote }
+export interface DraftDocument { id: string; title: string; blocks: JournalBlock[]; tags: string[] }
+export interface DocumentDraft<T extends DraftDocument> { token: string; note: T }
+export type NoteDraft = DocumentDraft<KnowledgeNote>;
 export interface NoteSaveState {
   status: 'idle' | 'dirty' | 'saving' | 'saved' | 'error';
   error?: string;
@@ -15,14 +18,17 @@ const serverWrites = new Map<string, Promise<NoteSaveResult>>();
 
 /** Separate tabs keep separate recoverable copies; sessionStorage survives reload. */
 export function noteDraftKey(id: string, storage: Pick<Storage, 'getItem' | 'setItem'>): string {
+  return documentDraftKey('note', id, storage);
+}
+export function documentDraftKey(kind: 'note' | 'journal' | 'study', id: string, storage: Pick<Storage, 'getItem' | 'setItem'>): string {
   const name = 'leetanki:note-draft-tab';
   let tab = storage.getItem(name);
   if (!tab) { tab = crypto.randomUUID(); storage.setItem(name, tab); }
-  return `note:${id}:${tab}`;
+  return `${kind}:${id}:${tab}`;
 }
 
-export class NoteAutosave {
-  private pending: NoteDraft | undefined;
+export class DocumentAutosave<T extends DraftDocument> {
+  private pending: DocumentDraft<T> | undefined;
   private inFlight: Promise<NoteSaveResult> | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private stopped = false;
@@ -32,19 +38,20 @@ export class NoteAutosave {
   constructor(
     readonly key: string,
     private readonly id: string,
-    private readonly save: (note: KnowledgeNote) => Promise<NoteSaveResult>,
+    private readonly save: (note: T) => Promise<NoteSaveResult>,
     private readonly notify: (state: NoteSaveState) => void,
     private readonly saved: () => void,
+    private readonly label = 'note',
   ) {}
   private publish(state: NoteSaveState) { this.state = state; if (!this.stopped) this.notify(state); }
 
-  async readDraft(): Promise<NoteDraft | undefined> {
+  async readDraft(): Promise<DocumentDraft<T> | undefined> {
     try {
       await localWrites.get(this.key);
-      const draft = await get<NoteDraft>(this.key, drafts());
+      const draft = await get<DocumentDraft<T>>(this.key, drafts());
       this.canStore = true;
       if (!draft) return;
-      if (draft.note?.id !== this.id || typeof draft.token !== 'string' || typeof draft.note.title !== 'string' || typeof draft.note.folder !== 'string' || !Array.isArray(draft.note.blocks) || !Array.isArray(draft.note.tags)) throw new Error();
+      if (draft.note?.id !== this.id || typeof draft.token !== 'string' || typeof draft.note.title !== 'string' || ('folder' in draft.note && typeof draft.note.folder !== 'string') || !Array.isArray(draft.note.blocks) || !Array.isArray(draft.note.tags)) throw new Error();
       return draft;
     } catch {
       this.canStore = false;
@@ -53,12 +60,12 @@ export class NoteAutosave {
   }
 
   /** Recover into the editor first; no server write until Save now or another edit. */
-  recover(draft: NoteDraft) {
+  recover(draft: DocumentDraft<T>) {
     this.pending = draft;
     this.held = true;
     this.publish({ status: 'dirty' });
   }
-  change(note: KnowledgeNote) {
+  change(note: T) {
     if (this.stopped) return;
     const draft = { token: crypto.randomUUID(), note };
     this.pending = draft;
@@ -81,7 +88,7 @@ export class NoteAutosave {
   }
   async discard(token: string) {
     await localWrites.get(this.key);
-    await update<NoteDraft | undefined>(this.key, (current) => current?.token === token ? undefined : current, drafts());
+    await update<DocumentDraft<T> | undefined>(this.key, (current) => current?.token === token ? undefined : current, drafts());
   }
   async flush(explicit = true): Promise<NoteSaveResult> {
     if (this.held && !explicit) return { ok: true };
@@ -100,7 +107,7 @@ export class NoteAutosave {
       const previous = serverWrites.get(this.id) ?? Promise.resolve({ ok: true } as const);
       const request = previous.catch(() => ({ ok: true } as const)).then(async () => {
         try { return await this.save(draft.note); }
-        catch { return { ok: false as const, error: 'Could not save the note. Check your connection and retry.' }; }
+        catch { return { ok: false as const, error: `Could not save the ${this.label}. Check your connection and retry.` }; }
       });
       serverWrites.set(this.id, request);
       const result = await request;
@@ -124,7 +131,7 @@ export class NoteAutosave {
     await this.inFlight;
     this.pending = undefined;
     await localWrites.get(this.key);
-    await update<NoteDraft | undefined>(this.key, () => undefined, drafts());
+    await update<DocumentDraft<T> | undefined>(this.key, () => undefined, drafts());
   }
   stop() {
     if (this.stopped) return;
@@ -133,3 +140,6 @@ export class NoteAutosave {
     if (this.pending) void this.flush(false);
   }
 }
+
+/** Compatibility wrapper: existing note drafts keep their original keys/payloads. */
+export class NoteAutosave extends DocumentAutosave<KnowledgeNote> {}

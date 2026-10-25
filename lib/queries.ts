@@ -1319,7 +1319,7 @@ export async function createJournalEntry(input: {
 
 export async function saveJournalEntry(
   id: number,
-  input: { title: string | null; blocks: JournalBlock[] },
+  input: { title: string | null; blocks: JournalBlock[]; tags?: string[]; pinned?: boolean },
 ): Promise<boolean> {
   input = { ...input, blocks: await canonicalizeDocumentBlocks(input.blocks) };
   const [existing] = await db
@@ -1328,7 +1328,7 @@ export async function saveJournalEntry(
     .where(eq(journalEntries.id, id));
   const rows = await db
     .update(journalEntries)
-    .set({ title: input.title, blocks: input.blocks, updatedAt: new Date() })
+    .set({ title: input.title, blocks: input.blocks, ...(input.tags !== undefined ? { tags: normalizeTags(input.tags) } : {}), ...(input.pinned !== undefined ? { pinned: input.pinned } : {}), updatedAt: new Date() })
     .where(eq(journalEntries.id, id))
     .returning({ id: journalEntries.id });
   if (rows.length > 0 && existing) {
