@@ -80,7 +80,7 @@ The dashboard shows the selected list's roadmap on the left, with its solved-pro
 
 ## Study library
 
-Study opens your books and courses in recent order, with Resume links and saved chapter/page or video position. Search by title, topic, or chapter, filter by material type, and use Add material to upload a PDF or add a course. Opening a material brings up the existing Source + Notes workspace. Chapter and lesson notes keep recoverable browser drafts of blocks and tags. After reload, choose Restore draft or Use saved notes; failed saves offer Retry save. Restored drafts remain local until Save recovered draft or another edit.
+Study opens your books and courses in recent order, with Resume links and saved chapter/page or video position. Search by title, topic, or chapter, filter by material type, and use Add material to upload a PDF or add a course. Opening a material brings up the existing Source + Notes workspace. Chapter and lesson notes keep recoverable browser drafts of blocks and tags. After reload, choose Restore draft or Use saved notes; failed saves offer Retry save. Restored drafts remain local until Save recovered draft or another edit. Study notes reject stale saves from other tabs without treating reading progress as a notes conflict; load the latest notes or keep your draft as a separate copy in Notes.
 
 ## Development checks
 

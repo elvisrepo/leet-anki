@@ -29,7 +29,7 @@ describe('note save conflict handling', () => {
     expect(save.mock.calls[1][0]).toMatchObject({ title: 'Typed during save', version: 'next' });
     expect((await controller.readDraft())?.note).toMatchObject({ title: 'Typed during save', version: 'next' });
   });
-  it.each(['note', 'journal'] as const)('gives duplicated %s tabs separate draft keys while preserving reload recovery', async (kind) => {
+  it.each(['note', 'journal', 'study'] as const)('gives duplicated %s tabs separate draft keys while preserving reload recovery', async (kind) => {
     const held = new Set<string>();
     const locks = { request: async (name: string, _options: unknown, callback: (lock: object | null) => Promise<void>) => {
       if (held.has(name)) return callback(null);

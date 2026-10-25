@@ -53,4 +53,14 @@ describe('study note draft recovery', () => {
     expect(documentDraftKey('study', 'chapter', storage)).not.toBe(documentDraftKey('note', 'chapter', storage));
     expect(documentDraftKey('study', 'chapter', storage)).not.toBe(documentDraftKey('journal', 'chapter', storage));
   });
+  it('retains the latest chapter blocks and tags after a conflict while server retries remain paused', async () => {
+    const value = { ...chapter('Conflicting chapter'), version: 'base' };
+    const save = vi.fn(async () => ({ ok: false as const, conflict: true, error: 'Notes changed elsewhere' }));
+    const controller = editor(value, save); controller.change(value); await controller.flush();
+    const edited = { ...value, tags: ['preserved'], blocks: [...value.blocks, { id: 'new', type: 'text' as const, text: 'Keep this insight' }] };
+    controller.change(edited); await controller.flush(false); await controller.flush(); controller.stop();
+    expect(save).toHaveBeenCalledOnce(); expect((await editor(value, save).readDraft())?.note).toEqual(edited);
+    await controller.useSaved(); expect(await controller.readDraft()).toBeUndefined();
+  });
+
 });

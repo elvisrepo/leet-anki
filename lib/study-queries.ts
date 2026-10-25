@@ -31,7 +31,12 @@ export async function listStudyUnits(resourceId: string) {
   const rows = await db.select({ id: studyUnits.id, resourceId: studyUnits.resourceId, parentId: studyUnits.parentId, title: studyUnits.title, sortOrder: studyUnits.sortOrder, pageStart: studyUnits.pageStart, pageEnd: studyUnits.pageEnd, sourceUrl: studyUnits.sourceUrl, lastPage: studyUnits.lastPage, lastSeconds: studyUnits.lastSeconds, lastVideoId: studyUnits.lastVideoId, completed: studyUnits.completed, tags: studyUnits.tags, updatedAt: studyUnits.updatedAt }).from(studyUnits).where(eq(studyUnits.resourceId, resourceId)).orderBy(asc(studyUnits.sortOrder));
   return rows.map((row) => ({ ...row, updatedAt: row.updatedAt.toISOString() }));
 }
-export async function getStudyUnit(id: string, resourceId?: string) { const [row] = await db.select().from(studyUnits).where(and(eq(studyUnits.id, id), resourceId ? eq(studyUnits.resourceId, resourceId) : undefined)); return row ? unitDto(row) : null; }
+/** Reading position/completion touch updated_at; only editable note content participates. */
+export const studyNoteVersion = sql<string>`md5(jsonb_build_array(${studyUnits.blocks}, ${studyUnits.tags})::text)`;
+export async function getStudyUnit(id: string, resourceId?: string): Promise<StudyUnit | null> {
+  const [row] = await db.select({ unit: studyUnits, version: studyNoteVersion }).from(studyUnits).where(and(eq(studyUnits.id, id), resourceId ? eq(studyUnits.resourceId, resourceId) : undefined));
+  return row ? { ...unitDto(row.unit), version: row.version } : null;
+}
 export async function listStudyAnnotations(resourceId: string): Promise<StudyAnnotation[]> { return (await db.select().from(studyAnnotations).where(eq(studyAnnotations.resourceId, resourceId)).orderBy(asc(studyAnnotations.page), asc(studyAnnotations.createdAt))).map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })); }
 export async function createStudyResource(input: { title: string; topic?: string; kind: StudyKind; sourceUrl?: string; fileName?: string; byteSize?: number }) {
   const title = input.title.trim(); if (!title || title.length > 200) throw new Error('Choose a title up to 200 characters');
@@ -47,12 +52,13 @@ export async function createStudyResource(input: { title: string; topic?: string
   });
   await flushKnowledgeIndex(); return { id, unitId };
 }
-export async function saveStudyBlocks(id: string, input: { blocks: unknown; tags: string[] }) {
+export async function saveStudyBlocks(id: string, input: { blocks: unknown; tags: string[] }, version?: string): Promise<string | null> {
   const valid = validateBlocks(input.blocks); if (!valid.ok) throw new Error(valid.error);
   if (!Array.isArray(input.tags) || input.tags.some((tag) => typeof tag !== 'string')) throw new Error('Invalid tags');
   const blocks = await canonicalizeDocumentBlocks(valid.blocks);
-  const rows = await db.update(studyUnits).set({ blocks, tags: normalizeTags(input.tags), updatedAt: new Date() }).where(eq(studyUnits.id, id)).returning({ id: studyUnits.id });
-  if (!rows.length) throw new Error('Study notes no longer exist'); await flushKnowledgeIndex();
+  const rows = await db.update(studyUnits).set({ blocks, tags: normalizeTags(input.tags), updatedAt: new Date() }).where(and(eq(studyUnits.id, id), version === undefined ? undefined : eq(studyNoteVersion, version))).returning({ version: studyNoteVersion });
+  if (!rows.length) { if (version !== undefined) return null; throw new Error('Study notes no longer exist'); }
+  await flushKnowledgeIndex(); return rows[0].version;
 }
 export async function editStudyUnit(resourceId: string, input: { id?: string; title: string; parentId: string | null; pageStart: number | null; pageEnd: number | null; sourceUrl: string | null }) {
   const resource = await getStudyResource(resourceId); if (!resource) throw new Error('Material no longer exists');
