@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import sanitizeHtml from 'sanitize-html';
 import { readDrawingScene } from '../excalidraw-scene';
 import { INSIGHTS_VERSION, snapshotSchema, type InsightSnapshot } from './contracts';
+import { THOROUGH_RUBRIC_VERSION as REVIEW_RUBRIC_VERSION } from './rubric';
 
 export const hash = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
 export type SavedSource = { title: string; slug: string; statement: string | null; code: string | null; scene: unknown; durationSeconds: number | null };
@@ -21,6 +22,6 @@ export function buildInsightSource(source: SavedSource): { input: InsightSnapsho
     if (Buffer.byteLength(text) > max) throw new Error(`${name} is too large for a review. No content was sent.`);
   }
   const sourceHash = hash(JSON.stringify({ ...source, statement, scene }));
-  const input = snapshotSchema.parse({ version: INSIGHTS_VERSION, title: source.title, problemSlug: source.slug, statement, code: source.code, language: 'python', durationSeconds: source.durationSeconds, elementIds: elements.map((e) => String(e.id)), labels, warnings, sourceHash, imageHashes: [], testEvidence: 'No saved execution evidence. Tests were not run by this review.' });
+  const input = snapshotSchema.parse({ version: INSIGHTS_VERSION, rubricVersion: REVIEW_RUBRIC_VERSION, title: source.title, problemSlug: source.slug, statement, code: source.code, language: 'python', durationSeconds: source.durationSeconds, elementIds: elements.map((e) => String(e.id)), labels, warnings, sourceHash, imageHashes: [], testEvidence: 'No saved execution evidence. Tests were not run by this review.' });
   return { input, scene, hasSketch: elements.length > 0, missingImages };
 }

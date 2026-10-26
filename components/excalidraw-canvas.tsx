@@ -1,22 +1,33 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import dynamic from 'next/dynamic';
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
-import '@excalidraw/excalidraw/index.css';
+import type { ExcalidrawProps } from '@excalidraw/excalidraw/types';
 import { drawingScene, readDrawingScene, type DrawingScene } from '@/lib/excalidraw-scene';
+import { loadExcalidraw } from '@/lib/load-excalidraw';
 
-const Excalidraw = dynamic(
-  () => import('@excalidraw/excalidraw').then((mod) => mod.Excalidraw),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="flex h-full items-center justify-center text-sm text-muted">
-        Loading board…
-      </div>
-    ),
-  },
-);
+function PreparedCanvas(props: ExcalidrawProps) {
+  const container = useRef<HTMLDivElement>(null);
+  const instance = useRef<ReturnType<typeof import('@/lib/excalidraw-runtime').mountCanvas> | null>(null);
+  const latest = useRef(props);
+  const [status, setStatus] = useState('Loading board…');
+  useEffect(() => { latest.current = props; instance.current?.update(props); }, [props]);
+  useEffect(() => {
+    let stopped = false;
+    void loadExcalidraw().then((runtime) => {
+      if (stopped || !container.current) return;
+      instance.current = runtime.mountCanvas(container.current, latest.current);
+      setStatus('');
+    }).catch(() => { if (!stopped) setStatus('Could not load board. Reload to try again.'); });
+    return () => {
+      stopped = true;
+      const mounted = instance.current; instance.current = null;
+      // A separate root must unmount outside the parent's React commit.
+      if (mounted) queueMicrotask(() => mounted.unmount());
+    };
+  }, []);
+  return <><div ref={container} className="h-full w-full" />{status && <div role="status" className="absolute inset-0 flex items-center justify-center text-sm text-muted">{status}</div>}</>;
+}
 
 /**
  * Shared dark-theme Excalidraw canvas. Fires onChange only when the drawn
@@ -65,7 +76,7 @@ export function ExcalidrawCanvas({
 
   return (
     <div
-      className={hideToolbar ? 'h-full w-full [&_.App-toolbar]:hidden' : 'h-full w-full'}
+      className={hideToolbar ? 'relative h-full w-full [&_.App-toolbar]:hidden' : 'relative h-full w-full'}
       onPointerDownCapture={() => {
         interactedRef.current = true;
       }}
@@ -73,7 +84,7 @@ export function ExcalidrawCanvas({
         interactedRef.current = true;
       }}
     >
-      <Excalidraw
+      <PreparedCanvas
         theme="dark"
         viewModeEnabled={readOnly}
         excalidrawAPI={setApi}

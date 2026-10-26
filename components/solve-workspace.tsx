@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { ensureProblemDescription, fetchAttemptScene } from '@/app/actions';
-import { ProblemSolution } from '@/components/problem-solution';
 import { VideoRecorder, type VideoRecorderHandle } from '@/components/video-recorder';
 import { DifficultyBadge } from '@/components/badges';
 import { AttemptHistoryMenu } from '@/components/attempt-history-menu';
@@ -67,6 +66,9 @@ interface DescriptionState {
 
 const InterviewTechniques = dynamic(() => import('@/components/interview-techniques').then((module) => module.InterviewTechniques), {
   loading: () => <p className="p-4 text-xs text-muted">Loading techniques…</p>,
+});
+const ProblemSolution = dynamic(() => import('@/components/problem-solution').then((module) => module.ProblemSolution), {
+  loading: () => <p className="p-4 text-xs text-muted">Loading solution…</p>,
 });
 const PROBLEM_TABS = ['description', 'solution', 'framework', 'techniques'] as const;
 

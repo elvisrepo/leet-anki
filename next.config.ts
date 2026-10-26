@@ -7,7 +7,15 @@ const nextConfig: NextConfig = {
   cacheComponents: false,
   // A journal/note can contain up to 10 MB of JSON, including drawing image data.
   // Leave room for Server Action encoding; domain validators retain their limits.
-  experimental: { serverActions: { bodySizeLimit: '12mb' }, proxyClientMaxBodySize: '550mb' },
+  experimental: {
+    serverActions: { bodySizeLimit: '12mb' }, proxyClientMaxBodySize: '550mb',
+    // Restoring/writing the multi-GB dev cache can stall this local filesystem.
+    // Keep in-memory caching; allow disk caching to be tested explicitly.
+    turbopackFileSystemCacheForDev: process.env.NEXT_DEV_DISK_CACHE === '1',
+    // Keep unopened editors/tools outside the initial development compilation.
+    turbopackLazyDynamicImports: true,
+    turbopackLazyDynamicImportsSSR: true,
+  },
   turbopack: {
     rules: {
       "*.css": {

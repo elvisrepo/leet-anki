@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
+import { thoroughRubric } from './ai-insights-fixtures';
 
 describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('AI insights durable workflow in an isolated database', () => {
   it('deduplicates work, protects quota, validates images/evidence, persists results, cancels, and safely round-trips backups', async () => {
     const previousKey = process.env.GEMINI_API_KEY, previousLimit = process.env.GEMINI_INSIGHTS_DAILY_LIMIT;
-    process.env.GEMINI_API_KEY = 'fake-test-key-never-sent'; process.env.GEMINI_INSIGHTS_DAILY_LIMIT = '5';
+    process.env.GEMINI_API_KEY = 'fake-test-key-never-sent'; process.env.GEMINI_INSIGHTS_DAILY_LIMIT = '6';
     const { db, closeDb } = await import('../lib/db/client');
     const { topics, problems, attempts, attemptInsights, attemptInsightArtifacts, insightDailyUsage } = await import('../lib/db/schema');
     const { getInsightSource, enqueueInsight, getInsight, cancelOrDeleteInsight, claimInsight, decodeInsightImages } = await import('../lib/ai-insights/queries');
@@ -29,7 +30,8 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('AI insights durable workflo
       expect(new Set(pair.map((review) => review.id)).size).toBe(1);
       expect((await enqueueInsight(attempt.id, { ...request, generation: randomUUID() })).id).toBe(pair[0].id);
       const result = { summary: 'Saved solution review.', strengths: ['Clear code.'], findings: [{ category: 'complexity' as const, priority: 'low' as const, observation: 'Expected time.', reasoning: 'Hash table operations.', suggestedAction: 'State assumptions.', evidence: [{ startLine: 1, endLine: 3, elementIds: ['label'], cropId: 'sketch-1' }] }], complexity: { claimedTime: 'O(n)', claimedSpace: 'O(n)', assessedTime: 'O(n) expected', assessedSpace: 'O(n)', reasoning: 'Set memory.' }, nextActions: ['Explain assumptions.'], limitations: ['No tests executed.'] };
-      const provider = vi.fn(async () => ({ result, usage: { totalTokens: 123 } }));
+      const thoroughResult = { ...result, rubric: thoroughRubric(), findings: [{ ...result.findings[0], evidence: [] }] };
+      const provider = vi.fn(async () => ({ result: thoroughResult, usage: { totalTokens: 123 } }));
       expect(await processNextInsight(provider)).toBe(true); expect(provider).toHaveBeenCalledTimes(1);
       expect(provider.mock.calls[0]).toBeDefined();
       const detail = (await getInsight(pair[0].id))!; expect(detail.status).toBe('succeeded'); expect(detail.input.code).toBe(code); expect(detail.imageIds).toEqual(['sketch-1']);
@@ -51,7 +53,16 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('AI insights durable workflo
       const badProvider = vi.fn(async () => { throw { status: 429, message: 'fake-test-key-never-sent' }; });
       await processNextInsight(badProvider); expect(badProvider).toHaveBeenCalledTimes(1);
       expect((await getInsight(failure.id))?.error).toContain('quota'); expect((await getInsight(failure.id))?.error).not.toContain('fake-test');
-      const [budget] = await db.select().from(insightDailyUsage); expect(budget.requests).toBe(4);
+      await db.update(insightDailyUsage).set({ lastRequestedAt: new Date(0) });
+      const invalidFeedback = await enqueueInsight(attempt.id, { ...request, generation: randomUUID() });
+      const { ReviewFeedbackError } = await import('../lib/ai-insights/feedback-errors');
+      const invalidProvider = vi.fn(async () => { throw new ReviewFeedbackError('Gemini feedback did not match the review schema: rubric.testing (invalid_type). No automatic retry was made.', { inputTokens: 12, outputTokens: 14, totalTokens: 26 }); });
+      await processNextInsight(invalidProvider);
+      expect(invalidProvider).toHaveBeenCalledTimes(1);
+      const invalidDetail = (await getInsight(invalidFeedback.id))!;
+      expect(invalidDetail.status).toBe('failed'); expect(invalidDetail.error).toContain('rubric.testing'); expect(invalidDetail.usage?.totalTokens).toBe(26);
+      expect(await processNextInsight(invalidProvider)).toBe(false); expect(invalidProvider).toHaveBeenCalledTimes(1);
+      const [budget] = await db.select().from(insightDailyUsage); expect(budget.requests).toBe(5);
       const pending = await enqueueInsight(attempt.id, { ...request, generation: randomUUID() });
       const exported = await getExportPayload(); expect(validateExport(JSON.parse(JSON.stringify(exported))).ok).toBe(true);
       const nested = exported.attempts.find((row) => row.problemSlug === problem.slug)!;
@@ -59,8 +70,10 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('AI insights durable workflo
       await applyImportPayload(exported);
       const restored = (await db.select().from(attemptInsights).where(eq(attemptInsights.id, pair[0].id)))[0];
       expect(restored.attemptId).not.toBe(attempt.id); expect(restored.status).toBe('succeeded');
+      expect(restored.result).toEqual(thoroughResult);
       expect((await getInsight(pending.id))?.status).toBe('failed'); expect((await getInsight(pending.id))?.error).toContain('restore');
-      expect((await db.select().from(insightDailyUsage))[0].requests).toBe(4);
+      expect((await getInsight(invalidFeedback.id))?.usage?.totalTokens).toBe(26);
+      expect((await db.select().from(insightDailyUsage))[0].requests).toBe(5);
       const old = { ...exported, attempts: exported.attempts.map((row) => { const copy = { ...row }; delete copy.insights; return copy; }) };
       await applyImportPayload(old); expect(await db.select().from(attemptInsights)).toEqual([]); expect(await db.select().from(attemptInsightArtifacts)).toEqual([]);
       const [count] = await db.select({ n: sql<number>`count(*)::int` }).from(attempts); expect(count.n).toBeGreaterThan(0);

@@ -6,10 +6,11 @@ async function main() {
   const { processNextInsight } = await import('../lib/ai-insights/worker');
   const { insightsConfig } = await import('../lib/ai-insights/config');
   const { closeDb } = await import('../lib/db/client');
+  const { THOROUGH_RUBRIC_VERSION: REVIEW_RUBRIC_VERSION } = await import('../lib/ai-insights/rubric');
   const shutdown = new AbortController();
   process.on('SIGTERM', () => shutdown.abort()); process.on('SIGINT', () => shutdown.abort());
   if (!insightsConfig().enabled) { console.log('AI insights worker disabled: GEMINI_API_KEY is not configured.'); await closeDb(); return; }
-  console.log('AI insights worker ready (one request at a time, no automatic provider retries).');
+  console.log(`AI insights worker ready (rubric ${REVIEW_RUBRIC_VERSION}; four detailed dimensions; one request at a time, no automatic provider retries).`);
   try {
     do {
       try { await processNextInsight(undefined, shutdown.signal); }

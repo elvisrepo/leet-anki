@@ -16,6 +16,7 @@ const eslintConfig = defineConfig([
     "public/python-language/**",
     "public/monaco/**",
     "public/pdf-reader/**",
+    "public/excalidraw/**",
   ]),
 ]);
 

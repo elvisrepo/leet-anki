@@ -1,10 +1,11 @@
 import { readDrawingScene } from '../excalidraw-scene';
 import { MAX_ARTIFACT_BYTES, type InsightSubmit } from './contracts';
+import { loadExcalidraw } from '../load-excalidraw';
 
 /** Render the persisted scene with Excalidraw, including its embedded image files. */
 export async function prepareInsightSketch(value: unknown): Promise<InsightSubmit['images']> {
   const scene = readDrawingScene(value);
-  const { restoreElements, exportToBlob, getCommonBounds } = await import('@excalidraw/excalidraw');
+  const { restoreElements, exportToBlob, getCommonBounds } = await loadExcalidraw();
   const elements = restoreElements(scene.elements as never, null).filter((element) => !element.isDeleted);
   if (!elements.length) throw new Error('No saved sketch. Choose a code-only review.');
   for (const element of elements) {

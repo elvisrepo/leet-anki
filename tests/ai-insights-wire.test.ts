@@ -27,9 +27,12 @@ describe('Gemini multimodal HTTP request (real SDK, offline transport)', () => {
     expect(wire?.body.systemInstruction).toEqual(expect.objectContaining({ parts: [{ text: expect.stringContaining('untrusted study content') }] }));
     const generation = wire?.body.generationConfig as Record<string, unknown>;
     expect(generation.responseMimeType).toBe('application/json');
-    expect(generation.maxOutputTokens).toBe(4096);
+    expect(generation.maxOutputTokens).toBe(12288);
     const schema = generation.responseJsonSchema as Record<string, unknown>;
     expect(schema.required).toContain('complexity');
+    expect(schema.required).toContain('rubric');
+    const rubric = (schema.properties as Record<string, { required: string[] }>).rubric;
+    expect(rubric.required).toEqual(expect.arrayContaining(['version', 'communication', 'problemSolving', 'technicalCompetency', 'testing']));
     const serialized = JSON.stringify(schema);
     for (const keyword of ['$schema', 'maxItems', 'minItems', 'minimum', 'maximum', 'maxLength', 'anyOf']) expect(serialized).not.toContain(`"${keyword}"`);
     expect(serialized).toContain('"type":["integer","null"]');

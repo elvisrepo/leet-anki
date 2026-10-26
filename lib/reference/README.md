@@ -20,3 +20,14 @@ overview and 11 techniques in three groups. The reader displays HTML superscript
 2 as the equivalent superscript glyph; links to other handbook articles resolve
 to their website URLs. No content is downloaded during development startup or
 when opening the tab.
+
+## AI scoring rubric
+
+`coding-interview-rubrics.md` is the complete, unmodified rubric article from
+the same MIT-licensed repository and revision above. Its original path is
+`apps/website/contents/coding-interview-rubrics.md`. The AI prompt includes the
+full prose and band tables plus a textual transcription of the original sample
+rubric image (`apps/website/static/img/coding-interview-rubric-software-engineer.jpg`).
+The normalized prompt copy is `lib/ai-insights/handbook-rubric.json`; it excludes
+only MDX metadata/imports, advertising components, and the image wrapper. The
+original copyright/permission notice is bundled with that prompt copy.

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { LEGACY_RUBRIC_VERSION, REVIEW_RUBRIC_VERSION, THOROUGH_RUBRIC_VERSION, REVIEW_DIMENSIONS, RUBRIC_CRITERIA } from './rubric';
 
 export const INSIGHTS_VERSION = '1';
 export const MAX_ARTIFACT_BYTES = 6_000_000;
@@ -10,7 +11,56 @@ export const evidenceSchema = z.object({
   elementIds: z.array(z.string().max(200)).max(20),
   cropId: z.string().max(100).nullable(),
 });
+const rubricDimensionSchema = z.object({
+  assessment: z.enum(['strong', 'mixed', 'needs_work', 'not_assessable']),
+  explanation: text.min(1),
+  evidence: z.array(evidenceSchema).max(4),
+});
+export const legacyReviewRubricSchema = z.object({
+  version: z.literal(LEGACY_RUBRIC_VERSION),
+  communication: rubricDimensionSchema,
+  problemSolving: rubricDimensionSchema,
+  technicalCompetency: rubricDimensionSchema,
+  testing: rubricDimensionSchema,
+});
+const score = z.number().int().min(1).max(4).nullable();
+const scoredDimensionSchema = z.object({
+  score,
+  explanation: text.min(1),
+  criteria: z.array(z.object({
+    id: z.string().max(80),
+    status: z.enum(['met', 'partially_met', 'not_met', 'not_observable']),
+    explanation: z.string().min(1).max(1800),
+    evidence: z.array(evidenceSchema).max(3),
+  })).min(1).max(10),
+  nextBand: text.min(1),
+  missingSignals: z.array(text).max(10),
+  evidence: z.array(evidenceSchema).max(6),
+});
+export const scoredReviewRubricSchema = z.object({
+  version: z.literal(REVIEW_RUBRIC_VERSION),
+  overall: z.object({ score, explanation: text.min(1), confidence: z.enum(['low', 'medium', 'high']), missingEvidence: z.array(text).max(12) }),
+  communication: scoredDimensionSchema,
+  problemSolving: scoredDimensionSchema,
+  technicalCompetency: scoredDimensionSchema,
+  testing: scoredDimensionSchema,
+});
+export type ScoredReviewRubric = z.infer<typeof scoredReviewRubricSchema>;
+const thoroughDimensionSchema = scoredDimensionSchema.omit({ criteria: true });
+export const thoroughReviewRubricSchema = z.object({
+  version: z.literal(THOROUGH_RUBRIC_VERSION),
+  overall: scoredReviewRubricSchema.shape.overall,
+  communication: thoroughDimensionSchema,
+  problemSolving: thoroughDimensionSchema,
+  technicalCompetency: thoroughDimensionSchema,
+  testing: thoroughDimensionSchema,
+});
+export const reviewRubricSchema = z.discriminatedUnion('version', [legacyReviewRubricSchema, scoredReviewRubricSchema, thoroughReviewRubricSchema]);
 export const insightResultSchema = z.object({
+  // App-owned metadata: unsupported optional findings were excluded on receipt.
+  omittedFindings: z.number().int().min(1).max(10).optional(),
+  // Existing reviews and backup archives predate rubric assessments.
+  rubric: reviewRubricSchema.optional(),
   summary: text,
   strengths: z.array(text).max(6),
   findings: z.array(z.object({
@@ -19,16 +69,18 @@ export const insightResultSchema = z.object({
     observation: text,
     reasoning: text,
     suggestedAction: text,
-    evidence: z.array(evidenceSchema).min(1).max(8),
+    evidence: z.array(evidenceSchema).max(8),
   })).max(10),
   complexity: z.object({ claimedTime: text, claimedSpace: text, assessedTime: text, assessedSpace: text, reasoning: text }),
   nextActions: z.array(text).max(3),
   limitations: z.array(text).max(10),
 });
+export const newInsightResultSchema = insightResultSchema.extend({ rubric: z.discriminatedUnion('version', [scoredReviewRubricSchema, thoroughReviewRubricSchema]) });
 export type InsightResult = z.infer<typeof insightResultSchema>;
 export type InsightEvidence = z.infer<typeof evidenceSchema>;
 export const snapshotSchema = z.object({
   version: z.literal(INSIGHTS_VERSION),
+  rubricVersion: z.enum([LEGACY_RUBRIC_VERSION, REVIEW_RUBRIC_VERSION, THOROUGH_RUBRIC_VERSION]).optional(),
   title: z.string().max(500),
   problemSlug: z.string().max(500),
   statement: z.string().max(100_000),
@@ -61,8 +113,36 @@ export type InsightDetail = InsightSummary & { input: InsightSnapshot; result: I
 /** Validate references as well as JSON shape; model output is not trusted. */
 export function validateInsightResult(value: unknown, input: InsightSnapshot, imageIds: string[]): InsightResult {
   const result = insightResultSchema.parse(value);
+  if (result.rubric?.version !== THOROUGH_RUBRIC_VERSION && result.findings.some((finding) => !finding.evidence.length)) throw new Error('Missing evidence');
   const lines = input.code.split(/\r\n?|\n/).length;
-  for (const finding of result.findings) for (const ref of finding.evidence) {
+  const evidence = result.findings.flatMap((finding) => finding.evidence);
+  if (result.rubric) {
+    const rubric = result.rubric;
+    for (const { key } of REVIEW_DIMENSIONS) {
+      const dimension = rubric[key];
+      evidence.push(...dimension.evidence);
+      if (rubric.version === LEGACY_RUBRIC_VERSION) {
+        if (rubric[key].assessment !== 'not_assessable' && !dimension.evidence.length) throw new Error('Rubric assessment requires saved evidence');
+      } else if (rubric.version === REVIEW_RUBRIC_VERSION) {
+        const scored = rubric[key];
+        const expected = RUBRIC_CRITERIA[key].map((criterion) => criterion.id as string);
+        const ids = scored.criteria.map((criterion) => criterion.id);
+        if (ids.length !== expected.length || new Set(ids).size !== ids.length || ids.some((id) => !expected.includes(id))) throw new Error(`Rubric must cover every criterion exactly once (${key})`);
+        const observable = scored.criteria.some((criterion) => criterion.status !== 'not_observable');
+        if (observable !== (scored.score !== null)) throw new Error(`Rubric score must match observable evidence (${key})`);
+        if (scored.score !== null && !scored.evidence.length) throw new Error(`Rubric score requires saved evidence (${key})`);
+        for (const criterion of scored.criteria) {
+          if (criterion.status !== 'not_observable' && !criterion.evidence.length) throw new Error(`Criterion assessment requires saved evidence (${key}.${criterion.id})`);
+          evidence.push(...criterion.evidence);
+        }
+      }
+    }
+    if (rubric.version === REVIEW_RUBRIC_VERSION) {
+      const assessed = REVIEW_DIMENSIONS.some(({ key }) => rubric[key].score !== null);
+      if (assessed !== (rubric.overall.score !== null)) throw new Error('Overall score must reflect assessable dimensions');
+    }
+  }
+  for (const ref of evidence) {
     if ((ref.startLine === null) !== (ref.endLine === null) || (ref.startLine !== null && (ref.endLine! < ref.startLine || ref.endLine! > lines))) throw new Error('Invalid code evidence');
     if (ref.elementIds.some((id) => !input.elementIds.includes(id))) throw new Error('Invalid sketch evidence');
     if (ref.cropId !== null && !imageIds.includes(ref.cropId)) throw new Error('Invalid image evidence');

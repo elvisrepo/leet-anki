@@ -20,9 +20,10 @@
     "restore": "tsx scripts/restore.ts",
     "remind": "tsx scripts/remind.ts",
     "prepare:python-language": "node scripts/prepare-python-language.mjs",
-    "predev": "npm run prepare:python-language && npm run prepare:pdf-reader",
-    "prebuild": "npm run prepare:python-language && npm run prepare:pdf-reader",
-    "postinstall": "npm run prepare:python-language && npm run prepare:pdf-reader",
+    "predev": "npm run prepare:python-language && npm run prepare:pdf-reader && npm run prepare:excalidraw",
+    "prebuild": "npm run prepare:python-language && npm run prepare:pdf-reader && npm run prepare:excalidraw",
+    "postinstall": "npm run prepare:python-language && npm run prepare:pdf-reader && npm run prepare:excalidraw",
+    "prepare:excalidraw": "node scripts/prepare-excalidraw.mjs",
     "prepare:pdf-reader": "node scripts/prepare-pdf-reader.mjs"
   },
   "dependencies": {
