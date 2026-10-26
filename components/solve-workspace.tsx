@@ -10,6 +10,7 @@ import { AttemptHistoryMenu } from '@/components/attempt-history-menu';
 import { AttemptInsights } from '@/components/attempt-insights';
 import { DesignBoard, type DesignBoardHandle } from '@/components/design-board';
 import { InterviewFramework } from '@/components/interview-framework';
+import dynamic from 'next/dynamic';
 import { PythonCodePane, type PythonCodePaneHandle } from '@/components/python-code-pane';
 import { SolveTimer, type SolveTimerHandle } from '@/components/solve-timer';
 import { RatePanel } from '@/components/rate-panel';
@@ -64,7 +65,10 @@ interface DescriptionState {
   error: string;
 }
 
-const PROBLEM_TABS = ['description', 'solution', 'framework'] as const;
+const InterviewTechniques = dynamic(() => import('@/components/interview-techniques').then((module) => module.InterviewTechniques), {
+  loading: () => <p className="p-4 text-xs text-muted">Loading techniques…</p>,
+});
+const PROBLEM_TABS = ['description', 'solution', 'framework', 'techniques'] as const;
 
 export function SolveWorkspace({
   initialTab = 'description',
@@ -120,6 +124,7 @@ export function SolveWorkspace({
   const codeOpen = codeOpenOverride ?? storedCodeOpen !== '0';
   const [solutionOpened, setSolutionOpened] = useState(initialTab === 'solution');
   const [problemTab, setProblemTab] = useState<(typeof PROBLEM_TABS)[number]>(initialTab);
+  const [techniquesOpened, setTechniquesOpened] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [mobileView, setMobileView] = useState<'description' | 'board' | 'code'>('description');
   const [showLog, setShowLog] = useState(false);
@@ -315,8 +320,8 @@ export function SolveWorkspace({
               !collapsed && 'lg:mr-3',
             )}
           >
-            <div className="flex items-center justify-between gap-2 border-b border-panel-border px-3 py-2">
-              <div role="tablist" aria-label="Problem information tabs" className="flex min-w-0 items-center gap-3">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-panel-border px-3 py-2">
+              <div role="tablist" aria-label="Problem information tabs" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                 {PROBLEM_TABS.map((tab) => (
                   <button
                     key={tab}
@@ -326,7 +331,7 @@ export function SolveWorkspace({
                     aria-selected={problemTab === tab}
                     aria-controls={`problem-${tab}-panel`}
                     tabIndex={problemTab === tab ? 0 : -1}
-                    onClick={() => { if (tab === 'solution') setSolutionOpened(true); setProblemTab(tab); }}
+                    onClick={() => { if (tab === 'solution') setSolutionOpened(true); if (tab === 'techniques') setTechniquesOpened(true); setProblemTab(tab); }}
                     onKeyDown={(event) => {
                       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
                       event.preventDefault();
@@ -335,6 +340,7 @@ export function SolveWorkspace({
                         : event.key === 'End' ? PROBLEM_TABS[PROBLEM_TABS.length - 1]
                         : PROBLEM_TABS[(index + (event.key === 'ArrowRight' ? 1 : -1) + PROBLEM_TABS.length) % PROBLEM_TABS.length];
                       if (next === 'solution') setSolutionOpened(true);
+                      if (next === 'techniques') setTechniquesOpened(true);
                       setProblemTab(next);
                       document.getElementById(`problem-${next}-tab`)?.focus();
                     }}
@@ -426,6 +432,9 @@ export function SolveWorkspace({
               className="min-h-0 flex-1 overflow-hidden"
             >
               <InterviewFramework />
+            </div>
+            <div id="problem-techniques-panel" role="tabpanel" aria-labelledby="problem-techniques-tab" hidden={problemTab !== 'techniques'} tabIndex={0} className="min-h-0 flex-1 overflow-hidden">
+              {techniquesOpened && <InterviewTechniques />}
             </div>
           </section>
 
