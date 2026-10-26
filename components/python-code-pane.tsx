@@ -14,6 +14,7 @@ import {
 import type * as Monaco from 'monaco-editor';
 import type { PythonLanguageStatus } from '@/lib/python-language-client';
 import { PYTHON_DOCUMENT_URI } from '@/lib/python-language-source';
+import { loadMonaco } from '@/lib/load-monaco';
 import { fetchAttemptCode, saveProblemCodeDraft } from '@/app/actions';
 import { AttemptHistoryMenu } from '@/components/attempt-history-menu';
 import { DebugVisualizeHelp } from '@/components/debug-visualize-help';
@@ -173,7 +174,7 @@ export const PythonCodePane = forwardRef<
     const host = hostRef.current;
     let cancelled = false;
     let disposeEditor: (() => void) | undefined;
-    void import('@/lib/monaco-editor').then(({ monaco }) => {
+    void loadMonaco().then(({ monaco }) => {
       if (cancelled) return;
       monacoRef.current = monaco;
       const model = monaco.editor.createModel(seedRef.current, 'python', monaco.Uri.parse(PYTHON_DOCUMENT_URI));

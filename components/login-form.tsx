@@ -1,7 +1,7 @@
 'use client';
 
 import { useActionState } from 'react';
-import { login, type LoginResult } from '@/app/actions';
+import { login, type LoginResult } from '@/app/auth-actions';
 import { Button } from '@/components/ui';
 
 export function LoginForm() {

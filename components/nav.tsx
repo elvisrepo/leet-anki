@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { logout } from '@/app/actions';
+import { logout } from '@/app/auth-actions';
 import { GlobalSearch } from './global-search';
 import { cn } from '@/lib/cn';
 

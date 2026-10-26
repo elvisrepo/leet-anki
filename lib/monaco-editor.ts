@@ -1,4 +1,8 @@
-import * as monaco from 'monaco-editor';
+// Retain the full editor UI (suggestions, rename, context menu, command palette)
+// without registering every language and the unrelated JS/TS/CSS/HTML services.
+import * as monaco from 'monaco-editor/esm/vs/editor/editor.api';
+import 'monaco-editor/esm/vs/editor/edcore.main';
+import 'monaco-editor/esm/vs/basic-languages/python/python.contribution';
 
 self.MonacoEnvironment = {
   getWorker: () => new Worker('/monaco/editor.worker.js', { name: 'monaco-editor' }),

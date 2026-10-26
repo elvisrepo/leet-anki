@@ -88,6 +88,8 @@ Study opens your books and courses in recent order, with Resume links and saved 
 
 ## Development checks
 
+Startup reuses prepared Monaco/Python and PDF assets when their sources, transitive dependencies, and generated outputs are unchanged. Fingerprint manifests live in `node_modules/.cache/leet-anki-assets/`; changing dependencies or deleting an output automatically regenerates the assets. After editing `lib/monaco-editor.ts` during a running development session, run `npm run prepare:python-language` and reload the page. Next dev still compiles each application route on its first visit; for everyday studying without compilation waits, use `npm run build` followed by `npm start`.
+
 - `pnpm typecheck` runs `next typegen` before TypeScript, so it works on a fresh checkout without starting the dev server or creating a production build.
 - `pnpm lint` and `pnpm test` run the static checks and unit tests. Leave `DATABASE_URL` unset for the unit-only run; older database tests use its presence to decide whether to run.
 - `pnpm test:knowledge-db` uses the configured PostgreSQL account to create a randomly named disposable database, apply every migration, run practice catalog, image cleanup, knowledge index, Study/backup restore, and AI persistence checks, and drop the database afterward. AI tests use a test provider and do not call Gemini.
@@ -132,11 +134,13 @@ Existing draft autosave, attempt history, recording, and Run/Debug controls are
 preserved. Debug breakpoints use Monaco's glyph margin and paused/error line
 decorations.
 
-`npm run prepare:python-language` builds Monaco's editor worker and copies the
-packaged Pyright worker and licenses into `public/monaco/` and
-`public/python-language/<version>/`. Installation, development and build scripts
-run this automatically; generated assets are ignored by Git. Both workers are
-served by this app. Language analysis runs locally without executing code or
+`npm run prepare:python-language` prepares a minified, self-hosted Monaco ESM
+bundle, stylesheet, font, editor worker, and the packaged Pyright worker/licenses
+in `public/monaco/` and `public/python-language/<version>/`. The editor includes
+Python and the full editor UI, without unrelated language services. Next.js loads
+this prepared module on demand instead of compiling Monaco for the solve route.
+Installation, development and build scripts run preparation automatically;
+generated assets are ignored by Git. All editor assets are served by this app. Language analysis runs locally without executing code or
 sending it to an external service. A loading status and Retry action handle
 worker startup failures.
 
