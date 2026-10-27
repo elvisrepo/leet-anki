@@ -190,6 +190,20 @@
       "when": 1792921100349,
       "tag": "0026_study_trash",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1793091666595,
+      "tag": "0027_solid_dreadnoughts",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1793093844766,
+      "tag": "0028_shared_topic_notes",
+      "breakpoints": true
     }
   ]
 }

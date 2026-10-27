@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { db } from './db/client';
 import { studyResources, studyUnits, studyAnnotations } from './db/schema';
@@ -39,6 +39,16 @@ export async function getStudyUnit(id: string, resourceId?: string): Promise<Stu
   const [row] = await db.select({ unit: studyUnits, version: studyNoteVersion }).from(studyUnits).innerJoin(studyResources, eq(studyResources.id, studyUnits.resourceId)).where(and(eq(studyUnits.id, id), isNull(studyUnits.deletedAt), isNull(studyResources.deletedAt), resourceId ? eq(studyUnits.resourceId, resourceId) : undefined));
   return row ? { ...unitDto(row.unit), version: row.version } : null;
 }
+/** The source chapter controls reading progress; its topic owns the notebook. */
+export async function getStudyNotesUnit(resource: StudyResource, sourceUnit: StudyUnit): Promise<StudyUnit> {
+  if (sourceUnit.resourceId !== resource.id) throw new Error('Chapter belongs to another material');
+  const owner = resource.kind === 'topic' ? resource : resource.topicId ? await getStudyResource(resource.topicId) : null;
+  if (!owner || owner.kind !== 'topic') return sourceUnit;
+  const [first] = await db.select({ id: studyUnits.id }).from(studyUnits).where(and(eq(studyUnits.resourceId, owner.id), isNull(studyUnits.deletedAt))).orderBy(asc(studyUnits.sortOrder), asc(studyUnits.id)).limit(1);
+  const notes = first ? await getStudyUnit(first.id, owner.id) : null;
+  if (!notes) throw new Error('The topic notebook is unavailable. Restore its notes first.');
+  return notes;
+}
 export async function listStudyAnnotations(resourceId: string): Promise<StudyAnnotation[]> {
   const rows = await db.select({ annotation: studyAnnotations }).from(studyAnnotations).innerJoin(studyUnits, eq(studyUnits.id, studyAnnotations.unitId)).innerJoin(studyResources, eq(studyResources.id, studyUnits.resourceId))
     .where(and(eq(studyAnnotations.resourceId, resourceId), isNull(studyUnits.deletedAt), isNull(studyResources.deletedAt))).orderBy(asc(studyAnnotations.page), asc(studyAnnotations.createdAt));
@@ -54,22 +64,72 @@ export async function withActiveStudyResource<T>(id: string, action: (tx: StudyT
   });
 }
 
-export async function createStudyResource(input: { title: string; topic?: string; kind: StudyKind; sourceUrl?: string; previewUrl?: string; fileName?: string; byteSize?: number }) {
+export async function createStudyResource(input: { title: string; topic?: string; topicId?: string | null; description?: string; kind: StudyKind; sourceUrl?: string; previewUrl?: string; fileName?: string; byteSize?: number }) {
   const title = input.title.trim(); if (!title || title.length > 200) throw new Error('Choose a title up to 200 characters');
-  if (!['pdf', 'youtube', 'external', 'google_docs', 'google_sheets'].includes(input.kind)) throw new Error('Invalid material type');
+  if (!['topic', 'pdf', 'youtube', 'external', 'google_docs', 'google_sheets'].includes(input.kind)) throw new Error('Invalid material type');
+  if (input.kind === 'topic' && input.topicId) throw new Error('Study topics cannot be nested');
+  if (input.description !== undefined && (typeof input.description !== 'string' || input.description.length > 4000)) throw new Error('Use a description up to 4000 characters');
   if (input.kind === 'pdf' && (!input.fileName || !/^[a-f0-9-]{36}\.pdf$/i.test(input.fileName) || !Number.isSafeInteger(input.byteSize) || !input.byteSize || input.byteSize > MAX_PDF_BYTES)) throw new Error('Upload a PDF before creating a book');
   const sourceUrl = input.sourceUrl ? safeSourceUrl(input.sourceUrl) : null;
-  if (input.kind !== 'pdf' && !sourceUrl) throw new Error('Enter an http or https course URL');
+  if (!['pdf', 'topic'].includes(input.kind) && !sourceUrl) throw new Error('Enter an http or https course URL');
   if (input.kind === 'youtube' && !youtubeId(sourceUrl!) && !youtubePlaylistId(sourceUrl!)) throw new Error('Enter a YouTube video or playlist URL');
   if (isGoogleStudyKind(input.kind) && googleStudySource(sourceUrl!)?.kind !== input.kind) throw new Error('Enter a matching Google Docs or Google Sheets URL');
   const preview = input.previewUrl?.trim() ? googleStudySource(input.previewUrl.trim()) : null;
   if (input.previewUrl?.trim() && (!isGoogleStudyKind(input.kind) || !preview?.published || preview.kind !== input.kind)) throw new Error('Use the published preview URL from Google’s File → Share → Publish to web');
   const id = randomUUID(), unitId = randomUUID();
   await db.transaction(async (tx) => {
-    await tx.insert(studyResources).values({ id, title, topic: input.topic?.trim().slice(0, 100) ?? '', kind: input.kind, sourceUrl, fileName: input.fileName ?? null, byteSize: input.byteSize ?? 0 });
-    await tx.insert(studyUnits).values({ id: unitId, resourceId: id, title: input.kind === 'pdf' ? 'Book notes' : isGoogleStudyKind(input.kind) ? 'Document notes' : 'Course notes', sourceUrl: preview?.openUrl ?? null, sortOrder: -1 });
+    await tx.execute(sql`select pg_advisory_xact_lock(847216394)`);
+    let topic = input.topic?.trim().slice(0, 100) ?? '';
+    if (input.topicId) {
+      const [parent] = await tx.select().from(studyResources).where(and(eq(studyResources.id, input.topicId), eq(studyResources.kind, 'topic'), isNull(studyResources.deletedAt))).for('update');
+      if (!parent) throw new Error('Study topic no longer exists. Choose another topic.');
+      topic = parent.title.slice(0, 100);
+    }
+    const [last] = await tx.select({ order: sql<number>`coalesce(max(${studyResources.sortOrder}), -1024)` }).from(studyResources).where(input.topicId ? eq(studyResources.topicId, input.topicId) : isNull(studyResources.topicId));
+    await tx.insert(studyResources).values({ id, title, topic, topicId: input.topicId ?? null, description: input.description?.trim() ?? '', sortOrder: last.order + 1024, kind: input.kind, sourceUrl: input.kind === 'topic' ? null : sourceUrl, fileName: input.kind === 'pdf' ? input.fileName : null, byteSize: input.kind === 'pdf' ? input.byteSize : 0 });
+    await tx.insert(studyUnits).values({ id: unitId, resourceId: id, title: input.kind === 'topic' ? 'Topic notes' : input.kind === 'pdf' ? 'Book notes' : isGoogleStudyKind(input.kind) ? 'Document notes' : 'Course notes', sourceUrl: preview?.openUrl ?? null, sortOrder: -1 });
   });
   await flushKnowledgeIndex(); return { id, unitId };
+}
+
+/** All contents labels for a topic, without loading notes or PDF bytes. */
+export async function listStudyTopicUnits(topicId: string) {
+  const members = (await listStudyResources()).filter((item) => item.topicId === topicId || item.id === topicId);
+  if (!members.length) return [];
+  const rows = await db.select({ id: studyUnits.id, resourceId: studyUnits.resourceId, parentId: studyUnits.parentId, title: studyUnits.title, sortOrder: studyUnits.sortOrder, pageStart: studyUnits.pageStart, pageEnd: studyUnits.pageEnd, sourceUrl: studyUnits.sourceUrl, lastPage: studyUnits.lastPage, lastSeconds: studyUnits.lastSeconds, lastVideoId: studyUnits.lastVideoId, completed: studyUnits.completed, tags: studyUnits.tags, updatedAt: studyUnits.updatedAt }).from(studyUnits).where(and(inArray(studyUnits.resourceId, members.map((item) => item.id)), isNull(studyUnits.deletedAt)));
+  return rows.map((row) => ({ ...row, updatedAt: row.updatedAt.toISOString() }));
+}
+
+export async function assignStudyMaterial(id: string, topicId: string | null) {
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(847216394)`);
+    const [item] = await tx.select().from(studyResources).where(and(eq(studyResources.id, id), isNull(studyResources.deletedAt))).for('update');
+    if (!item || item.kind === 'topic') throw new Error('Choose an existing material to move');
+    const [parent] = topicId ? await tx.select().from(studyResources).where(and(eq(studyResources.id, topicId), eq(studyResources.kind, 'topic'), isNull(studyResources.deletedAt))).for('update') : [];
+    if (topicId && !parent) throw new Error('Study topic no longer exists');
+    const [last] = await tx.select({ order: sql<number>`coalesce(max(${studyResources.sortOrder}), -1024)` }).from(studyResources).where(topicId ? eq(studyResources.topicId, topicId) : isNull(studyResources.topicId));
+    await tx.update(studyResources).set({ topicId, topic: parent?.title.slice(0, 100) ?? '', sortOrder: last.order + 1024 }).where(eq(studyResources.id, id));
+  });
+  await flushKnowledgeIndex();
+}
+
+export async function reorderStudyMaterial(id: string, direction: -1 | 1) {
+  if (direction !== -1 && direction !== 1) throw new Error('Invalid direction');
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(847216394)`);
+    const [item] = await tx.select().from(studyResources).where(and(eq(studyResources.id, id), isNull(studyResources.deletedAt)));
+    if (!item || item.kind === 'topic') throw new Error('Material no longer exists');
+    const siblings = await tx.select({ id: studyResources.id }).from(studyResources).where(and(item.topicId ? eq(studyResources.topicId, item.topicId) : isNull(studyResources.topicId), ne(studyResources.kind, 'topic'), isNull(studyResources.deletedAt))).orderBy(asc(studyResources.sortOrder), asc(studyResources.id));
+    const index = siblings.findIndex((row) => row.id === id), target = index + direction;
+    if (target < 0 || target >= siblings.length) return;
+    [siblings[index], siblings[target]] = [siblings[target], siblings[index]];
+    for (const [order, sibling] of siblings.entries()) await tx.update(studyResources).set({ sortOrder: order * 1024 }).where(eq(studyResources.id, sibling.id));
+  });
+}
+
+export async function completeStudyMaterial(id: string, completed: boolean) {
+  if (typeof completed !== 'boolean') throw new Error('Invalid completion status');
+  await withActiveStudyResource(id, async (tx) => { await tx.update(studyResources).set({ completed }).where(and(eq(studyResources.id, id), ne(studyResources.kind, 'topic'))); });
 }
 export async function saveStudyBlocks(id: string, input: { blocks: unknown; tags: string[] }, version?: string): Promise<string | null> {
   const valid = validateBlocks(input.blocks); if (!valid.ok) throw new Error(valid.error);

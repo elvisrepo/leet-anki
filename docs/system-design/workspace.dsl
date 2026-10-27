@@ -16,7 +16,7 @@ workspace "LeetAnki" "C4 architecture of the coding practice, spaced repetition,
 
         app = softwareSystem "LeetAnki" "Single-user study workspace with optional shared-passcode protection. Canonical problems and progress are shared across NeetCode 150 and Blind 75." {
             browser = container "Browser application" "Interactive study UI, local editor preferences, diagrams, journal, and recording controls. Receives server-rendered pages and hydrates React components." "React 19, TypeScript, Tailwind CSS" {
-                studyUi = component "Study dashboard and sessions" "Primary navigation groups coding, system-design catalogs, and reviews under Practice. Track-scoped catalogs share filters and counts. The selected list scopes coding roadmap and new recommendations; due reviews and streaks remain global." "React, React Flow"
+                studyUi = component "Study dashboard and sessions" "Primary navigation groups coding, system-design catalogs, and reviews under Practice. Study topics contain ordered PDF/video/Google materials, per-material chapters, completion, and one shared topic notebook across source selections. Track-scoped catalogs share filters and counts. The selected list scopes coding roadmap and new recommendations; due reviews and streaks remain global." "React, React Flow"
                 solveUi = component "Solve and design workspace" "Coordinates problem content, timer, attempt outcomes, code/scene snapshots, and system-design review prompts." "React"
                 editor = component "Python editor" "Monaco context menu, completions, navigation, rename, four-space indentation, Auto toggle, draft autosave, and breakpoint controls." "Monaco Editor"
                 languageBridge = component "Python language bridge" "Maps editor-only platform types and source positions, adapts Pyright results, prioritizes local names, and manages language-worker lifecycle." "monaco-pyright-lsp, TypeScript"
@@ -73,6 +73,7 @@ workspace "LeetAnki" "C4 architecture of the coding practice, spaced repetition,
                     "Schema" "lib/db/schema.ts"
                     "Migrations" "drizzle/"
                     "Progress identity" "progress.problem_id is the primary key; lists share the same problem and progress rows."
+                    "Study organization" "study_resources includes topic roots and material topic_id/order/completion; study_units reuses block notes and drafts for the shared topic notebook; source chapters retain progress, annotations, and earlier-note recovery. Materials retain stable IDs when moved."
                     "AI insights storage" "attempt_insights and attempt_insight_artifacts: durable jobs, frozen input snapshots, bounded PNG bytes, review versions/results, and usage. No credentials."
                 }
             }

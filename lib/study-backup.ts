@@ -14,7 +14,10 @@ export function validateStudyBackup(input: unknown, imageAssets: unknown, pdfSiz
     if (!record(row) || !id(row.id) || resources.has(row.id)) { fail('invalid or duplicate material id'); continue; }
     resources.set(row.id, row);
     if (row.deletedAt !== undefined && row.deletedAt !== null && !timestamp(row.deletedAt)) fail('invalid material Trash timestamp');
-    if (typeof row.title !== 'string' || !row.title.trim() || row.title.length > 200 || typeof row.topic !== 'string' || row.topic.length > 100 || !['pdf', 'youtube', 'external', 'google_docs', 'google_sheets'].includes(String(row.kind)) || !timestamp(row.createdAt) || typeof row.outlineImported !== 'boolean' || (row.pageCount !== null && !positive(row.pageCount))) fail('invalid material metadata');
+    if (typeof row.title !== 'string' || !row.title.trim() || row.title.length > 200 || typeof row.topic !== 'string' || row.topic.length > 100 || !['topic', 'pdf', 'youtube', 'external', 'google_docs', 'google_sheets'].includes(String(row.kind)) || !timestamp(row.createdAt) || typeof row.outlineImported !== 'boolean' || (row.pageCount !== null && !positive(row.pageCount))) fail('invalid material metadata');
+    if (row.description !== undefined && (typeof row.description !== 'string' || row.description.length > 4000)) fail('invalid topic description');
+    if (row.sortOrder !== undefined && (!Number.isSafeInteger(row.sortOrder) || Number(row.sortOrder) < -2147483648 || Number(row.sortOrder) > 2147483647)) fail('invalid material order');
+    if (row.completed !== undefined && typeof row.completed !== 'boolean') fail('invalid material completion');
     if (isGoogleStudyKind(String(row.kind)) && (typeof row.sourceUrl !== 'string' || googleStudySource(row.sourceUrl)?.kind !== row.kind)) fail('invalid Google document URL');
     if (row.kind === 'pdf') {
       if (pdfSizes !== undefined) {
@@ -27,8 +30,11 @@ export function validateStudyBackup(input: unknown, imageAssets: unknown, pdfSiz
       try { if (!atob(bytes.slice(0, Math.min(bytes.length, 1368))).includes('%PDF-')) fail('invalid PDF signature'); } catch { fail('invalid PDF encoding'); }
       const size = bytes.length / 4 * 3 - (bytes.endsWith('==') ? 2 : bytes.endsWith('=') ? 1 : 0);
       if (row.byteSize !== size || size > MAX_PDF_BYTES || size === 0) fail('PDF size does not match its metadata');
+    } else if (row.kind === 'topic') {
+      if (row.sourceUrl !== null || row.fileName !== null || row.byteSize !== 0 || row.topicId != null) fail('invalid study topic');
     } else if (typeof row.sourceUrl !== 'string' || !safeSourceUrl(row.sourceUrl) || row.fileName !== null || row.byteSize !== 0) fail('invalid course URL or file metadata');
   }
+  for (const row of resources.values()) if (row.topicId != null && (typeof row.topicId !== 'string' || resources.get(row.topicId)?.kind !== 'topic')) fail('invalid material topic');
   for (const key of Object.keys(input.pdfs)) if (resources.get(key)?.kind !== 'pdf') fail('PDF file has no matching material');
   if (pdfSizes !== undefined) {
     if (Object.keys(input.pdfs).length) fail('archive metadata must not contain inline PDFs');

@@ -16,6 +16,7 @@ import {
   unique,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
+import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { DocumentReference } from '../knowledge-index-model';
 import type { JournalBlock } from '../journal';
 import type { DesignReferenceImage, DesignReview } from '../design';
@@ -342,6 +343,9 @@ export const knowledgeIndexState = pgTable('knowledge_index_state', {
 export const studyResources = pgTable('study_resources', {
   id: text('id').primaryKey(), title: text('title').notNull(), topic: text('topic').notNull().default(''),
   kind: text('kind').$type<import('../study').StudyKind>().notNull(), sourceUrl: text('source_url'),
+  topicId: text('topic_id').references((): AnyPgColumn => studyResources.id, { onDelete: 'set null' }),
+  description: text('description').notNull().default(''),
+  sortOrder: integer('sort_order').notNull().default(0), completed: boolean('completed').notNull().default(false),
   fileName: text('file_name'), byteSize: integer('byte_size').notNull().default(0), pageCount: integer('page_count'),
   lastUnitId: text('last_unit_id'),
   outlineImported: boolean('outline_imported').notNull().default(false),

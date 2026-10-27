@@ -22,7 +22,7 @@ try {
   await migrate(drizzle(client), { migrationsFolder: fileURLToPath(new URL('../drizzle', import.meta.url)) });
   await client.end();
   client = undefined;
-  for (const testFile of (process.argv.length > 2 ? process.argv.slice(2) : ['tests/markdown-export-db.test.ts', 'tests/global-search-db.test.ts', 'tests/study-trash-db.test.ts', 'tests/journal-trash-db.test.ts', 'tests/note-trash-db.test.ts', 'tests/board-conflicts-db.test.ts', 'tests/study-conflicts-db.test.ts', 'tests/journal-conflicts-db.test.ts', 'tests/note-conflicts-db.test.ts', 'tests/journal-autosave-db.test.ts', 'tests/dashboard-db.test.ts', 'tests/practice-db.test.ts', 'tests/journal-assets-db.test.ts', 'tests/knowledge-db.test.ts', 'tests/study-db.test.ts', 'tests/ai-insights-db.test.ts'])) {
+  for (const testFile of (process.argv.length > 2 ? process.argv.slice(2) : ['tests/markdown-export-db.test.ts', 'tests/global-search-db.test.ts', 'tests/study-trash-db.test.ts', 'tests/journal-trash-db.test.ts', 'tests/note-trash-db.test.ts', 'tests/board-conflicts-db.test.ts', 'tests/study-conflicts-db.test.ts', 'tests/journal-conflicts-db.test.ts', 'tests/note-conflicts-db.test.ts', 'tests/journal-autosave-db.test.ts', 'tests/dashboard-db.test.ts', 'tests/practice-db.test.ts', 'tests/journal-assets-db.test.ts', 'tests/knowledge-db.test.ts', 'tests/study-db.test.ts', 'tests/study-topics-db.test.ts', 'tests/study-shared-notes-db.test.ts', 'tests/ai-insights-db.test.ts'])) {
   const result = spawnSync(process.execPath, ['node_modules/vitest/vitest.mjs', 'run', testFile], {
     cwd: root,
     env: { ...process.env, DATABASE_URL: url.toString(), KNOWLEDGE_ISOLATED_DB: '1' },

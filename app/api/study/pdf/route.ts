@@ -9,6 +9,6 @@ export async function POST(request: Request) {
   if (!request.body || request.headers.get('content-type')?.split(';')[0] !== 'application/pdf') return NextResponse.json({ error: 'Choose a PDF file' }, { status: 415 });
   if (Number(request.headers.get('content-length')) > MAX_PDF_BYTES) return NextResponse.json({ error: 'PDF exceeds the 100 MB limit' }, { status: 413 });
   let fileName: string | null = null;
-  try { const stored = await saveStudyPdf(request.body); fileName = stored.fileName; const result = await createStudyResource({ title, topic, kind: 'pdf', ...stored }); return NextResponse.json(result); }
+  try { const stored = await saveStudyPdf(request.body); fileName = stored.fileName; const result = await createStudyResource({ title, topic, topicId: url.searchParams.get('topicId'), kind: 'pdf', ...stored }); return NextResponse.json(result); }
   catch (error) { await deleteStudyFile(fileName).catch(() => {}); const message = error instanceof Error ? error.message : 'Could not upload PDF'; return NextResponse.json({ error: message }, { status: message.includes('100 MB') ? 413 : message.includes('valid PDF') ? 415 : 500 }); }
 }

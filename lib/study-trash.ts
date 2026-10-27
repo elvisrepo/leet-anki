@@ -8,6 +8,7 @@ import { deleteStudyFile } from './study-storage';
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 async function materialMutation<T>(id: string, trashed: boolean, action: (tx: Transaction) => Promise<T>) {
   return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(847216394)`);
     const [resource] = await tx.select({ id: studyResources.id }).from(studyResources).where(and(eq(studyResources.id, id), trashed ? isNotNull(studyResources.deletedAt) : isNull(studyResources.deletedAt))).for('update');
     if (!resource) throw new Error(trashed ? 'Material is no longer in Trash. Refresh and try again.' : 'Restore the material first, or refresh if it was deleted.');
     return action(tx);
@@ -27,6 +28,8 @@ export async function getStudyTrash() {
 }
 export async function trashStudyResource(id: string) {
   await materialMutation(id, false, async (tx) => {
+    const [child] = await tx.select({ id: studyResources.id }).from(studyResources).where(and(eq(studyResources.topicId, id), isNull(studyResources.deletedAt))).limit(1);
+    if (child) throw new Error('Move or trash the topic’s materials before moving the topic to Trash.');
     await tx.update(studyResources).set({ deletedAt: new Date() }).where(eq(studyResources.id, id));
     await tx.update(studyUnits).set({ noteRevision: sql`${studyUnits.noteRevision} + 1` }).where(eq(studyUnits.resourceId, id));
   });
