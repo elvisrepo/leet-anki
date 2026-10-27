@@ -204,6 +204,20 @@
       "when": 1793093844766,
       "tag": "0028_shared_topic_notes",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1793100000000,
+      "tag": "0029_behavioral",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1793115984259,
+      "tag": "0030_behavioral_constraints",
+      "breakpoints": true
     }
   ]
 }

@@ -68,7 +68,7 @@ function TabIcon({ name }: { name: IconName }) {
 }
 
 function isActive(pathname: string, href: string) {
-  if (href === '/problems' && (pathname === '/system-design' || pathname === '/review')) return true;
+  if (href === '/problems' && (pathname === '/system-design' || pathname === '/review' || pathname === '/behavioral' || pathname.startsWith('/behavioral/'))) return true;
   return href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`);
 }
 

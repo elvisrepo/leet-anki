@@ -1,3 +1,4 @@
+import { validateBehavioralBackup, type BehavioralBackup } from './behavioral/backup';
 import type { StudyBackup } from './study';
 import { validateStudyBackup } from './study-backup';
 import { validateInsightBackup, type InsightBackup } from './ai-insights/contracts';
@@ -96,6 +97,7 @@ export interface ExportJournalAssetRow {
 }
 
 export interface ExportPayload {
+  behavioral?: BehavioralBackup;
   study?: StudyBackup;
   version: 1;
   exportedAt: string;
@@ -410,6 +412,7 @@ export function validateExport(input: unknown, options?: { studyPdfSizes: Record
     }
   }
 
+  if (input.behavioral !== undefined) for (const error of validateBehavioralBackup(input.behavioral, input.knowledgeNotes, input.journalAssets)) push(error);
   if (input.study !== undefined) for (const error of validateStudyBackup(input.study, input.journalAssets, options?.studyPdfSizes)) push(error);
   if (errors.length > 0) return { ok: false, errors };
   return { ok: true, payload: input as unknown as ExportPayload };

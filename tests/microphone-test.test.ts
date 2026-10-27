@@ -53,6 +53,17 @@ describe('local microphone test lifecycle', () => {
     expect(test.callbacks.onLevel).toHaveBeenCalledTimes(count);
   });
 
+  it('supports longer bounded practice answers without changing the default mic test', async () => {
+    const test = setup();
+    const session = new MicrophoneTestSession({ ...test.callbacks, maxSeconds: 30 });
+    await session.start();
+    await vi.advanceTimersByTimeAsync(15000);
+    expect(test.callbacks.onComplete).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(15000);
+    expect(test.callbacks.onComplete).toHaveBeenCalledOnce();
+    expect(test.stopTrack).toHaveBeenCalledOnce();
+  });
+
   it('preserves the final chunk when manually stopped', async () => {
     const test = setup(); await test.session.start();
     expect(test.session.stop()).toBe(true);

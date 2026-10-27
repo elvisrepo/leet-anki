@@ -19,6 +19,7 @@ export class MicrophoneTestSession {
   constructor(private options: {
     deviceId: string;
     gainDb: number;
+    maxSeconds?: number;
     echoCancellation?: boolean;
     browserProcessing?: boolean;
     onCaptureSettings?: (settings: MediaTrackSettings) => void;
@@ -52,7 +53,7 @@ export class MicrophoneTestSession {
       this.startedAt = performance.now();
       recorder.start(250);
       this.timer = setInterval(() => this.options.onLevel(audio.levels(), Math.floor((performance.now() - this.startedAt) / 1000)), 100);
-      this.deadline = setTimeout(() => this.stop(), MIC_TEST_SECONDS * 1000);
+      this.deadline = setTimeout(() => this.stop(), (Number.isFinite(this.options.maxSeconds) ? Math.max(1, Math.min(600, this.options.maxSeconds!)) : MIC_TEST_SECONDS) * 1000);
     } catch (error) {
       if (!this.disposed) this.options.onError(error);
       this.dispose();

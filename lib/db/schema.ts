@@ -370,3 +370,37 @@ export const studyAnnotations = pgTable('study_annotations', {
   kind: text('kind').$type<'annotation' | 'bookmark'>().notNull().default('annotation'), data: jsonb('data').$type<Record<string, unknown>>().notNull().default({}),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [index('study_annotations_resource_idx').on(table.resourceId)]);
+
+/** Stories reuse normal Notes documents, assets, links, autosave and Trash. */
+export const behavioralStories = pgTable('behavioral_stories', {
+  noteId: text('note_id').primaryKey().references(() => knowledgeNotes.id, { onDelete: 'cascade' }),
+  level: text('level').notNull().default('senior'),
+  ready: boolean('ready').notNull().default(false),
+});
+export const behavioralQuestions = pgTable('behavioral_questions', {
+  id: text('id').primaryKey(),
+  title: text('title').notNull(),
+  focus: text('focus').array().notNull().default([]),
+  kind: text('kind').notNull().default('experience'),
+  company: text('company').notNull().default(''),
+});
+export const behavioralStoryQuestions = pgTable('behavioral_story_questions', {
+  noteId: text('note_id').notNull().references(() => behavioralStories.noteId, { onDelete: 'cascade' }),
+  questionId: text('question_id').notNull(),
+}, (t) => [primaryKey({ columns: [t.noteId, t.questionId] })]);
+export const behavioralAttempts = pgTable('behavioral_attempts', {
+  id: text('id').primaryKey(),
+  questionId: text('question_id').notNull(),
+  questionTitle: text('question_title').notNull(),
+  questionFocus: text('question_focus').array().notNull().default([]),
+  storyId: text('story_id').references(() => knowledgeNotes.id, { onDelete: 'set null' }),
+  storySnapshot: jsonb('story_snapshot').$type<import('../behavioral/catalog').StorySnapshot | null>(),
+  targetLevel: text('target_level').notNull(),
+  company: text('company').notNull().default(''),
+  durationSeconds: integer('duration_seconds').notNull(),
+  fileName: text('file_name').unique(),
+  mimeType: text('mime_type').notNull(),
+  byteSize: integer('byte_size').notNull(),
+  review: jsonb('review').$type<import('../behavioral/catalog').SelfReview>().notNull().default({ ratings: {}, strengths: '', improve: '', followUp: '' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('behavioral_attempts_question_idx').on(t.questionId, t.createdAt)]);

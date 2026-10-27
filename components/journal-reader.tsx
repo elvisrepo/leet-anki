@@ -331,3 +331,8 @@ export function JournalReader({
     </div>
   );
 }
+
+/** Reuse the block renderers without editing/reordering controls for saved snapshots. */
+export function ReadOnlyJournalBlocks({ blocks, cards }: { blocks: JournalBlock[]; cards: Record<number, ProblemCard> }) {
+  return <div className="space-y-5">{blocks.map((block) => <div key={block.id}>{block.title && <h3 className="mb-2 text-sm font-medium text-muted">{block.title}</h3>}<BlockBody block={block} cards={cards} /></div>)}</div>;
+}

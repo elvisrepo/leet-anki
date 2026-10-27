@@ -1,3 +1,4 @@
+import { exportBehavioral, restoreBehavioral } from './behavioral/backup-storage';
 import { exportStudy, prepareStudyRestore, restoreStudy, type StudyPdfSources } from './study-backup-storage';
 import { exportInsightsByAttempt, restoreAttemptInsights } from './ai-insights/backup';
 import type { InsightBackup } from './ai-insights/contracts';
@@ -611,6 +612,7 @@ export async function getExportPayload(options?: { includeStudyPdfs: boolean }):
   };
 
   return {
+    behavioral: await exportBehavioral(),
     study: await exportStudy(options?.includeStudyPdfs ?? true),
     version: 1,
     exportedAt: new Date().toISOString(),
@@ -865,6 +867,7 @@ export async function applyImportPayload(payload: ExportPayload, studyPdfSources
       if (payload.journalEntries !== undefined) await tx.execute(sql`select setval(pg_get_serial_sequence('journal_entries', 'id'), coalesce((select max(id) from journal_entries), 1), exists(select 1 from journal_entries))`);
     }
     if (staged) removedStudyFiles = await restoreStudy(tx, staged, assetIdMap);
+    if (payload.behavioral) removedFiles.push(...await restoreBehavioral(tx, payload.behavioral, assetIdMap));
     if (payload.knowledgeFolders !== undefined) {
       await tx.delete(knowledgeFolders);
       for (const path of payload.knowledgeFolders) await tx.insert(knowledgeFolders).values({ path }).onConflictDoNothing();
@@ -1481,6 +1484,9 @@ export async function deleteOrphanJournalAssets(): Promise<number> {
     ) and not exists (
       select 1 from knowledge_notes
       cross join lateral jsonb_array_elements(knowledge_notes.blocks) as b
+      where b->>'type' = 'image' and (b->>'assetId')::int = journal_assets.id
+    ) and not exists (
+      select 1 from behavioral_attempts cross join lateral jsonb_array_elements(coalesce(behavioral_attempts.story_snapshot->'blocks', '[]'::jsonb)) as b
       where b->>'type' = 'image' and (b->>'assetId')::int = journal_assets.id
     ) and not exists (select 1 from study_units cross join lateral jsonb_array_elements(study_units.blocks) as b where b->>'type' = 'image' and (b->>'assetId')::int = journal_assets.id)
   `)) as unknown as { count?: number };

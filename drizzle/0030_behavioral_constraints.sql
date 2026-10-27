@@ -1,0 +1,9 @@
+ALTER TABLE behavioral_attempts RENAME CONSTRAINT behavioral_attempts_story_id_fkey TO behavioral_attempts_story_id_knowledge_notes_id_fk;
+--> statement-breakpoint
+ALTER TABLE behavioral_attempts RENAME CONSTRAINT behavioral_attempts_file_name_key TO behavioral_attempts_file_name_unique;
+--> statement-breakpoint
+ALTER TABLE behavioral_stories RENAME CONSTRAINT behavioral_stories_note_id_fkey TO behavioral_stories_note_id_knowledge_notes_id_fk;
+--> statement-breakpoint
+ALTER TABLE behavioral_story_questions RENAME CONSTRAINT behavioral_story_questions_note_id_fkey TO behavioral_story_questions_note_id_behavioral_stories_note_id_fk;
+--> statement-breakpoint
+ALTER TABLE behavioral_story_questions RENAME CONSTRAINT behavioral_story_questions_pkey TO behavioral_story_questions_note_id_question_id_pk;
