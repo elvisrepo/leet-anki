@@ -1,17 +1,21 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type * as Monaco from 'monaco-editor';
 import { loadMonaco } from '@/lib/load-monaco';
 import { monacoBlockLanguage } from '@/lib/notebook-blocks';
 import type { PythonLanguageStatus } from '@/lib/python-language-client';
 
 /** Only mounted while this block is being edited. Each block owns a disposable model. */
-export function NotebookCodeEditor({ value, language, onChange, focused }: {
+export function NotebookCodeEditor({ value, language, onChange, focused, languageControl, runControl, output }: {
   value: string; language: string; onChange: (value: string) => void; focused: boolean;
+  languageControl?: ReactNode; runControl?: ReactNode; output?: ReactNode;
 }) {
   const host = useRef<HTMLDivElement>(null), view = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null), model = useRef<Monaco.editor.ITextModel | null>(null), api = useRef<typeof Monaco | null>(null);
   const latest = useRef(value), change = useRef(onChange), applying = useRef(false);
-  const [ready, setReady] = useState(false), [error, setError] = useState(''), [suggestions, setSuggestions] = useState(true), [expanded, setExpanded] = useState(false), [status, setStatus] = useState<PythonLanguageStatus>('loading');
+  const surface = useRef<HTMLDivElement>(null), area = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState(() => Math.min(560, Math.max(280, (value.split('\n').length + 2) * 21)));
+  const [fullscreen, setFullscreen] = useState(false), [fullscreenError, setFullscreenError] = useState('');
+  const [ready, setReady] = useState(false), [error, setError] = useState(''), [suggestions, setSuggestions] = useState(true), [status, setStatus] = useState<PythonLanguageStatus>('loading');
   useEffect(() => { latest.current = value; change.current = onChange; }, [value, onChange]);
   useEffect(() => {
     let cancelled = false, dispose = () => {};
@@ -57,12 +61,26 @@ export function NotebookCodeEditor({ value, language, onChange, focused }: {
     if (!suggestions) view.current.trigger('settings', 'hideSuggestWidget', {});
   }, [ready, suggestions, language]);
   useEffect(() => {
-    if (!ready || !view.current || !host.current) return;
-    const editor = view.current, element = host.current;
-    const resize = () => { element.style.height = `${expanded ? Math.min(640, window.innerHeight * 0.7) : Math.min(420, Math.max(140, editor.getContentHeight()))}px`; editor.layout(); };
-    resize(); const listener = editor.onDidContentSizeChange(resize);
-    return () => listener.dispose();
-  }, [ready, expanded]);
+    const element = surface.current;
+    const update = () => { setFullscreen(document.fullscreenElement === element); view.current?.layout(); };
+    document.addEventListener('fullscreenchange', update);
+    return () => {
+      document.removeEventListener('fullscreenchange', update);
+      if (document.fullscreenElement === element) void document.exitFullscreen().catch(() => {});
+    };
+  }, []);
+  const toggleFullscreen = async () => {
+    setFullscreenError('');
+    try {
+      if (document.fullscreenElement === surface.current) await document.exitFullscreen();
+      else {
+        if (!surface.current?.requestFullscreen) throw new Error('Unavailable');
+        if (area.current) setHeight(area.current.getBoundingClientRect().height);
+        await surface.current.requestFullscreen();
+      }
+      view.current?.focus();
+    } catch { setFullscreenError('Full screen is unavailable here. Drag the editor’s lower-right corner to resize it.'); }
+  };
   useEffect(() => {
     if (ready && focused) view.current?.focus();
   }, [ready, focused]);
@@ -74,9 +92,21 @@ export function NotebookCodeEditor({ value, language, onChange, focused }: {
     }).catch(() => { if (!cancelled) setStatus('error'); });
     return () => { cancelled = true; service?.dispose(); };
   }, [ready, focused, language]);
-  return <div className="overflow-hidden rounded-b-lg bg-[#0b0d12]">
-    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-panel-border px-3 py-1.5 text-[10px] text-muted"><span>{language === 'python' && focused ? status === 'ready' ? 'Python suggestions & checks ready' : status === 'error' ? 'Python checks unavailable' : 'Loading Python checks…' : 'Syntax editor · Ctrl+Space for suggestions'}</span><div className="flex gap-2"><button type="button" role="switch" aria-label="Code block automatic suggestions" aria-checked={suggestions} onClick={() => { const next = !suggestions; setSuggestions(next); try { localStorage.setItem('notebook-code-suggestions', next ? 'on' : 'off'); } catch { /* Optional preference. */ } }} className={suggestions ? 'text-emerald-300' : ''}>Auto: {suggestions ? 'On' : 'Off'}</button><button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? 'Compact' : 'Expand'}</button></div></div>
+  const languageStatus = language === 'python' && focused ? status === 'ready' ? 'Python suggestions & checks ready' : status === 'error' ? 'Python checks unavailable' : 'Loading Python checks…' : 'Syntax highlighting · Ctrl+Space for suggestions';
+  return <div ref={surface} role="group" aria-label={fullscreen ? 'Fullscreen code editor' : 'Code editor'} className={`flex min-w-0 flex-col overflow-hidden border border-panel-border bg-[#0b0d12] ${fullscreen ? 'h-screen w-screen rounded-none' : 'rounded-lg'}`}>
+    <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-panel-border bg-[#12141a] px-3 py-2 text-[11px] text-muted">
+      <div className="flex min-w-0 items-center gap-2">{languageControl}<span title={languageStatus} aria-label={languageStatus} className={`h-1.5 w-1.5 rounded-full ${language === 'python' && focused ? status === 'ready' ? 'bg-emerald-400' : status === 'error' ? 'bg-amber-400' : 'animate-pulse bg-accent' : 'bg-slate-500'}`} /></div>
+      <div className="flex shrink-0 items-center gap-2">
+        <button type="button" role="switch" aria-label="Code block automatic suggestions" aria-checked={suggestions} title="Automatic suggestions; Ctrl+Space opens suggestions manually" onClick={() => { const next = !suggestions; setSuggestions(next); try { localStorage.setItem('notebook-code-suggestions', next ? 'on' : 'off'); } catch { /* Optional preference. */ } }} className={`rounded px-1.5 py-1 hover:bg-white/5 ${suggestions ? 'text-emerald-300' : ''}`}>Auto: {suggestions ? 'On' : 'Off'}</button>
+        <button type="button" aria-label={fullscreen ? 'Exit full screen code editor' : 'Open full screen code editor'} aria-pressed={fullscreen} title={fullscreen ? 'Exit full screen · Esc' : 'Use the full screen for this block'} onClick={() => void toggleFullscreen()} className="rounded px-1.5 py-1 hover:bg-white/5 hover:text-white">{fullscreen ? '↙ Exit full screen' : '⛶ Full screen'}</button>
+        {runControl}
+      </div>
+    </div>
+    {fullscreenError && <p role="status" className="px-3 py-2 text-xs text-amber-200">{fullscreenError}</p>}
     {!ready && !error && <p className="px-3 py-4 text-xs text-muted">Loading code editor…</p>}
-    {error ? <><p role="status" className="p-3 text-xs text-amber-200">{error}</p><textarea aria-label="Code block fallback editor" autoFocus value={value} onChange={(event) => onChange(event.target.value)} spellCheck={false} rows={8} className="w-full bg-transparent p-3 font-mono text-sm outline-none" /></> : <div ref={host} className="min-h-[140px] w-full" />}
+    <div ref={area} data-testid="notebook-code-area" className={fullscreen ? 'min-h-0 flex-1 overflow-hidden' : 'min-h-[200px] max-h-[1000px] resize-y overflow-hidden'} style={fullscreen ? undefined : { height }}>
+      {error ? <><p role="status" className="p-3 text-xs text-amber-200">{error}</p><textarea aria-label="Code block fallback editor" autoFocus value={value} onChange={(event) => onChange(event.target.value)} spellCheck={false} className="h-full w-full bg-transparent p-3 font-mono text-sm outline-none" /></> : <div ref={host} className="h-full w-full" />}
+    </div>
+    {output && <div className="max-h-[28vh] shrink-0 overflow-auto border-t border-panel-border">{output}</div>}
   </div>;
 }
