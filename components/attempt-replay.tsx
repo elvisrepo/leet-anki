@@ -53,7 +53,7 @@ export function AttemptReplay({
             if (event.target === event.currentTarget) setOpen(false);
           }}
         >
-          <div className="w-[min(760px,94vw)] overflow-hidden rounded-xl border border-panel-border bg-panel">
+          <div className="w-[min(1400px,96vw)] overflow-hidden rounded-xl border border-panel-border bg-panel">
             <div className="flex items-center justify-between border-b border-panel-border px-4 py-2.5">
               <div className="flex items-baseline gap-2">
                 <h2 className="text-sm font-semibold text-slate-100">{title}</h2>
@@ -87,7 +87,7 @@ export function AttemptReplay({
                   playsInline
                   preload="metadata"
                   src={`/api/recordings/${recordingId}`}
-                  className="aspect-video w-full rounded-lg bg-black"
+                  className="max-h-[76dvh] w-full rounded-lg bg-black object-contain"
                 />
               ) : (
                 <audio

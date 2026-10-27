@@ -17,7 +17,7 @@ export const VIDEO_MIME_TYPES = [
 
 /** 60MB is roughly two hours of legacy Opus speech audio. */
 export const MAX_AUDIO_BYTES = 60_000_000;
-/** Screen video at the recorder's target bitrate stays well under this for two hours. */
+/** Hard file cap; the recorder stops near it before the two-hour time limit when needed. */
 export const MAX_VIDEO_BYTES = 500_000_000;
 export const MAX_RECORDING_SECONDS = 2 * 60 * 60;
 
