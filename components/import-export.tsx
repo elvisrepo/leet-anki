@@ -66,7 +66,7 @@ export function ImportExport() {
     });
   }
   const counts: [string, number | undefined][] = state.phase === 'previewed' ? [
-    ['Progress records', state.summary.progress], ['Attempts', state.summary.attempts], ['Design boards', state.summary.boards], ['Journal entries', state.summary.journalEntries], ['Solution notes', state.summary.solutionNotes], ['Notes', state.summary.knowledgeNotes], ['Study materials', state.summary.studyResources], ['Chapters & lessons', state.summary.studyUnits],
+    ['Learning points', state.summary.mistakes], ['Progress records', state.summary.progress], ['Attempts', state.summary.attempts], ['Design boards', state.summary.boards], ['Journal entries', state.summary.journalEntries], ['Solution notes', state.summary.solutionNotes], ['Notes', state.summary.knowledgeNotes], ['Study materials', state.summary.studyResources], ['Chapters & lessons', state.summary.studyUnits],
   ] : [];
 
   return <div className="space-y-5">

@@ -1,3 +1,5 @@
+import { mistakeBackupRow, type MistakeBackup } from './mistakes';
+import { z } from 'zod';
 import { validateBehavioralBackup, type BehavioralBackup } from './behavioral/backup';
 import type { StudyBackup } from './study';
 import { validateStudyBackup } from './study-backup';
@@ -97,6 +99,7 @@ export interface ExportJournalAssetRow {
 }
 
 export interface ExportPayload {
+  mistakes?: MistakeBackup[];
   behavioral?: BehavioralBackup;
   study?: StudyBackup;
   version: 1;
@@ -114,6 +117,7 @@ export interface ExportPayload {
 }
 
 export interface ImportSummary {
+  mistakes?: number;
   studyResources?: number;
   studyUnits?: number;
   progress: number;
@@ -412,6 +416,22 @@ export function validateExport(input: unknown, options?: { studyPdfSizes: Record
     }
   }
 
+  if (input.mistakes !== undefined) {
+    const parsed = z.array(mistakeBackupRow).max(20000).safeParse(input.mistakes);
+    if (!parsed.success) push('mistakes contains invalid learning points');
+    else {
+      const ids = new Set<string>();
+      for (const row of parsed.data) {
+        if (ids.has(row.id)) push('mistakes contains duplicate ids');
+        ids.add(row.id);
+        if (row.attemptIndex !== null) {
+          const attempt = Array.isArray(input.attempts) ? input.attempts[row.attemptIndex] : undefined;
+          if (!isRecord(attempt) || attempt.problemSlug !== row.problemSlug) push('mistakes references an invalid attempt');
+        }
+      }
+    }
+  }
+
   if (input.behavioral !== undefined) for (const error of validateBehavioralBackup(input.behavioral, input.knowledgeNotes, input.journalAssets)) push(error);
   if (input.study !== undefined) for (const error of validateStudyBackup(input.study, input.journalAssets, options?.studyPdfSizes)) push(error);
   if (errors.length > 0) return { ok: false, errors };
@@ -430,6 +450,7 @@ export function parseAndValidate(raw: string): ValidationResult {
 
 export function summarize(payload: ExportPayload): ImportSummary {
   return {
+    mistakes: payload.mistakes?.length,
     studyResources: payload.study?.resources.length,
     studyUnits: payload.study?.units.length,
     progress: payload.progress.length,

@@ -1,3 +1,4 @@
+import { MistakeReviewQueue } from '@/components/mistakes';
 import Link from 'next/link';
 import { ReviewSession, type ReviewItem } from '@/components/review-session';
 import { PracticeNav } from '@/components/practice-nav';
@@ -43,6 +44,7 @@ export default async function ReviewPage({
   return (
     <div className="space-y-4">
       <PracticeNav active="review" />
+      <MistakeReviewQueue />
       <div className="flex justify-end">
         {random ? (
           <Link href="/review" className="text-xs text-muted hover:text-slate-200">

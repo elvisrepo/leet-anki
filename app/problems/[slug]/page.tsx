@@ -5,6 +5,7 @@ import { AttemptReplay } from '@/components/attempt-replay';
 import { AttemptCode } from '@/components/attempt-code';
 import { AttemptSketch } from '@/components/attempt-sketch';
 import { AttemptInsights } from '@/components/attempt-insights';
+import { MistakeCapture, MistakePanel } from '@/components/mistakes';
 import { NotesForm } from '@/components/notes-form';
 import { RatePanel } from '@/components/rate-panel';
 import { Card, CardTitle, EmptyState } from '@/components/ui';
@@ -131,6 +132,8 @@ export default async function ProblemPage({
             />
           </Card>
 
+          <Card><MistakePanel problemId={detail.id} /></Card>
+
           <Card>
             <CardTitle>Attempt history</CardTitle>
             {detail.history.length === 0 ? (
@@ -173,7 +176,7 @@ export default async function ProblemPage({
                         {attempt.notes}
                       </span>
                     )}
-                    <span className="ml-auto flex shrink-0 items-center gap-2">
+                    <div className="ml-auto flex min-w-0 flex-wrap items-start gap-2">
                       {attempt.recordingId !== null && (
                         <AttemptReplay
                           recordingId={attempt.recordingId}
@@ -181,10 +184,11 @@ export default async function ProblemPage({
                           mimeType={attempt.recordingMimeType}
                         />
                       )}
+                      <MistakeCapture problemId={detail.id} attemptId={attempt.id} label="Capture mistake" />
                       {attempt.hasCode && <AttemptCode attemptId={attempt.id} />}
                       {attempt.hasScene && <AttemptSketch attemptId={attempt.id} />}
                       {attempt.hasCode && !isDesign && <AttemptInsights attemptId={attempt.id} />}
-                    </span>
+                    </div>
                   </li>
                 ))}
               </ul>

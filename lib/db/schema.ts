@@ -404,3 +404,17 @@ export const behavioralAttempts = pgTable('behavioral_attempts', {
   review: jsonb('review').$type<import('../behavioral/catalog').SelfReview>().notNull().default({ ratings: {}, strengths: '', improve: '', followUp: '' }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index('behavioral_attempts_question_idx').on(t.questionId, t.createdAt)]);
+
+/** Concrete learning points, independently resolved without changing problem scheduling. */
+export const learningMistakes = pgTable('learning_mistakes', {
+  id: text('id').primaryKey(),
+  problemId: integer('problem_id').notNull().references(() => problems.id, { onDelete: 'cascade' }),
+  attemptId: integer('attempt_id').references(() => attempts.id, { onDelete: 'set null' }),
+  category: text('category').$type<import('../mistakes').MistakeInput['category']>().notNull(),
+  description: text('description').notNull(), followUp: text('follow_up').notNull(),
+  noteId: text('note_id').references(() => knowledgeNotes.id, { onDelete: 'set null' }),
+  practiceProblemId: integer('practice_problem_id').references(() => problems.id, { onDelete: 'set null' }),
+  source: text('source').$type<'manual' | 'ai'>().notNull().default('manual'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+}, (table) => [index('learning_mistakes_problem_idx').on(table.problemId), index('learning_mistakes_attempt_idx').on(table.attemptId), index('learning_mistakes_open_idx').on(table.resolvedAt)]);

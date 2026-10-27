@@ -60,6 +60,7 @@ const MAX_PROBLEM_CODE_CHARS = 200_000;
 export type LogAttemptResult =
   | {
       ok: true;
+      attemptId: number;
       outcome: Outcome;
       nextReviewDate: string;
       intervalDays: number;
@@ -239,13 +240,14 @@ export async function logAttempt(input: {
           },
         });
 
-      return scheduled;
+      return { ...scheduled, attemptId: attempt.id };
     });
 
     revalidatePath('/', 'layout');
 
     return {
       ok: true,
+      attemptId: result.attemptId,
       outcome: input.outcome,
       nextReviewDate: result.nextReviewDate,
       intervalDays: result.intervalDays,

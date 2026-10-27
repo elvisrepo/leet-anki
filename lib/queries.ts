@@ -1,3 +1,4 @@
+import { exportMistakes, restoreMistakes } from './mistake-storage';
 import { exportBehavioral, restoreBehavioral } from './behavioral/backup-storage';
 import { exportStudy, prepareStudyRestore, restoreStudy, type StudyPdfSources } from './study-backup-storage';
 import { exportInsightsByAttempt, restoreAttemptInsights } from './ai-insights/backup';
@@ -612,6 +613,7 @@ export async function getExportPayload(options?: { includeStudyPdfs: boolean }):
   };
 
   return {
+    mistakes: await exportMistakes(attemptRows.map((row) => row.id)),
     behavioral: await exportBehavioral(),
     study: await exportStudy(options?.includeStudyPdfs ?? true),
     version: 1,
@@ -747,18 +749,21 @@ export async function applyImportPayload(payload: ExportPayload, studyPdfSources
       });
     }
 
+    const restoredAttemptIds = new Map<number, number>();
     const attemptValues: {
+      backupIndex: number;
       values: typeof attempts.$inferInsert;
       audio?: ExportAttemptAudio | null;
       insights?: InsightBackup[];
     }[] = [];
-    for (const row of payload.attempts) {
+    for (const [backupIndex, row] of payload.attempts.entries()) {
       const problemId = idBySlug.get(row.problemSlug);
       if (!problemId) {
         skipped.add(row.problemSlug);
         continue;
       }
       attemptValues.push({
+        backupIndex,
         values: {
           problemId,
           attemptedAt: new Date(row.attemptedAt),
@@ -784,6 +789,7 @@ export async function applyImportPayload(payload: ExportPayload, studyPdfSources
         .insert(attempts)
         .values(entry.values)
         .returning({ id: attempts.id });
+      restoredAttemptIds.set(entry.backupIndex, inserted.id);
       if (entry.insights?.length) await restoreAttemptInsights(tx, inserted.id, entry.insights);
       if (entry.audio) {
         await tx.insert(attemptRecordings).values({
@@ -866,6 +872,7 @@ export async function applyImportPayload(payload: ExportPayload, studyPdfSources
       }
       if (payload.journalEntries !== undefined) await tx.execute(sql`select setval(pg_get_serial_sequence('journal_entries', 'id'), coalesce((select max(id) from journal_entries), 1), exists(select 1 from journal_entries))`);
     }
+    if (payload.mistakes !== undefined) await restoreMistakes(tx, payload.mistakes, idBySlug, restoredAttemptIds);
     if (staged) removedStudyFiles = await restoreStudy(tx, staged, assetIdMap);
     if (payload.behavioral) removedFiles.push(...await restoreBehavioral(tx, payload.behavioral, assetIdMap));
     if (payload.knowledgeFolders !== undefined) {

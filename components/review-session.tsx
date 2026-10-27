@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useTransition } from 'react';
+import { MistakePanel, MistakeCapture } from './mistakes';
 import Link from 'next/link';
 import { DifficultyBadge, OutcomeBadge } from '@/components/badges';
 import { Button, Card } from '@/components/ui';
@@ -50,6 +51,7 @@ export const OUTCOME_META: { outcome: Outcome; label: string; hint: string; clas
 ];
 
 interface LoggedResult {
+  attemptId: number; problemId: number;
   title: string;
   slug: string;
   outcome: Outcome;
@@ -85,6 +87,7 @@ export function ReviewSession({
         setResults((prev) => [
           ...prev,
           {
+            attemptId: res.attemptId, problemId: current.problemId,
             title: current.title,
             slug: current.slug,
             outcome,
@@ -145,6 +148,7 @@ export function ReviewSession({
               <li key={r.slug} className="flex items-center gap-3 py-2.5 text-sm">
                 <span className="min-w-0 flex-1 truncate text-slate-200">{r.title}</span>
                 <OutcomeBadge outcome={r.outcome} />
+                <MistakeCapture problemId={r.problemId} attemptId={r.attemptId} label="Capture mistake" />
                 <span className="text-xs whitespace-nowrap text-muted">
                   next in {r.intervalDays}d
                 </span>
@@ -207,6 +211,7 @@ export function ReviewSession({
         </div>
 
         <h2 className="text-xl font-semibold text-white">{current.title}</h2>
+        <MistakePanel key={current.problemId} problemId={current.problemId} review />
 
         <div className="flex flex-wrap gap-2">
           <a

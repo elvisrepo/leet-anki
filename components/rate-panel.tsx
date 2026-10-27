@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { logAttempt, type LogAttemptResult } from '@/app/actions';
 import type { VideoRecordingSelection } from '@/components/video-recorder';
+import { MistakeCapture } from './mistakes';
 import { cn } from '@/lib/cn';
 import type { Outcome } from '@/lib/db/schema';
 import type { DesignReview } from '@/lib/design';
@@ -173,6 +174,7 @@ export function RatePanel({
         ) : (
           <p className="mt-3 text-sm text-rose-400">{result.error}</p>
         ))}
+      {result?.ok && <div className="mt-3"><MistakeCapture problemId={problemId} attemptId={result.attemptId} /></div>}
     </div>
   );
 }
