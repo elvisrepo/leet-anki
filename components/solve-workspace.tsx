@@ -16,6 +16,8 @@ import { RatePanel } from '@/components/rate-panel';
 import type { AttemptSnapshotSummary } from '@/lib/attempts';
 import { cn } from '@/lib/cn';
 import { formatDisplay } from '@/lib/dates';
+import { cheatsheetsForTag, relatedCheatsheets, type CheatsheetTarget } from '@/lib/interview-cheatsheets';
+import type { CheatsheetSelection } from '@/components/interview-cheatsheets';
 import type { Difficulty } from '@/lib/db/schema';
 
 const LEFT_TEXT_SIZE_KEY = 'leetanki:solve-left-text-size';
@@ -72,13 +74,16 @@ interface DescriptionState {
   error: string;
 }
 
+const InterviewCheatsheets = dynamic(() => import('@/components/interview-cheatsheets').then((module) => module.InterviewCheatsheets), {
+  loading: () => <p className="p-4 text-xs text-muted">Loading cheatsheets…</p>,
+});
 const InterviewTechniques = dynamic(() => import('@/components/interview-techniques').then((module) => module.InterviewTechniques), {
   loading: () => <p className="p-4 text-xs text-muted">Loading techniques…</p>,
 });
 const ProblemSolution = dynamic(() => import('@/components/problem-solution').then((module) => module.ProblemSolution), {
   loading: () => <p className="p-4 text-xs text-muted">Loading solution…</p>,
 });
-const PROBLEM_TABS = ['description', 'solution', 'framework', 'techniques'] as const;
+const PROBLEM_TABS = ['description', 'solution', 'framework', 'techniques', 'cheatsheets'] as const;
 
 export function SolveWorkspace({
   initialTab = 'description',
@@ -87,6 +92,7 @@ export function SolveWorkspace({
   title,
   difficulty,
   topicName,
+  patternTags = [],
   leetcodeUrl,
   initialSolution,
   solutionCards,
@@ -102,6 +108,7 @@ export function SolveWorkspace({
   title: string;
   difficulty: Difficulty;
   topicName: string;
+  patternTags?: string[];
   leetcodeUrl: string;
   initialSolution: import('@/lib/journal').JournalBlock[];
   solutionCards: import('@/lib/queries').ProblemCard[];
@@ -135,6 +142,13 @@ export function SolveWorkspace({
   const [solutionOpened, setSolutionOpened] = useState(initialTab === 'solution');
   const [problemTab, setProblemTab] = useState<(typeof PROBLEM_TABS)[number]>(initialTab);
   const [techniquesOpened, setTechniquesOpened] = useState(false);
+  const relatedGuides = relatedCheatsheets(topicName, patternTags);
+  const [cheatsheetsOpened, setCheatsheetsOpened] = useState(false);
+  const [cheatsheetSelection, setCheatsheetSelection] = useState<CheatsheetSelection>(() => ({ ...(relatedGuides[0] ?? { guideId: 'array' }), request: 0 }));
+  const selectCheatsheet = (target: CheatsheetTarget) => setCheatsheetSelection((previous) => ({ ...target, request: previous.request + 1 }));
+  const openCheatsheet = (target: CheatsheetTarget) => {
+    selectCheatsheet(target); setCheatsheetsOpened(true); setProblemTab('cheatsheets'); setCollapsed(false); setMobileView('description');
+  };
   const storedLeftTextSize = useSyncExternalStore(subscribeToStorage, readStoredLeftTextSize, () => null);
   const [leftTextSizeOverride, setLeftTextSizeOverride] = useState<number | null>(null);
   const parsedLeftTextSize = Number(storedLeftTextSize);
@@ -253,7 +267,11 @@ export function SolveWorkspace({
         </Link>
         <h1 className="text-lg font-semibold tracking-tight text-white">{title}</h1>
         <DifficultyBadge difficulty={difficulty} />
-        <span className="text-xs text-muted">{topicName}</span>
+        {relatedGuides.length ? <button type="button" onClick={() => openCheatsheet(relatedGuides[0])} title={`Read ${topicName} cheatsheets`} className="cursor-pointer text-xs text-muted underline decoration-dotted underline-offset-4 hover:text-accent">{topicName} ▤</button> : <span className="text-xs text-muted">{topicName}</span>}
+        <div aria-label="Problem pattern tags" className="flex flex-wrap gap-1">{patternTags.map((tag) => {
+          const target = cheatsheetsForTag(tag)[0];
+          return target ? <button key={tag} type="button" title={`Read cheatsheet for ${tag}`} onClick={() => openCheatsheet(target)} className="rounded-full border border-panel-border px-2 py-0.5 text-[10px] text-muted hover:border-accent hover:text-accent">{tag}</button> : <span key={tag} className="rounded-full border border-panel-border px-2 py-0.5 text-[10px] text-muted">{tag}</span>;
+        })}</div>
 
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           {attempts.find((attempt) => attempt.hasCode) && <AttemptInsights attemptId={attempts.find((attempt) => attempt.hasCode)!.id} label="Review last attempt" />}
@@ -352,7 +370,7 @@ export function SolveWorkspace({
                     aria-selected={problemTab === tab}
                     aria-controls={`problem-${tab}-panel`}
                     tabIndex={problemTab === tab ? 0 : -1}
-                    onClick={() => { if (tab === 'solution') setSolutionOpened(true); if (tab === 'techniques') setTechniquesOpened(true); setProblemTab(tab); }}
+                    onClick={() => { if (tab === 'solution') setSolutionOpened(true); if (tab === 'techniques') setTechniquesOpened(true); if (tab === 'cheatsheets') setCheatsheetsOpened(true); setProblemTab(tab); }}
                     onKeyDown={(event) => {
                       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
                       event.preventDefault();
@@ -362,6 +380,7 @@ export function SolveWorkspace({
                         : PROBLEM_TABS[(index + (event.key === 'ArrowRight' ? 1 : -1) + PROBLEM_TABS.length) % PROBLEM_TABS.length];
                       if (next === 'solution') setSolutionOpened(true);
                       if (next === 'techniques') setTechniquesOpened(true);
+                      if (next === 'cheatsheets') setCheatsheetsOpened(true);
                       setProblemTab(next);
                       document.getElementById(`problem-${next}-tab`)?.focus();
                     }}
@@ -464,6 +483,9 @@ export function SolveWorkspace({
             </div>
             <div style={leftTextStyle} id="problem-techniques-panel" role="tabpanel" aria-labelledby="problem-techniques-tab" hidden={problemTab !== 'techniques'} tabIndex={0} className="min-h-0 flex-1 overflow-hidden">
               {techniquesOpened && <InterviewTechniques />}
+            </div>
+            <div style={leftTextStyle} id="problem-cheatsheets-panel" role="tabpanel" aria-labelledby="problem-cheatsheets-tab" hidden={problemTab !== 'cheatsheets'} tabIndex={0} className="min-h-0 flex-1 overflow-hidden">
+              {cheatsheetsOpened && <InterviewCheatsheets related={relatedGuides} selection={cheatsheetSelection} onSelect={selectCheatsheet} />}
             </div>
           </section>
 

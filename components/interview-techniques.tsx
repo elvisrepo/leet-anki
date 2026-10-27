@@ -1,30 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import Markdown, { defaultUrlTransform } from 'react-markdown';
-import remarkGfm from 'remark-gfm';
+import { GuideText } from './interview-guide-text';
 import guide from '@/lib/reference/interview-techniques.json';
-
-function handbookUrl(url: string) {
-  if (url.startsWith('./') || url.startsWith('/')) return new URL(url.replace(/\.md(?=[?#]|$)/, ''), guide.sourceUrl).href;
-  return defaultUrlTransform(url);
-}
-function GuideText({ children }: { children: string }) {
-  return <div className="text-xs leading-relaxed text-slate-300 [overflow-wrap:anywhere]"><Markdown remarkPlugins={[remarkGfm]} urlTransform={handbookUrl} components={{
-    p: ({ children }) => <p className="my-3">{children}</p>,
-    h2: ({ children }) => <h2 className="mt-5 mb-2 text-sm font-semibold text-white">{children}</h2>,
-    h3: ({ children }) => <h3 className="mt-5 mb-2 text-sm font-semibold text-white">{children}</h3>,
-    h4: ({ children }) => <h4 className="mt-5 mb-2 text-sm font-semibold text-white">{children}</h4>,
-    h5: ({ children }) => <h5 className="mt-5 mb-2 text-sm font-semibold text-white">{children}</h5>,
-    ul: ({ children }) => <ul className="my-3 list-disc space-y-1.5 pl-5">{children}</ul>,
-    ol: ({ children }) => <ol className="my-3 list-decimal space-y-1.5 pl-5">{children}</ol>,
-    strong: ({ children }) => <strong className="font-semibold text-white">{children}</strong>,
-    a: ({ href, children }) => <a className="text-accent underline underline-offset-2" href={href} target="_blank" rel="noreferrer">{children}</a>,
-    pre: ({ children }) => <pre tabIndex={0} className="my-4 max-w-full overflow-x-auto rounded-lg border border-panel-border bg-background p-3">{children}</pre>,
-    code: ({ className, children }) => <code className={className ? `${className} font-mono text-[11px]` : 'rounded bg-white/5 px-1 font-mono text-[11px]'}>{children}</code>,
-    blockquote: ({ children }) => <blockquote className="border-l-2 border-accent pl-3 text-muted">{children}</blockquote>,
-  }}>{children.replaceAll('<sup>2</sup>', '²')}</Markdown></div>;
-}
 
 /** Complete MIT-licensed sections, bundled locally without a remote iframe. */
 export function InterviewTechniques() {
@@ -47,10 +25,10 @@ export function InterviewTechniques() {
     </div>
     <div ref={scroll} data-testid="techniques-content" className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">
       <article>
-        {overview ? <><h3 className="mb-4 text-lg leading-snug font-semibold text-white">{guide.title}</h3><GuideText>{guide.overview}</GuideText>{guide.groups.map((group) => group.intro && <section key={group.title} className="mt-5"><h4 className="mb-2 text-sm font-semibold text-white">{group.title}</h4><GuideText>{group.intro}</GuideText></section>)}</> : <>
+        {overview ? <><h3 className="mb-4 text-lg leading-snug font-semibold text-white">{guide.title}</h3><GuideText sourceUrl={guide.sourceUrl}>{guide.overview}</GuideText>{guide.groups.map((group) => group.intro && <section key={group.title} className="mt-5"><h4 className="mb-2 text-sm font-semibold text-white">{group.title}</h4><GuideText sourceUrl={guide.sourceUrl}>{group.intro}</GuideText></section>)}</> : <>
           <p className="text-[10px] font-semibold tracking-wide text-accent uppercase">{guide.groups[technique.group].title}</p>
           <h3 data-testid="technique-title" className="mt-1 mb-4 text-lg leading-snug font-semibold text-white">{technique.title}</h3>
-          <GuideText>{technique.body}</GuideText>
+          <GuideText sourceUrl={guide.sourceUrl}>{technique.body}</GuideText>
         </>}
       </article>
       <details className="mt-6 border-t border-panel-border pt-3 text-[10px] text-muted">

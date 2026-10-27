@@ -37,6 +37,7 @@ export default async function SolvePage({ params, searchParams }: { params: Prom
       title={detail.title}
       difficulty={detail.difficulty}
       topicName={detail.topicName}
+      patternTags={detail.patternTags}
       leetcodeUrl={detail.leetcodeUrl}
       initialSolution={solution}
       solutionCards={solutionCards}

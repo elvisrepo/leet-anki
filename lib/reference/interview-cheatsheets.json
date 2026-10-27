@@ -1,0 +1,1621 @@
+{
+  "revision": "e1d28e8886c0b6ff3e50da991ce0e895134ddc59",
+  "author": "Yangshun Tay",
+  "license": "MIT License\n\nCopyright (c) 2017-Present Yangshun Tay\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.\n",
+  "guides": [
+    {
+      "id": "array",
+      "label": "Array",
+      "title": "Array cheatsheet for coding interviews",
+      "sourceUrl": "https://www.techinterviewhandbook.org/algorithms/array/",
+      "sections": [
+        {
+          "title": "Introduction",
+          "level": 2,
+          "anchor": "introduction",
+          "body": "Arrays hold values of the same type at contiguous memory locations. In an array, we're usually concerned about two things - the position/index of an element and the element itself. Different programming languages implement arrays under the hood differently and can affect the time complexity of operations you make to the array. In some languages like Python, JavaScript, Ruby, PHP, the array (or list in Python) size is dynamic and you do not need to have a size defined beforehand when creating the array. As a result, people usually have an easier time using these languages for interviews.\n\nArrays are among the most common data structures encountered during interviews. Questions which ask about other topics would likely involve arrays/sequences as well. Mastery of array is essential for interviews!\n\n**Advantages**\n\n- Store multiple elements of the same type with one single variable name\n- Accessing elements is fast as long as you have the index, as opposed to [linked lists](./linked-list.md) where you have to traverse from the head.\n\n**Disadvantages**\n\n- Addition and removal of elements into/from the middle of an array is slow because the remaining elements need to be shifted to accommodate the new/missing element. An exception to this is if the position to be inserted/removed is at the end of the array.\n- For certain languages where the array size is fixed, it cannot alter its size after initialization. If an insertion causes the total number of elements to exceed the size, a new array has to be allocated and the existing elements have to be copied over. The act of creating a new array and transferring elements over takes O(n) time."
+        },
+        {
+          "title": "Learning resources",
+          "level": 2,
+          "anchor": "learning-resources",
+          "body": "- Readings\n  - [Array in Data Structure: What is, Arrays Operations](https://www.guru99.com/array-data-structure.html), Guru99\n- Videos\n  - [Arrays](https://www.coursera.org/lecture/data-structures/arrays-OsBSF), University of California San Diego"
+        },
+        {
+          "title": "Common terms",
+          "level": 2,
+          "anchor": "common-terms",
+          "body": "Common terms you see when doing problems involving arrays:\n\n- Subarray - A range of contiguous values within an array.\n  - Example: given an array `[2, 3, 6, 1, 5, 4]`, `[3, 6, 1]` is a subarray while `[3, 1, 5]` is not a subarray.\n- Subsequence - A sequence that can be derived from the given sequence by deleting some or no elements without changing the order of the remaining elements.\n  - Example: given an array `[2, 3, 6, 1, 5, 4]`, `[3, 1, 5]` is a subsequence but `[3, 5, 1]` is not a subsequence."
+        },
+        {
+          "title": "Time complexity",
+          "level": 2,
+          "anchor": "time-complexity",
+          "body": "| Operation | Big-O | Note |\n| --- | --- | --- |\n| Access | O(1) |  |\n| Search | O(n) |  |\n| Search (sorted array) | O(log(n)) |  |\n| Insert | O(n) | Insertion would require shifting all the subsequent elements to the right by one and that takes O(n) |\n| Insert (at the end) | O(1) | Special case of insertion where no other element needs to be shifted |\n| Remove | O(n) | Removal would require shifting all the subsequent elements to the left by one and that takes O(n) |\n| Remove (at the end) | O(1) | Special case of removal where no other element needs to be shifted |"
+        },
+        {
+          "title": "Things to look out for during interviews",
+          "level": 2,
+          "anchor": "things-to-look-out-for-during-interviews",
+          "body": "- Clarify if there are duplicate values in the array. Would the presence of duplicate values affect the answer? Does it make the question simpler or harder?\n- When using an index to iterate through array elements, be careful not to go out of bounds.\n- Be mindful about slicing or concatenating arrays in your code. Typically, slicing and concatenating arrays would take O(n) time. Use start and end indices to demarcate a subarray/range where possible."
+        },
+        {
+          "title": "Corner cases",
+          "level": 2,
+          "anchor": "corner-cases",
+          "body": "- Empty sequence\n- Sequence with 1 or 2 elements\n- Sequence with repeated elements\n- Duplicated values in the sequence"
+        },
+        {
+          "title": "Techniques",
+          "level": 2,
+          "anchor": "techniques",
+          "body": "Note that because both arrays and strings are sequences (a string is an array of characters), most of the techniques here will apply to string problems."
+        },
+        {
+          "title": "Sliding window",
+          "level": 3,
+          "anchor": "sliding-window",
+          "body": "Master the [sliding window technique](https://leetcode.com/problems/minimum-window-substring/solutions/26808/here-is-a-10-line-template-that-can-solve-most-substring-problems/) that applies to many subarray/substring problems. In a sliding window, the two pointers usually move in the same direction will never overtake each other. This ensures that each value is only visited at most twice and the time complexity is still O(n). Examples: [Longest Substring Without Repeating Characters](https://leetcode.com/problems/longest-substring-without-repeating-characters/), [Minimum Size Subarray Sum](https://leetcode.com/problems/minimum-size-subarray-sum/), [Minimum Window Substring](https://leetcode.com/problems/minimum-window-substring/)"
+        },
+        {
+          "title": "Two pointers",
+          "level": 3,
+          "anchor": "two-pointers",
+          "body": "Two pointers is a more general version of sliding window where the pointers can cross each other and can be on different arrays. Examples: [Sort Colors](https://leetcode.com/problems/sort-colors/), [Palindromic Substrings](https://leetcode.com/problems/palindromic-substrings/)\n\nWhen you are given two arrays to process, it is common to have one index per array (pointer) to traverse/compare the both of them, incrementing one of the pointers when relevant. For example, we use this approach to merge two sorted arrays. Examples: [Merge Sorted Array](https://leetcode.com/problems/merge-sorted-array/)"
+        },
+        {
+          "title": "Traversing from the right",
+          "level": 3,
+          "anchor": "traversing-from-the-right",
+          "body": "Sometimes you can traverse the array starting from the right instead of the conventional approach of from the left. Examples: [Daily Temperatures](https://leetcode.com/problems/daily-temperatures/), [Number of Visible People in a Queue](https://leetcode.com/problems/number-of-visible-people-in-a-queue/)"
+        },
+        {
+          "title": "Sorting the array",
+          "level": 3,
+          "anchor": "sorting-the-array",
+          "body": "Is the array sorted or partially sorted? If it is, some form of binary search should be possible. This also usually means that the interviewer is looking for a solution that is faster than O(n).\n\nCan you sort the array? Sometimes sorting the array first may significantly simplify the problem. Obviously this would not work if the order of array elements need to be preserved. Examples: [Merge Intervals](https://leetcode.com/problems/merge-intervals/), [Non-overlapping Intervals](https://leetcode.com/problems/non-overlapping-intervals/)"
+        },
+        {
+          "title": "Precomputation",
+          "level": 3,
+          "anchor": "precomputation",
+          "body": "For questions where summation or multiplication of a subarray is involved, pre-computation using hashing or a prefix/suffix sum/product might be useful. Examples: [Product of Array Except Self](https://leetcode.com/problems/product-of-array-except-self/), [Minimum Size Subarray Sum](https://leetcode.com/problems/minimum-size-subarray-sum/), [LeetCode questions tagged \"prefix-sum\"](https://leetcode.com/problem-list/prefix-sum/)"
+        },
+        {
+          "title": "Index as a hash key",
+          "level": 3,
+          "anchor": "index-as-a-hash-key",
+          "body": "If you are given a sequence and the interviewer asks for O(1) space, it might be possible to use the array itself as a hash table. For example, if the array only has values from 1 to N, where N is the length of the array, negate the value at that index (minus one) to indicate presence of that number. Examples: [First Missing Positive](https://leetcode.com/problems/first-missing-positive/), [Daily Temperatures](https://leetcode.com/problems/daily-temperatures/)"
+        },
+        {
+          "title": "Traversing the array more than once",
+          "level": 3,
+          "anchor": "traversing-the-array-more-than-once",
+          "body": "This might be obvious, but traversing the array twice/thrice (as long as fewer than n times) is still O(n). Sometimes traversing the array more than once can help you solve the problem while keeping the time complexity to O(n)."
+        },
+        {
+          "title": "Essential questions",
+          "level": 2,
+          "anchor": "essential-questions",
+          "body": "_These are essential questions to practice if you're studying for this topic._\n\n- [Two Sum](https://leetcode.com/problems/two-sum/)\n- [Best Time to Buy and Sell Stock](https://leetcode.com/problems/best-time-to-buy-and-sell-stock/)\n- [Product of Array Except Self](https://leetcode.com/problems/product-of-array-except-self/)\n- [Maximum Subarray](https://leetcode.com/problems/maximum-subarray/)"
+        },
+        {
+          "title": "Recommended practice questions",
+          "level": 2,
+          "anchor": "recommended-practice-questions",
+          "body": "_These are recommended questions to practice after you have studied for the topic and have practiced the essential questions._\n\n- [Contains Duplicate](https://leetcode.com/problems/contains-duplicate/)\n- [Maximum Product Subarray](https://leetcode.com/problems/maximum-product-subarray/)\n- [Search in Rotated Sorted Array](https://leetcode.com/problems/search-in-rotated-sorted-array/)\n- [3Sum](https://leetcode.com/problems/3sum/)\n- [Container With Most Water](https://leetcode.com/problems/container-with-most-water/)\n- [Sliding Window Maximum](https://leetcode.com/problems/sliding-window-maximum/)"
+        },
+        {
+          "title": "Recommended courses",
+          "level": 2,
+          "anchor": "recommended-courses",
+          "body": ""
+        },
+        {
+          "title": "AlgoMonster",
+          "level": 3,
+          "anchor": "algomonster",
+          "body": "AlgoMonster aims to help you ace the technical interview **in the shortest time possible**. By Google engineers, AlgoMonster uses a data-driven approach to teach you the most useful key question patterns and has contents to help you quickly revise basic data structures and algorithms. Best of all, AlgoMonster is not subscription-based - pay a one-time fee and get **lifetime access**. [**Join today for a 70% discount →**](https://shareasale.com/r.cfm?b=1873647&u=3114753&m=114505&urllink=&afftrack=)"
+        },
+        {
+          "title": "Grokking the Coding Interview: Patterns for Coding Questions",
+          "level": 3,
+          "anchor": "grokking-the-coding-interview-patterns-for-coding-questions",
+          "body": "This course on by Design Gurus expands upon the questions on the recommended practice questions but approaches the practicing from a questions pattern perspective, which is an approach I also agree with for learning and have personally used to get better at coding interviews. The course allows you to practice selected questions in Java, Python, C++, JavaScript and also provides sample solutions in those languages along with step-by-step visualizations. **Learn and understand patterns, not memorize answers!** [**Get lifetime access now →**](https://www.designgurus.io/course/grokking-the-coding-interview?aff=kJSIoU)"
+        },
+        {
+          "title": "Master the Coding Interview: Data Structures + Algorithms",
+          "level": 3,
+          "anchor": "master-the-coding-interview-data-structures--algorithms",
+          "body": "This Udemy bestseller is one of the highest-rated interview preparation course (4.6 stars, 21.5k ratings, 135k students) and packs **19 hours** worth of contents into it. Like Tech Interview Handbook, it goes beyond coding interviews and covers resume, non-technical interviews, negotiations. It's an all-in-one package! Note that JavaScript is being used for the coding demos. [**Check it out →**](https://www.udemy.com/course/master-the-coding-interview-data-structures-algorithms/)"
+        }
+      ]
+    },
+    {
+      "id": "string",
+      "label": "String",
+      "title": "String cheatsheet for coding interviews",
+      "sourceUrl": "https://www.techinterviewhandbook.org/algorithms/string/",
+      "sections": [
+        {
+          "title": "Introduction",
+          "level": 2,
+          "anchor": "introduction",
+          "body": "A string is a sequence of characters. Many tips that apply to arrays also apply to strings. You're recommended to read the page on [Arrays](./array.md) before reading this page.\n\nCommon data structures for looking up strings:\n\n- [Trie/Prefix Tree](https://en.wikipedia.org/wiki/Trie)\n- [Suffix Tree](https://en.wikipedia.org/wiki/Suffix_tree)\n\nCommon string algorithms:\n\n- [Rabin Karp](https://en.wikipedia.org/wiki/Rabin%E2%80%93Karp_algorithm) for efficient searching of substring using a rolling hash\n- [KMP](https://en.wikipedia.org/wiki/Knuth%E2%80%93Morris%E2%80%93Pratt_algorithm) for efficient searching of substring"
+        },
+        {
+          "title": "Time complexity",
+          "level": 2,
+          "anchor": "time-complexity",
+          "body": "A string is an array of characters, so the time complexities of basic string operations will closely resemble that of array operations.\n\n| Operation | Big-O |\n| --------- | ----- |\n| Access    | O(1)  |\n| Search    | O(n)  |\n| Insert    | O(n)  |\n| Remove    | O(n)  |"
+        },
+        {
+          "title": "Operations involving another string",
+          "level": 3,
+          "anchor": "operations-involving-another-string",
+          "body": "Here we assume the other string is of length m.\n\n| Operation | Big-O | Note |\n| --- | --- | --- |\n| Find substring | O(n.m) | This is the most naive case. There are more efficient algorithms for string searching such as the [KMP algorithm](https://en.wikipedia.org/wiki/Knuth%E2%80%93Morris%E2%80%93Pratt_algorithm) |\n| Concatenating strings | O(n + m) |  |\n| Slice | O(m) |  |\n| Split (by token) | O(n + m) |  |\n| Strip (remove leading and trailing whitespaces) | O(n) |  |"
+        },
+        {
+          "title": "Things to look out for during interviews",
+          "level": 2,
+          "anchor": "things-to-look-out-for-during-interviews",
+          "body": "Ask about input character set and case sensitivity. Usually the characters are limited to lowercase Latin characters, for example a to z."
+        },
+        {
+          "title": "Corner cases",
+          "level": 2,
+          "anchor": "corner-cases",
+          "body": "- Empty string\n- String with 1 or 2 characters\n- String with repeated characters\n- Strings with only distinct characters"
+        },
+        {
+          "title": "Techniques",
+          "level": 2,
+          "anchor": "techniques",
+          "body": "Many string questions fall into one of these buckets."
+        },
+        {
+          "title": "Counting characters",
+          "level": 3,
+          "anchor": "counting-characters",
+          "body": "Often you will need to count the frequency of characters in a string. The most common way of doing that is by using a hash table/map in your language of choice. If your language has a built-in Counter class like Python, ask if you can use that instead.\n\nIf you need to keep a counter of characters, a common mistake is to say that the space complexity required for the counter is O(n). The space required for a counter of a string of latin characters is O(1) not O(n). This is because the upper bound is the range of characters, which is usually a fixed constant of 26. The input set is just lowercase Latin characters.\n\n#### String of unique characters\n\nA neat trick to count the characters in a string of unique characters is to use a 26-bit bitmask to indicate which lower case latin characters are inside the string.\n\n```py\nmask = 0\nfor c in word:\n  mask |= (1 << (ord(c) - ord('a')))\n```\n\nTo determine if two strings have common characters, perform `&` on the two bitmasks. If the result is non-zero, ie. `mask_a & mask_b > 0`, then the two strings have common characters."
+        },
+        {
+          "title": "Anagram",
+          "level": 3,
+          "anchor": "anagram",
+          "body": "An anagram is word switch or word play. It is the result of rearranging the letters of a word or phrase to produce a new word or phrase, while using all the original letters only once. In interviews, usually we are only bothered with words without spaces in them.\n\nTo determine if two strings are anagrams, there are a few approaches:\n\n- Sorting both strings should produce the same resulting string. This takes O(n.log(n)) time and O(n) space.\n- If we map each character to a prime number and we multiply each mapped number together, anagrams should have the same multiple (prime factor decomposition). This takes O(n) time and O(1) space. Examples: [Group Anagram](https://leetcode.com/problems/group-anagrams/)\n- Frequency counting of characters will help to determine if two strings are anagrams. This also takes O(n) time and O(1) space."
+        },
+        {
+          "title": "Palindrome",
+          "level": 3,
+          "anchor": "palindrome",
+          "body": "A palindrome is a word, phrase, number, or other sequence of characters which reads the same backward as forward, such as `madam` or `racecar`.\n\nHere are ways to determine if a string is a palindrome:\n\n- Reverse the string and it should be equal to itself.\n- Have two pointers at the start and end of the string. Move the pointers inward till they meet. At every point in time, the characters at both pointers should match.\n\nThe order of characters within the string matters, so hash tables are usually not helpful.\n\nWhen a question is about counting the number of palindromes, a common trick is to have two pointers that move outward, away from the middle. Note that palindromes can be even or odd length. For each middle pivot position, you need to check it twice - once that includes the character and once without the character. This technique is used in [Longest Palindromic Substring](https://leetcode.com/problems/longest-palindromic-substring/).\n\n- For substrings, you can terminate early once there is no match\n- For subsequences, use dynamic programming as there are overlapping subproblems. Check out [this question](https://leetcode.com/problems/longest-palindromic-subsequence/)"
+        },
+        {
+          "title": "Essential questions",
+          "level": 2,
+          "anchor": "essential-questions",
+          "body": "_These are essential questions to practice if you're studying for this topic._\n\n- [Valid Anagram](https://leetcode.com/problems/valid-anagram/)\n- [Valid Palindrome](https://leetcode.com/problems/valid-palindrome/)\n- [Longest Substring Without Repeating Characters](https://leetcode.com/problems/longest-substring-without-repeating-characters/)"
+        },
+        {
+          "title": "Recommended practice questions",
+          "level": 2,
+          "anchor": "recommended-practice-questions",
+          "body": "_These are recommended questions to practice after you have studied for the topic and have practiced the essential questions._\n\n- [Longest Repeating Character Replacement](https://leetcode.com/problems/longest-repeating-character-replacement/)\n- [Find All Anagrams in a String](https://leetcode.com/problems/find-all-anagrams-in-a-string/)\n- [Minimum Window Substring](https://leetcode.com/problems/minimum-window-substring/description/)\n- [Group Anagrams](https://leetcode.com/problems/group-anagrams/)\n- [Longest Palindromic Substring](https://leetcode.com/problems/longest-palindromic-substring/)\n- [Encode and Decode Strings (LeetCode Premium)](https://leetcode.com/problems/encode-and-decode-strings/)"
+        },
+        {
+          "title": "Recommended courses",
+          "level": 2,
+          "anchor": "recommended-courses",
+          "body": ""
+        },
+        {
+          "title": "AlgoMonster",
+          "level": 3,
+          "anchor": "algomonster",
+          "body": "AlgoMonster aims to help you ace the technical interview **in the shortest time possible**. By Google engineers, AlgoMonster uses a data-driven approach to teach you the most useful key question patterns and has contents to help you quickly revise basic data structures and algorithms. Best of all, AlgoMonster is not subscription-based - pay a one-time fee and get **lifetime access**. [**Join today for a 70% discount →**](https://shareasale.com/r.cfm?b=1873647&u=3114753&m=114505&urllink=&afftrack=)"
+        },
+        {
+          "title": "Grokking the Coding Interview: Patterns for Coding Questions",
+          "level": 3,
+          "anchor": "grokking-the-coding-interview-patterns-for-coding-questions",
+          "body": "This course on by Design Gurus expands upon the questions on the recommended practice questions but approaches the practicing from a questions pattern perspective, which is an approach I also agree with for learning and have personally used to get better at coding interviews. The course allows you to practice selected questions in Java, Python, C++, JavaScript and also provides sample solutions in those languages along with step-by-step visualizations. **Learn and understand patterns, not memorize answers!** [**Get lifetime access now →**](https://www.designgurus.io/course/grokking-the-coding-interview?aff=kJSIoU)"
+        },
+        {
+          "title": "Master the Coding Interview: Data Structures + Algorithms",
+          "level": 3,
+          "anchor": "master-the-coding-interview-data-structures--algorithms",
+          "body": "This Udemy bestseller is one of the highest-rated interview preparation course (4.6 stars, 21.5k ratings, 135k students) and packs **19 hours** worth of contents into it. Like Tech Interview Handbook, it goes beyond coding interviews and covers resume, non-technical interviews, negotiations. It's an all-in-one package! Note that JavaScript is being used for the coding demos. [**Check it out →**](https://www.udemy.com/course/master-the-coding-interview-data-structures-algorithms/)"
+        }
+      ]
+    },
+    {
+      "id": "hash-table",
+      "label": "Hash table",
+      "title": "Hash table cheatsheet for coding interviews",
+      "sourceUrl": "https://www.techinterviewhandbook.org/algorithms/hash-table/",
+      "sections": [
+        {
+          "title": "Introduction",
+          "level": 2,
+          "anchor": "introduction",
+          "body": "A hash table (commonly referred to as hash map) is a data structure that implements an associative array abstract data type, a structure that can map keys to values. A hash table uses a hash function on an element to compute an index, also called a hash code, into an array of buckets or slots, from which the desired value can be found. During lookup, the key is hashed and the resulting hash indicates where the corresponding value is stored.\n\nHashing is the most common example of a space-time tradeoff. Instead of linearly searching an array every time to determine if an element is present, which takes O(n) time, we can traverse the array once and hash all the elements into a hash table. Determining if the element is present is a simple matter of hashing the element and seeing if it exists in the hash table, which is O(1) on average.\n\nIn the case of hash collisions, there are a number of collision resolution techniques that can be used. You will unlikely be asked about details of collision resolution techniques in interviews:\n\n- **Separate chaining** - A linked list is used for each value, so that it stores all the collided items.\n- **Open addressing** - All entry records are stored in the bucket array itself. When a new entry has to be inserted, the buckets are examined, starting with the hashed-to slot and proceeding in some probe sequence, until an unoccupied slot is found."
+        },
+        {
+          "title": "Learning resources",
+          "level": 2,
+          "anchor": "learning-resources",
+          "body": "- Readings\n  - [Taking Hash Tables Off The Shelf](https://medium.com/basecs/taking-hash-tables-off-the-shelf-139cbf4752f0), basecs\n  - [Hashing Out Hash Functions](https://medium.com/basecs/hashing-out-hash-functions-ea5dd8beb4dd), basecs\n- Videos\n  - [Core: Hash Tables](https://www.coursera.org/lecture/data-structures-optimizing-performance/core-hash-tables-m7UuP), University of California San Diego\n  - [A Brief Guide to Hash Tables](https://www.youtube.com/watch?v=r1XZGP5ppqQ) ([slides](https://samuelalbanie.com/files/digest-slides/2022-09-brief-guide-to-hash-tables.pdf)), Samuel Albanie, University of Cambridge"
+        },
+        {
+          "title": "Implementations",
+          "level": 2,
+          "anchor": "implementations",
+          "body": "| Language | API |\n| --- | --- |\n| C++ | [`std::unordered_map`](https://learn.microsoft.com/en-us/cpp/standard-library/unordered-map?view=msvc-170) |\n| Java | [`java.util.Map`](https://docs.oracle.com/javase/10/docs/api/java/util/Map.html). Use [`java.util.HashMap`](https://docs.oracle.com/javase/10/docs/api/java/util/HashMap.html) |\n| Python | [`dict`](https://docs.python.org/3/tutorial/datastructures.html#dictionaries) |\n| JavaScript | [`Object`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Object) or [`Map`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Map) |"
+        },
+        {
+          "title": "Time complexity",
+          "level": 2,
+          "anchor": "time-complexity",
+          "body": "| Operation | Big-O  | Note                                                 |\n| --------- | ------ | ---------------------------------------------------- |\n| Access    | N/A    | Accessing not possible as the hash code is not known |\n| Search    | O(1)\\* |                                                      |\n| Insert    | O(1)\\* |                                                      |\n| Remove    | O(1)\\* |                                                      |\n\n_\\* This is the average case, but in interviews we only care about the average case for hash tables._"
+        },
+        {
+          "title": "Sample questions",
+          "level": 2,
+          "anchor": "sample-questions",
+          "body": "- Describe an implementation of a least-used cache, and big-O notation of it.\n- A question involving an API's integration with hash map where the buckets of hash map are made up of linked lists."
+        },
+        {
+          "title": "Essential questions",
+          "level": 2,
+          "anchor": "essential-questions",
+          "body": "_These are essential questions to practice if you're studying for this topic._\n\n- [Two Sum](https://leetcode.com/problems/two-sum/)\n- [Ransom Note](https://leetcode.com/problems/ransom-note/)"
+        },
+        {
+          "title": "Recommended practice questions",
+          "level": 2,
+          "anchor": "recommended-practice-questions",
+          "body": "_These are recommended questions to practice after you have studied for the topic and have practiced the essential questions._\n\n- [Group Anagrams](https://leetcode.com/problems/group-anagrams/)\n- [Insert Delete GetRandom O(1)](https://leetcode.com/problems/insert-delete-getrandom-o1/)\n- [First Missing Positive](https://leetcode.com/problems/first-missing-positive/)\n- [LRU Cache](https://leetcode.com/problems/lru-cache/)\n- [All O one Data Structure](https://leetcode.com/problems/all-oone-data-structure/)"
+        },
+        {
+          "title": "Recommended courses",
+          "level": 2,
+          "anchor": "recommended-courses",
+          "body": ""
+        },
+        {
+          "title": "AlgoMonster",
+          "level": 3,
+          "anchor": "algomonster",
+          "body": "AlgoMonster aims to help you ace the technical interview **in the shortest time possible**. By Google engineers, AlgoMonster uses a data-driven approach to teach you the most useful key question patterns and has contents to help you quickly revise basic data structures and algorithms. Best of all, AlgoMonster is not subscription-based - pay a one-time fee and get **lifetime access**. [**Join today for a 70% discount →**](https://shareasale.com/r.cfm?b=1873647&u=3114753&m=114505&urllink=&afftrack=)"
+        },
+        {
+          "title": "Grokking the Coding Interview: Patterns for Coding Questions",
+          "level": 3,
+          "anchor": "grokking-the-coding-interview-patterns-for-coding-questions",
+          "body": "This course on by Design Gurus expands upon the questions on the recommended practice questions but approaches the practicing from a questions pattern perspective, which is an approach I also agree with for learning and have personally used to get better at coding interviews. The course allows you to practice selected questions in Java, Python, C++, JavaScript and also provides sample solutions in those languages along with step-by-step visualizations. **Learn and understand patterns, not memorize answers!** [**Get lifetime access now →**](https://www.designgurus.io/course/grokking-the-coding-interview?aff=kJSIoU)"
+        },
+        {
+          "title": "Master the Coding Interview: Data Structures + Algorithms",
+          "level": 3,
+          "anchor": "master-the-coding-interview-data-structures--algorithms",
+          "body": "This Udemy bestseller is one of the highest-rated interview preparation course (4.6 stars, 21.5k ratings, 135k students) and packs **19 hours** worth of contents into it. Like Tech Interview Handbook, it goes beyond coding interviews and covers resume, non-technical interviews, negotiations. It's an all-in-one package! Note that JavaScript is being used for the coding demos. [**Check it out →**](https://www.udemy.com/course/master-the-coding-interview-data-structures-algorithms/)"
+        }
+      ]
+    },
+    {
+      "id": "recursion",
+      "label": "Recursion",
+      "title": "Recursion cheatsheet for coding interviews",
+      "sourceUrl": "https://www.techinterviewhandbook.org/algorithms/recursion/",
+      "sections": [
+        {
+          "title": "Introduction",
+          "level": 2,
+          "anchor": "introduction",
+          "body": "Recursion is a method of solving a computational problem where the solution depends on solutions to smaller instances of the same problem.\n\nAll recursive functions contain two parts:\n\n1. A base case (or cases) defined, which defines when the recursion is stopped - otherwise it will go on forever!\n1. Breaking down the problem into smaller subproblems and invoking the recursive call\n\nOne of the most common example of recursion is the Fibonacci sequence.\n\n- Base cases: `fib(0) = 0` and `fib(1) = 1`\n- Recurrence relation: `fib(i) = fib(i-1) + fib(i-2)`\n\n```py\ndef fib(n):\n  if n <= 1:\n    return n\n  return fib(n - 1) + fib(n - 2)\n```\n\nMany algorithms relevant in coding interviews make heavy use of recursion - binary search, merge sort, tree traversal, depth-first search, etc. In this article, we focus on questions which use recursion but aren't part of other well known algorithms."
+        },
+        {
+          "title": "Learning resources",
+          "level": 2,
+          "anchor": "learning-resources",
+          "body": "- Readings\n  - [Recursion](https://users.cs.utah.edu/~germain/PPS/Topics/recursion.html), University of Utah\n- Videos\n  - [Tail Recursion](https://www.coursera.org/lecture/programming-languages/tail-recursion-YZic1), University of Washington"
+        },
+        {
+          "title": "Things to look out for during interviews",
+          "level": 2,
+          "anchor": "things-to-look-out-for-during-interviews",
+          "body": "- Always remember to define a base case so that your recursion will end.\n- Recursion is useful for permutation, because it generates all combinations and tree-based questions. You should know how to generate all permutations of a sequence as well as how to handle duplicates.\n- Recursion implicitly uses a stack. Hence all recursive approaches can be rewritten iteratively using a stack. Beware of cases where the recursion level goes too deep and causes a stack overflow (the default limit in Python is 1000). You may get bonus points for pointing this out to the interviewer. Recursion will never be O(1) space complexity because a stack is involved, unless there is [tail-call optimization](https://stackoverflow.com/questions/310974/what-is-tail-call-optimization) (TCO). Find out if your chosen language supports TCO.\n- Number of base cases - In the fibonacci example above, note that one of our recursive calls invoke `fib(n - 2)`. This indicates that you should have 2 base cases defined so that your code covers all possible invocations of the function within the input range. If your recursive function only invokes `fn(n - 1)`, then only one base case is needed"
+        },
+        {
+          "title": "Corner cases",
+          "level": 2,
+          "anchor": "corner-cases",
+          "body": "- `n = 0`\n- `n = 1`\n- Make sure you have enough base cases to cover all possible invocations of the recursive function"
+        },
+        {
+          "title": "Techniques",
+          "level": 2,
+          "anchor": "techniques",
+          "body": ""
+        },
+        {
+          "title": "Memoization",
+          "level": 3,
+          "anchor": "memoization",
+          "body": "In some cases, you may be computing the result for previously computed inputs. Let's look at the Fibonacci example again. `fib(5)` calls `fib(4)` and `fib(3)`, and `fib(4)` calls `fib(3)` and `fib(2)`. `fib(3)` is being called twice! If the value for `fib(3)` is memoized and used again, that greatly improves the efficiency of the algorithm and the time complexity becomes O(n)."
+        },
+        {
+          "title": "Essential questions",
+          "level": 2,
+          "anchor": "essential-questions",
+          "body": "_These are essential questions to practice if you're studying for this topic._\n\n- [Generate Parentheses](https://leetcode.com/problems/generate-parentheses/)\n- [Combinations](https://leetcode.com/problems/combinations/)\n- [Subsets](https://leetcode.com/problems/subsets/)"
+        },
+        {
+          "title": "Recommended practice questions",
+          "level": 2,
+          "anchor": "recommended-practice-questions",
+          "body": "_These are recommended questions to practice after you have studied for the topic and have practiced the essential questions._\n\n- [Letter Combinations of a Phone Number](https://leetcode.com/problems/letter-combinations-of-a-phone-number/)\n- [Subsets II](https://leetcode.com/problems/subsets-ii/)\n- [Permutations](https://leetcode.com/problems/permutations/)\n- [Sudoku Solver](https://leetcode.com/problems/sudoku-solver/)\n- [Strobogrammatic Number II (LeetCode Premium)](https://leetcode.com/problems/strobogrammatic-number-ii/)"
+        },
+        {
+          "title": "Recommended courses",
+          "level": 2,
+          "anchor": "recommended-courses",
+          "body": ""
+        },
+        {
+          "title": "AlgoMonster",
+          "level": 3,
+          "anchor": "algomonster",
+          "body": "AlgoMonster aims to help you ace the technical interview **in the shortest time possible**. By Google engineers, AlgoMonster uses a data-driven approach to teach you the most useful key question patterns and has contents to help you quickly revise basic data structures and algorithms. Best of all, AlgoMonster is not subscription-based - pay a one-time fee and get **lifetime access**. [**Join today for a 70% discount →**](https://shareasale.com/r.cfm?b=1873647&u=3114753&m=114505&urllink=&afftrack=)"
+        },
+        {
+          "title": "Grokking the Coding Interview: Patterns for Coding Questions",
+          "level": 3,
+          "anchor": "grokking-the-coding-interview-patterns-for-coding-questions",
+          "body": "This course on by Design Gurus expands upon the questions on the recommended practice questions but approaches the practicing from a questions pattern perspective, which is an approach I also agree with for learning and have personally used to get better at coding interviews. The course allows you to practice selected questions in Java, Python, C++, JavaScript and also provides sample solutions in those languages along with step-by-step visualizations. **Learn and understand patterns, not memorize answers!** [**Get lifetime access now →**](https://www.designgurus.io/course/grokking-the-coding-interview?aff=kJSIoU)"
+        },
+        {
+          "title": "Master the Coding Interview: Data Structures + Algorithms",
+          "level": 3,
+          "anchor": "master-the-coding-interview-data-structures--algorithms",
+          "body": "This Udemy bestseller is one of the highest-rated interview preparation course (4.6 stars, 21.5k ratings, 135k students) and packs **19 hours** worth of contents into it. Like Tech Interview Handbook, it goes beyond coding interviews and covers resume, non-technical interviews, negotiations. It's an all-in-one package! Note that JavaScript is being used for the coding demos. [**Check it out →**](https://www.udemy.com/course/master-the-coding-interview-data-structures-algorithms/)"
+        }
+      ]
+    },
+    {
+      "id": "sorting-searching",
+      "label": "Sorting and searching",
+      "title": "Sorting and searching cheatsheet for coding interviews",
+      "sourceUrl": "https://www.techinterviewhandbook.org/algorithms/sorting-searching/",
+      "sections": [
+        {
+          "title": "Introduction",
+          "level": 2,
+          "anchor": "introduction",
+          "body": "Sorting is the act of rearranging elements in a sequence in order, either in numerical or lexicographical order, and either ascending or descending.\n\nA number of basic algorithms run in O(n²) and should not be used in interviews. In algorithm interviews, you're unlikely to need to implement any of the sorting algorithms from scratch. Instead you would need to sort the input using your language's default sorting function so that you can use binary searches on them.\n\nOn a sorted array of elements, by leveraging on its sorted property, searching can be done on them in faster than O(n) time by using a binary search. Binary search compares the target value with the middle element of the array, which informs the algorithm whether the target value lies in the left half or the right half, and this comparison proceeds on the remaining half until the target is found or the remaining half is empty."
+        },
+        {
+          "title": "Learning resources",
+          "level": 2,
+          "anchor": "learning-resources",
+          "body": "While you're unlikely to be asked to implement a sorting algorithm from scratch during an interview, it is good to know the various time complexities of the different sorting algorithms.\n\n- Readings\n  - [Sorting Out The Basics Behind Sorting Algorithms](https://medium.com/basecs/sorting-out-the-basics-behind-sorting-algorithms-b0a032873add), basecs\n  - [Binary Search](https://www.khanacademy.org/computing/computer-science/algorithms/binary-search/a/binary-search), Khan Academy\n- Additional (only if you have time)\n  - [Exponentially Easy Selection Sort](https://medium.com/basecs/exponentially-easy-selection-sort-d7a34292b049), basecs\n  - [Bubbling Up With Bubble Sorts](https://medium.com/basecs/bubbling-up-with-bubble-sorts-3df5ac88e592), basecs\n  - [Inching Towards Insertion Sort](https://medium.com/basecs/inching-toward-insertion-sort-9799274430da), basecs\n  - [Making Sense of Merge Sort (Part 1)](https://medium.com/basecs/making-sense-of-merge-sort-part-1-49649a143478), basecs\n  - [Making Sense of Merge Sort (Part 2)](https://medium.com/basecs/making-sense-of-merge-sort-part-2-be8706453209), basecs\n  - [Pivoting To Understand Quicksort (Part 1)](https://medium.com/basecs/pivoting-to-understand-quicksort-part-1-75178dfb9313), basecs\n  - [Pivoting To Understand Quicksort (Part 2)](https://medium.com/basecs/pivoting-to-understand-quicksort-part-2-30161aefe1d3), basecs\n  - [Counting Linearly With Counting Sort](https://medium.com/basecs/counting-linearly-with-counting-sort-cd8516ae09b3), basecs\n  - [Getting To The Root Of Sorting With Radix Sort](https://medium.com/basecs/getting-to-the-root-of-sorting-with-radix-sort-f8e9240d4224), basecs\n- Videos\n  - [Heapsort](https://www.youtube.com/watch?v=ryRfapIQHW0&feature=youtu.be) ([slides](https://samuelalbanie.com/files/digest-slides/2022-12-brief-guide-to-heapsort-and-binary-heaps.pdf)), Samuel Albanie, University of Cambridge\n  - [Quicksort](https://www.youtube.com/watch?v=kbiKn1K08RM&feature=youtu.be) ([slides](https://samuelalbanie.com/files/digest-slides/2023-01-brief-guide-to-quicksort.pdf)), Samuel Albanie, University of Cambridge\n  - [Lower bounds for comparison sorts](https://www.youtube.com/watch?v=JWSiXs9aB5U) ([slides](https://samuelalbanie.com/files/digest-slides/2023-01-brief-guide-to-comparison-sorting-lower-bounds.pdf)), Samuel Albanie, University of Cambridge\n  - [Counting sort](https://www.youtube.com/watch?v=0aMcZpAySjw) ([slides](https://samuelalbanie.com/files/digest-slides/2023-01-brief-guide-to-counting-sort.pdf)), Samuel Albanie, University of Cambridge\n  - [Radix sort](https://www.youtube.com/watch?v=HzPbzQi9404) ([slides](https://samuelalbanie.com/files/digest-slides/2023-01-brief-guide-to-radix-sort.pdf)), Samuel Albanie, University of Cambridge\n  - [Bucket sort](https://www.youtube.com/watch?v=mz2fBJyoEVc) ([slides](https://samuelalbanie.com/files/digest-slides/2023-01-brief-guide-to-bucket-sort.pdf)), Samuel Albanie, University of Cambridge"
+        },
+        {
+          "title": "Time complexity",
+          "level": 2,
+          "anchor": "time-complexity",
+          "body": "| Algorithm      | Time             | Space     |\n| -------------- | ---------------- | --------- |\n| Bubble sort    | O(n²) | O(1)      |\n| Insertion sort | O(n²) | O(1)      |\n| Selection sort | O(n²) | O(1)      |\n| Quicksort      | O(nlog(n))       | O(log(n)) |\n| Mergesort      | O(nlog(n))       | O(n)      |\n| Heapsort       | O(nlog(n))       | O(1)      |\n| Counting sort  | O(n + k)         | O(k)      |\n| Radix sort     | O(nk)            | O(n + k)  |\n\n| Algorithm     | Big-O     |\n| ------------- | --------- |\n| Binary search | O(log(n)) |"
+        },
+        {
+          "title": "Things to look out for during interviews",
+          "level": 2,
+          "anchor": "things-to-look-out-for-during-interviews",
+          "body": "Make sure you know the time and space complexity of the language's default sorting algorithm! The time complexity is almost definitely O(n log n). Bonus points if you can name the sort. In Python 3.11+, it's [Powersort](https://www.wild-inter.net/posts/powersort-in-python-3.11), which replaced Timsort as the default sorting algorithm. In Java, [an implementation of Timsort](https://github.com/openjdk/jdk/blob/d9052b946682d1c0f2629455d73fe4e6b95b29db/src/java.base/share/classes/java/util/TimSort.java) is used for sorting objects, and [Dual-Pivot Quicksort](https://github.com/openjdk/jdk/blob/d9052b946682d1c0f2629455d73fe4e6b95b29db/src/java.base/share/classes/java/util/DualPivotQuicksort.java) is used for sorting primitives."
+        },
+        {
+          "title": "Corner cases",
+          "level": 2,
+          "anchor": "corner-cases",
+          "body": "- Empty sequence\n- Sequence with one element\n- Sequence with two elements\n- Sequence containing duplicate elements."
+        },
+        {
+          "title": "Techniques",
+          "level": 2,
+          "anchor": "techniques",
+          "body": ""
+        },
+        {
+          "title": "Sorted inputs",
+          "level": 3,
+          "anchor": "sorted-inputs",
+          "body": "When a given sequence is in a sorted order (be it ascending or descending), using binary search should be one of the first things that come to your mind."
+        },
+        {
+          "title": "Sorting an input that has limited range",
+          "level": 3,
+          "anchor": "sorting-an-input-that-has-limited-range",
+          "body": "[Counting sort](https://en.wikipedia.org/wiki/Counting_sort) is a non-comparison-based sort you can use on numbers where you know the range of values beforehand. Examples: [H-Index](https://leetcode.com/problems/h-index/)"
+        },
+        {
+          "title": "Essential questions",
+          "level": 2,
+          "anchor": "essential-questions",
+          "body": "_These are essential questions to practice if you're studying for this topic._\n\n- [Binary Search](https://leetcode.com/problems/binary-search/)\n- [Search in Rotated Sorted Array](https://leetcode.com/problems/search-in-rotated-sorted-array/)"
+        },
+        {
+          "title": "Recommended practice questions",
+          "level": 2,
+          "anchor": "recommended-practice-questions",
+          "body": "_These are recommended questions to practice after you have studied for the topic and have practiced the essential questions._\n\n- [Kth Smallest Element in a Sorted Matrix](https://leetcode.com/problems/kth-smallest-element-in-a-sorted-matrix/)\n- [Search a 2D Matrix](https://leetcode.com/problems/search-a-2d-matrix/)\n- [Kth Largest Element in an Array](https://leetcode.com/problems/kth-largest-element-in-an-array/)\n- [Find Minimum in Rotated Sorted Array](https://leetcode.com/problems/find-minimum-in-rotated-sorted-array/)\n- [Median of Two Sorted Arrays](https://leetcode.com/problems/median-of-two-sorted-arrays/)"
+        },
+        {
+          "title": "Recommended courses",
+          "level": 2,
+          "anchor": "recommended-courses",
+          "body": ""
+        },
+        {
+          "title": "AlgoMonster",
+          "level": 3,
+          "anchor": "algomonster",
+          "body": "AlgoMonster aims to help you ace the technical interview **in the shortest time possible**. By Google engineers, AlgoMonster uses a data-driven approach to teach you the most useful key question patterns and has contents to help you quickly revise basic data structures and algorithms. Best of all, AlgoMonster is not subscription-based - pay a one-time fee and get **lifetime access**. [**Join today for a 70% discount →**](https://shareasale.com/r.cfm?b=1873647&u=3114753&m=114505&urllink=&afftrack=)"
+        },
+        {
+          "title": "Grokking the Coding Interview: Patterns for Coding Questions",
+          "level": 3,
+          "anchor": "grokking-the-coding-interview-patterns-for-coding-questions",
+          "body": "This course on by Design Gurus expands upon the questions on the recommended practice questions but approaches the practicing from a questions pattern perspective, which is an approach I also agree with for learning and have personally used to get better at coding interviews. The course allows you to practice selected questions in Java, Python, C++, JavaScript and also provides sample solutions in those languages along with step-by-step visualizations. **Learn and understand patterns, not memorize answers!** [**Get lifetime access now →**](https://www.designgurus.io/course/grokking-the-coding-interview?aff=kJSIoU)"
+        },
+        {
+          "title": "Master the Coding Interview: Data Structures + Algorithms",
+          "level": 3,
+          "anchor": "master-the-coding-interview-data-structures--algorithms",
+          "body": "This Udemy bestseller is one of the highest-rated interview preparation course (4.6 stars, 21.5k ratings, 135k students) and packs **19 hours** worth of contents into it. Like Tech Interview Handbook, it goes beyond coding interviews and covers resume, non-technical interviews, negotiations. It's an all-in-one package! Note that JavaScript is being used for the coding demos. [**Check it out →**](https://www.udemy.com/course/master-the-coding-interview-data-structures-algorithms/)"
+        }
+      ]
+    },
+    {
+      "id": "matrix",
+      "label": "Matrix",
+      "title": "Matrix cheatsheet for coding interviews",
+      "sourceUrl": "https://www.techinterviewhandbook.org/algorithms/matrix/",
+      "sections": [
+        {
+          "title": "Introduction",
+          "level": 2,
+          "anchor": "introduction",
+          "body": "A matrix is a 2-dimensional array. Questions involving matrices are usually related to [dynamic programming](./dynamic-programming.md) or [graph](./graph.md) traversal.\n\nMatrices can be used to represent graphs where each node is a cell on the matrix which has 4 neighbors (except those cells on the edge and corners). This page will focus on questions which don't use matrix as graphs. Questions which are meant to use the matrix as a graph can be found on the [graph section](./graph.md)."
+        },
+        {
+          "title": "Corner cases",
+          "level": 2,
+          "anchor": "corner-cases",
+          "body": "- Empty matrix. Check that none of the arrays are 0 length\n- 1 x 1 matrix\n- Matrix with only one row or column"
+        },
+        {
+          "title": "Techniques",
+          "level": 2,
+          "anchor": "techniques",
+          "body": ""
+        },
+        {
+          "title": "Creating an empty N x M matrix",
+          "level": 3,
+          "anchor": "creating-an-empty-n-x-m-matrix",
+          "body": "For questions involving traversal or dynamic programming, you almost always want to make a copy of the matrix with the same size/dimensions that is initialized to empty values to store the visited state or dynamic programming table. Be familiar with such a routine in your language of choice:\n\nThis can be done easily in Python in one line.\n\n```py\n# Assumes that the matrix is non-empty\nzero_matrix = [[0 for _ in range(len(matrix[0]))] for _ in range(len(matrix))]\n```\n\nCopying a matrix in Python is:\n\n```py\ncopied_matrix = [row[:] for row in matrix]\n```"
+        },
+        {
+          "title": "Converting between 1D and 2D indices",
+          "level": 3,
+          "anchor": "converting-between-1d-and-2d-indices",
+          "body": "An `m x n` matrix can be treated as a one-dimensional array with `m * n` elements. Given a zero-based index in that array, divide it by the number of columns to get the row and use the remainder to get the column:\n\n```py\nrow = index // num_columns\ncol = index % num_columns\n```\n\nTo convert a row and column back into a one-dimensional index:\n\n```py\nindex = row * num_columns + col\n```\n\nThis technique can be useful when applying algorithms such as binary search to a matrix."
+        },
+        {
+          "title": "Transposing a matrix",
+          "level": 3,
+          "anchor": "transposing-a-matrix",
+          "body": "The transpose of a matrix is found by interchanging its rows into columns or columns into rows.\n\nMany grid-based games can be modeled as a matrix, such as Tic-Tac-Toe, Sudoku, Crossword, Connect 4, Battleship, etc. It is not uncommon to be asked to verify the winning condition of the game. For games like Tic-Tac-Toe, Connect 4 and Crosswords, where verification has to be done vertically and horizontally, one trick is to write code to verify the matrix for the horizontal cells, transpose the matrix, and reuse the logic for horizontal verification to verify originally vertical cells (which are now horizontal).\n\nTransposing a matrix in Python is simply:\n\n```py\ntransposed_matrix = [[matrix[i][j] for i in range(len(matrix))] for j in range(len(matrix[0]))]\n```"
+        },
+        {
+          "title": "Essential questions",
+          "level": 2,
+          "anchor": "essential-questions",
+          "body": "_These are essential questions to practice if you're studying for this topic._\n\n- [Set Matrix Zeroes](https://leetcode.com/problems/set-matrix-zeroes/)\n- [Spiral Matrix](https://leetcode.com/problems/spiral-matrix/)"
+        },
+        {
+          "title": "Recommended practice questions",
+          "level": 2,
+          "anchor": "recommended-practice-questions",
+          "body": "_These are recommended questions to practice after you have studied for the topic and have practiced the essential questions._\n\n- [Rotate Image](https://leetcode.com/problems/rotate-image/)\n- [Valid Sudoku](https://leetcode.com/problems/valid-sudoku/)"
+        },
+        {
+          "title": "Recommended courses",
+          "level": 2,
+          "anchor": "recommended-courses",
+          "body": ""
+        },
+        {
+          "title": "AlgoMonster",
+          "level": 3,
+          "anchor": "algomonster",
+          "body": "AlgoMonster aims to help you ace the technical interview **in the shortest time possible**. By Google engineers, AlgoMonster uses a data-driven approach to teach you the most useful key question patterns and has contents to help you quickly revise basic data structures and algorithms. Best of all, AlgoMonster is not subscription-based - pay a one-time fee and get **lifetime access**. [**Join today for a 70% discount →**](https://shareasale.com/r.cfm?b=1873647&u=3114753&m=114505&urllink=&afftrack=)"
+        },
+        {
+          "title": "Grokking the Coding Interview: Patterns for Coding Questions",
+          "level": 3,
+          "anchor": "grokking-the-coding-interview-patterns-for-coding-questions",
+          "body": "This course on by Design Gurus expands upon the questions on the recommended practice questions but approaches the practicing from a questions pattern perspective, which is an approach I also agree with for learning and have personally used to get better at coding interviews. The course allows you to practice selected questions in Java, Python, C++, JavaScript and also provides sample solutions in those languages along with step-by-step visualizations. **Learn and understand patterns, not memorize answers!** [**Get lifetime access now →**](https://www.designgurus.io/course/grokking-the-coding-interview?aff=kJSIoU)"
+        },
+        {
+          "title": "Master the Coding Interview: Data Structures + Algorithms",
+          "level": 3,
+          "anchor": "master-the-coding-interview-data-structures--algorithms",
+          "body": "This Udemy bestseller is one of the highest-rated interview preparation course (4.6 stars, 21.5k ratings, 135k students) and packs **19 hours** worth of contents into it. Like Tech Interview Handbook, it goes beyond coding interviews and covers resume, non-technical interviews, negotiations. It's an all-in-one package! Note that JavaScript is being used for the coding demos. [**Check it out →**](https://www.udemy.com/course/master-the-coding-interview-data-structures-algorithms/)"
+        }
+      ]
+    },
+    {
+      "id": "linked-list",
+      "label": "Linked list",
+      "title": "Linked list cheatsheet for coding interviews",
+      "sourceUrl": "https://www.techinterviewhandbook.org/algorithms/linked-list/",
+      "sections": [
+        {
+          "title": "Introduction",
+          "level": 2,
+          "anchor": "introduction",
+          "body": "Like arrays, a linked list is used to represent sequential data. It is a linear collection of data elements whose order is not given by their physical placement in memory, as opposed to arrays, where data is stored in sequential blocks of memory. Instead, each element contains an address of the next element. It is a data structure consisting of a collection of nodes which together represent a sequence.\n\nIn its most basic form, each node contains: data, and a reference (in other words, a link) to the next node in the sequence.\n\n**Advantages**\n\nInsertion and deletion of a node in the list (given its location) is O(1) whereas in arrays the following elements will have to be shifted.\n\n**Disadvantages**\n\nAccess time is linear because directly accessing elements by its position in the list is not possible (in arrays you can do `arr[4]` for example). You have to traverse from the start."
+        },
+        {
+          "title": "Learning resources",
+          "level": 2,
+          "anchor": "learning-resources",
+          "body": "- Readings\n  - [What's a Linked List, Anyway? [Part 1]](https://medium.com/basecs/whats-a-linked-list-anyway-part-1-d8b7e6508b9d), basecs\n  - [What's a Linked List, Anyway? [Part 2]](https://medium.com/basecs/whats-a-linked-list-anyway-part-2-131d96f71996), basecs\n- Videos\n  - [Singly-linked lists](https://www.coursera.org/lecture/data-structures/singly-linked-lists-kHhgK), University of California San Diego\n  - [Doubly linked lists](https://www.coursera.org/lecture/data-structures/doubly-linked-lists-jpGKD), University of California San Diego"
+        },
+        {
+          "title": "Types of linked lists",
+          "level": 2,
+          "anchor": "types-of-linked-lists",
+          "body": ""
+        },
+        {
+          "title": "Singly linked list",
+          "level": 3,
+          "anchor": "singly-linked-list",
+          "body": "A linked list where each node points to the next node and the last node points to `null`."
+        },
+        {
+          "title": "Doubly linked list",
+          "level": 3,
+          "anchor": "doubly-linked-list",
+          "body": "A linked list where each node has two pointers, `next` which points to the next node and `prev` which points to the previous node. The `prev` pointer of the first node and the `next` pointer of the last node point to `null`."
+        },
+        {
+          "title": "Circular linked list",
+          "level": 3,
+          "anchor": "circular-linked-list",
+          "body": "A singly linked list where the last node points back to the first node. There is a circular doubly linked list variant where the `prev` pointer of the first node points to the last node and the `next` pointer of the last node points to the first node."
+        },
+        {
+          "title": "Implementations",
+          "level": 2,
+          "anchor": "implementations",
+          "body": "Out of the common languages, only Java provides a linked list implementation. Thankfully it's easy to write your own linked list regardless of language.\n\n| Language | API |\n| --- | --- |\n| C++ | [`std::list`](https://en.cppreference.com/w/cpp/container/list) |\n| Java | [`java.util.LinkedList`](https://docs.oracle.com/javase/10/docs/api/java/util/LinkedList.html) |\n| Python | N/A |\n| JavaScript | N/A |"
+        },
+        {
+          "title": "Time complexity",
+          "level": 2,
+          "anchor": "time-complexity",
+          "body": "| Operation | Big-O | Note                                                 |\n| --------- | ----- | ---------------------------------------------------- |\n| Access    | O(n)  |                                                      |\n| Search    | O(n)  |                                                      |\n| Insert    | O(1)  | Assumes you have traversed to the insertion position |\n| Remove    | O(1)  | Assumes you have traversed to the node to be removed |"
+        },
+        {
+          "title": "Common routines",
+          "level": 2,
+          "anchor": "common-routines",
+          "body": "Be familiar with the following routines because many linked list questions make use of one or more of these routines in the solution:\n\n- Counting the number of nodes in the linked list\n- Reversing a linked list in-place\n- Finding the middle node of the linked list using two pointers (fast/slow)\n- Merging two linked lists together"
+        },
+        {
+          "title": "Corner cases",
+          "level": 2,
+          "anchor": "corner-cases",
+          "body": "- Empty linked list (head is `null`)\n- Single node\n- Two nodes\n- Linked list has cycles. **Tip:** Clarify beforehand with the interviewer whether there can be a cycle in the list. Usually the answer is no and you don't have to handle it in the code"
+        },
+        {
+          "title": "Techniques",
+          "level": 2,
+          "anchor": "techniques",
+          "body": ""
+        },
+        {
+          "title": "Sentinel/dummy nodes",
+          "level": 3,
+          "anchor": "sentineldummy-nodes",
+          "body": "Adding a sentinel/dummy node at the head and/or tail might help to handle many edge cases where operations have to be performed at the head or the tail. The presence of dummy nodes essentially ensures that operations will never be done on the head or the tail, thereby removing a lot of headache in writing conditional checks to dealing with null pointers. Be sure to remember to remove them at the end of the operation."
+        },
+        {
+          "title": "Two pointers",
+          "level": 3,
+          "anchor": "two-pointers",
+          "body": "Two pointer approaches are also common for linked lists. This approach is used for many classic linked list problems.\n\n- Getting the kᵗʰ from last node - Have two pointers, where one is k nodes ahead of the other. When the node ahead reaches the end, the other node is k nodes behind\n- Detecting cycles - Have two pointers, where one pointer increments twice as much as the other, if the two pointers meet, means that there is a cycle\n- Getting the middle node - Have two pointers, where one pointer increments twice as much as the other. When the faster node reaches the end of the list, the slower node will be at the middle"
+        },
+        {
+          "title": "Using space",
+          "level": 3,
+          "anchor": "using-space",
+          "body": "Many linked list problems can be easily solved by creating a new linked list and adding nodes to the new linked list with the final result. However, this takes up extra space and makes the question much less challenging. The interviewer will usually request that you modify the linked list in-place and solve the problem without additional storage. You can borrow ideas from the [Reverse a Linked List](https://leetcode.com/problems/reverse-linked-list/) problem."
+        },
+        {
+          "title": "Elegant modification operations",
+          "level": 3,
+          "anchor": "elegant-modification-operations",
+          "body": "As mentioned earlier, a linked list's non-sequential nature of memory allows for efficient modification of its contents. Unlike arrays where you can only modify the value at a position, for linked lists you can also modify the `next` pointer in addition to the `value`.\n\nHere are some common operations and how they can be achieved easily:\n\n- Truncate a list - Set the `next` pointer to `null` at the last element\n- Swapping values of nodes - Just like arrays, just swap the value of the two nodes, there's no need to swap the `next` pointer\n- Combining two lists - attach the head of the second list to the tail of the first list"
+        },
+        {
+          "title": "Essential questions",
+          "level": 2,
+          "anchor": "essential-questions",
+          "body": "_These are essential questions to practice if you're studying for this topic._\n\n- [Reverse a Linked List](https://leetcode.com/problems/reverse-linked-list/)\n- [Detect Cycle in a Linked List](https://leetcode.com/problems/linked-list-cycle/)"
+        },
+        {
+          "title": "Recommended practice questions",
+          "level": 2,
+          "anchor": "recommended-practice-questions",
+          "body": "_These are recommended questions to practice after you have studied for the topic and have practiced the essential questions._\n\n- [Merge Two Sorted Lists](https://leetcode.com/problems/merge-two-sorted-lists/)\n- [Merge K Sorted Lists](https://leetcode.com/problems/merge-k-sorted-lists/)\n- [Remove Nth Node From End Of List](https://leetcode.com/problems/remove-nth-node-from-end-of-list/)\n- [Reorder List](https://leetcode.com/problems/reorder-list/)"
+        },
+        {
+          "title": "Recommended courses",
+          "level": 2,
+          "anchor": "recommended-courses",
+          "body": ""
+        },
+        {
+          "title": "AlgoMonster",
+          "level": 3,
+          "anchor": "algomonster",
+          "body": "AlgoMonster aims to help you ace the technical interview **in the shortest time possible**. By Google engineers, AlgoMonster uses a data-driven approach to teach you the most useful key question patterns and has contents to help you quickly revise basic data structures and algorithms. Best of all, AlgoMonster is not subscription-based - pay a one-time fee and get **lifetime access**. [**Join today for a 70% discount →**](https://shareasale.com/r.cfm?b=1873647&u=3114753&m=114505&urllink=&afftrack=)"
+        },
+        {
+          "title": "Grokking the Coding Interview: Patterns for Coding Questions",
+          "level": 3,
+          "anchor": "grokking-the-coding-interview-patterns-for-coding-questions",
+          "body": "This course on by Design Gurus expands upon the questions on the recommended practice questions but approaches the practicing from a questions pattern perspective, which is an approach I also agree with for learning and have personally used to get better at coding interviews. The course allows you to practice selected questions in Java, Python, C++, JavaScript and also provides sample solutions in those languages along with step-by-step visualizations. **Learn and understand patterns, not memorize answers!** [**Get lifetime access now →**](https://www.designgurus.io/course/grokking-the-coding-interview?aff=kJSIoU)"
+        },
+        {
+          "title": "Master the Coding Interview: Data Structures + Algorithms",
+          "level": 3,
+          "anchor": "master-the-coding-interview-data-structures--algorithms",
+          "body": "This Udemy bestseller is one of the highest-rated interview preparation course (4.6 stars, 21.5k ratings, 135k students) and packs **19 hours** worth of contents into it. Like Tech Interview Handbook, it goes beyond coding interviews and covers resume, non-technical interviews, negotiations. It's an all-in-one package! Note that JavaScript is being used for the coding demos. [**Check it out →**](https://www.udemy.com/course/master-the-coding-interview-data-structures-algorithms/)"
+        }
+      ]
+    },
+    {
+      "id": "queue",
+      "label": "Queue",
+      "title": "Queue cheatsheet for coding interviews",
+      "sourceUrl": "https://www.techinterviewhandbook.org/algorithms/queue/",
+      "sections": [
+        {
+          "title": "Introduction",
+          "level": 2,
+          "anchor": "introduction",
+          "body": "A queue is a linear collection of elements that are maintained in a sequence and can be modified by the addition of elements at one end of the sequence (**enqueue** operation) and the removal of elements from the other end (**dequeue** operation). Usually, the end of the sequence at which elements are added is called the back, tail, or rear of the queue, and the end at which elements are removed is called the head or front of the queue. As an abstract data type, queues can be implemented using arrays or singly linked lists.\n\nThis behavior is commonly called FIFO (first in, first out). The name \"queue\" for this type of structure comes from the analogy to people lining up in real life to wait for goods or services.\n\nBreadth-first search is commonly implemented using queues."
+        },
+        {
+          "title": "Learning resources",
+          "level": 2,
+          "anchor": "learning-resources",
+          "body": "- Readings\n  - [To Queue Or Not To Queue](https://medium.com/basecs/to-queue-or-not-to-queue-2653bcde5b04), basecs\n- Videos\n  - [Queues](https://www.coursera.org/lecture/data-structures/queues-EShpq), University of California San Diego"
+        },
+        {
+          "title": "Implementations",
+          "level": 2,
+          "anchor": "implementations",
+          "body": "| Language | API |\n| --- | --- |\n| C++ | [`std::queue`](https://learn.microsoft.com/en-us/cpp/standard-library/queue-class?view=msvc-170) |\n| Java | [`java.util.Queue`](https://docs.oracle.com/javase/10/docs/api/java/util/Queue.html).Use [`java.util.ArrayDeque`](https://docs.oracle.com/javase/10/docs/api/java/util/ArrayDeque.html) |\n| Python | [`deque`](https://docs.python.org/3/library/collections.html#collections.deque) |\n| JavaScript | N/A |"
+        },
+        {
+          "title": "Time complexity",
+          "level": 2,
+          "anchor": "time-complexity",
+          "body": "| Operation     | Big-O |\n| ------------- | ----- |\n| Enqueue/Offer | O(1)  |\n| Dequeue/Poll  | O(1)  |\n| Front         | O(1)  |\n| Back          | O(1)  |\n| isEmpty       | O(1)  |"
+        },
+        {
+          "title": "Things to look out for during interviews",
+          "level": 2,
+          "anchor": "things-to-look-out-for-during-interviews",
+          "body": "Most languages don't have a built-in Queue class which can be used, and candidates often use arrays (JavaScript) or lists (Python) as a queue. However, note that the dequeue operation (assuming the front of the queue is on the left) in such a scenario will be O(n) because it requires shifting of all other elements left by one. In such cases, you can flag this to the interviewer and say that you assume that there's a queue data structure to use which has an efficient dequeue operation."
+        },
+        {
+          "title": "Corner cases",
+          "level": 2,
+          "anchor": "corner-cases",
+          "body": "- Empty queue\n- Queue with one item\n- Queue with two items"
+        },
+        {
+          "title": "Essential questions",
+          "level": 2,
+          "anchor": "essential-questions",
+          "body": "_These are essential questions to practice if you're studying for this topic._\n\n- [Implement Stack using Queues](https://leetcode.com/problems/implement-stack-using-queues/)"
+        },
+        {
+          "title": "Recommended practice questions",
+          "level": 2,
+          "anchor": "recommended-practice-questions",
+          "body": "_These are recommended questions to practice after you have studied for the topic and have practiced the essential questions._\n\n- [Implement Queue using Stacks](https://leetcode.com/problems/implement-queue-using-stacks/)\n- [Design Circular Queue](https://leetcode.com/problems/design-circular-queue/)\n- [Design Hit Counter (LeetCode Premium)](https://leetcode.com/problems/design-hit-counter/)"
+        },
+        {
+          "title": "Recommended courses",
+          "level": 2,
+          "anchor": "recommended-courses",
+          "body": ""
+        },
+        {
+          "title": "AlgoMonster",
+          "level": 3,
+          "anchor": "algomonster",
+          "body": "AlgoMonster aims to help you ace the technical interview **in the shortest time possible**. By Google engineers, AlgoMonster uses a data-driven approach to teach you the most useful key question patterns and has contents to help you quickly revise basic data structures and algorithms. Best of all, AlgoMonster is not subscription-based - pay a one-time fee and get **lifetime access**. [**Join today for a 70% discount →**](https://shareasale.com/r.cfm?b=1873647&u=3114753&m=114505&urllink=&afftrack=)"
+        },
+        {
+          "title": "Grokking the Coding Interview: Patterns for Coding Questions",
+          "level": 3,
+          "anchor": "grokking-the-coding-interview-patterns-for-coding-questions",
+          "body": "This course on by Design Gurus expands upon the questions on the recommended practice questions but approaches the practicing from a questions pattern perspective, which is an approach I also agree with for learning and have personally used to get better at coding interviews. The course allows you to practice selected questions in Java, Python, C++, JavaScript and also provides sample solutions in those languages along with step-by-step visualizations. **Learn and understand patterns, not memorize answers!** [**Get lifetime access now →**](https://www.designgurus.io/course/grokking-the-coding-interview?aff=kJSIoU)"
+        },
+        {
+          "title": "Master the Coding Interview: Data Structures + Algorithms",
+          "level": 3,
+          "anchor": "master-the-coding-interview-data-structures--algorithms",
+          "body": "This Udemy bestseller is one of the highest-rated interview preparation course (4.6 stars, 21.5k ratings, 135k students) and packs **19 hours** worth of contents into it. Like Tech Interview Handbook, it goes beyond coding interviews and covers resume, non-technical interviews, negotiations. It's an all-in-one package! Note that JavaScript is being used for the coding demos. [**Check it out →**](https://www.udemy.com/course/master-the-coding-interview-data-structures-algorithms/)"
+        }
+      ]
+    },
+    {
+      "id": "stack",
+      "label": "Stack",
+      "title": "Stack cheatsheet for coding interviews",
+      "sourceUrl": "https://www.techinterviewhandbook.org/algorithms/stack/",
+      "sections": [
+        {
+          "title": "Introduction",
+          "level": 2,
+          "anchor": "introduction",
+          "body": "A stack is an abstract data type that supports the operations **push** (insert a new element on the top of the stack) and **pop** (remove and return the most recently added element, the element at the top of the stack). As an abstract data type, stacks can be implemented using arrays or singly linked lists.\n\nThis behavior is commonly called LIFO (last in, first out). The name \"stack\" for this type of structure comes from the analogy to a set of physical items stacked on top of each other.\n\nStacks are an important way of supporting nested or recursive function calls and is used to implement depth-first search. Depth-first search can be implemented using recursion or a manual stack."
+        },
+        {
+          "title": "Learning resources",
+          "level": 2,
+          "anchor": "learning-resources",
+          "body": "- Readings\n  - [Stacks and Overflows](https://medium.com/basecs/stacks-and-overflows-dbcf7854dc67), basecs\n- Videos\n  - [Stacks](https://www.coursera.org/lecture/data-structures/stacks-UdKzQ), University of California San Diego"
+        },
+        {
+          "title": "Implementations",
+          "level": 2,
+          "anchor": "implementations",
+          "body": "| Language | API |\n| --- | --- |\n| C++ | [`std::stack`](https://learn.microsoft.com/en-us/cpp/standard-library/stack-class?view=msvc-170) |\n| Java | [`java.util.Stack`](https://docs.oracle.com/javase/10/docs/api/java/util/Stack.html) |\n| Python | Simulated using [List](https://docs.python.org/3/tutorial/datastructures.html) |\n| JavaScript | Simulated using [Array](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array) |"
+        },
+        {
+          "title": "Time complexity",
+          "level": 2,
+          "anchor": "time-complexity",
+          "body": "| Operation | Big-O |\n| --------- | ----- |\n| Top/Peek  | O(1)  |\n| Push      | O(1)  |\n| Pop       | O(1)  |\n| isEmpty   | O(1)  |\n| Search    | O(n)  |"
+        },
+        {
+          "title": "Corner cases",
+          "level": 2,
+          "anchor": "corner-cases",
+          "body": "- Empty stack. Popping from an empty stack\n- Stack with one item\n- Stack with two items"
+        },
+        {
+          "title": "Essential questions",
+          "level": 2,
+          "anchor": "essential-questions",
+          "body": "_These are essential questions to practice if you're studying for this topic._\n\n- [Valid Parentheses](https://leetcode.com/problems/valid-parentheses/)\n- [Implement Queue using Stacks](https://leetcode.com/problems/implement-queue-using-stacks/)"
+        },
+        {
+          "title": "Recommended practice questions",
+          "level": 2,
+          "anchor": "recommended-practice-questions",
+          "body": "_These are recommended questions to practice after you have studied for the topic and have practiced the essential questions._\n\n- [Implement Stack using Queues](https://leetcode.com/problems/implement-stack-using-queues/)\n- [Min Stack](https://leetcode.com/problems/min-stack/)\n- [Asteroid Collision](https://leetcode.com/problems/asteroid-collision/)\n- [Evaluate Reverse Polish Notation](https://leetcode.com/problems/evaluate-reverse-polish-notation/)\n- [Basic Calculator](https://leetcode.com/problems/basic-calculator/)\n- [Basic Calculator II](https://leetcode.com/problems/basic-calculator-ii/)\n- [Daily Temperatures](https://leetcode.com/problems/daily-temperatures/)\n- [Trapping Rain Water](https://leetcode.com/problems/trapping-rain-water/)\n- [Largest Rectangle in Histogram](https://leetcode.com/problems/largest-rectangle-in-histogram/)"
+        },
+        {
+          "title": "Recommended courses",
+          "level": 2,
+          "anchor": "recommended-courses",
+          "body": ""
+        },
+        {
+          "title": "AlgoMonster",
+          "level": 3,
+          "anchor": "algomonster",
+          "body": "AlgoMonster aims to help you ace the technical interview **in the shortest time possible**. By Google engineers, AlgoMonster uses a data-driven approach to teach you the most useful key question patterns and has contents to help you quickly revise basic data structures and algorithms. Best of all, AlgoMonster is not subscription-based - pay a one-time fee and get **lifetime access**. [**Join today for a 70% discount →**](https://shareasale.com/r.cfm?b=1873647&u=3114753&m=114505&urllink=&afftrack=)"
+        },
+        {
+          "title": "Grokking the Coding Interview: Patterns for Coding Questions",
+          "level": 3,
+          "anchor": "grokking-the-coding-interview-patterns-for-coding-questions",
+          "body": "This course on by Design Gurus expands upon the questions on the recommended practice questions but approaches the practicing from a questions pattern perspective, which is an approach I also agree with for learning and have personally used to get better at coding interviews. The course allows you to practice selected questions in Java, Python, C++, JavaScript and also provides sample solutions in those languages along with step-by-step visualizations. **Learn and understand patterns, not memorize answers!** [**Get lifetime access now →**](https://www.designgurus.io/course/grokking-the-coding-interview?aff=kJSIoU)"
+        },
+        {
+          "title": "Master the Coding Interview: Data Structures + Algorithms",
+          "level": 3,
+          "anchor": "master-the-coding-interview-data-structures--algorithms",
+          "body": "This Udemy bestseller is one of the highest-rated interview preparation course (4.6 stars, 21.5k ratings, 135k students) and packs **19 hours** worth of contents into it. Like Tech Interview Handbook, it goes beyond coding interviews and covers resume, non-technical interviews, negotiations. It's an all-in-one package! Note that JavaScript is being used for the coding demos. [**Check it out →**](https://www.udemy.com/course/master-the-coding-interview-data-structures-algorithms/)"
+        }
+      ]
+    },
+    {
+      "id": "interval",
+      "label": "Interval",
+      "title": "Interval cheatsheet for coding interviews",
+      "sourceUrl": "https://www.techinterviewhandbook.org/algorithms/interval/",
+      "sections": [
+        {
+          "title": "Introduction",
+          "level": 2,
+          "anchor": "introduction",
+          "body": "Interval questions are a subset of [array](./array.md) questions where you are given an array of two-element arrays (an interval) and the two values represent a start and an end value. Interval questions are considered part of the array family but they involve some common techniques hence they are extracted out to this special section of their own.\n\nAn example interval array: `[[1, 2], [4, 7]]`.\n\nInterval questions can be tricky to those who have not tried them before because of the sheer number of cases to consider when they overlap."
+        },
+        {
+          "title": "Things to look out for during interviews",
+          "level": 2,
+          "anchor": "things-to-look-out-for-during-interviews",
+          "body": "- Clarify with the interviewer whether `[1, 2]` and `[2, 3]` are considered overlapping intervals as it affects how you will write your equality checks.\n- Clarify whether an interval of `[a, b]` will strictly follow `a` < `b` (`a` is smaller than `b`)"
+        },
+        {
+          "title": "Corner cases",
+          "level": 2,
+          "anchor": "corner-cases",
+          "body": "- No intervals\n- Single interval\n- Two intervals\n- Non-overlapping intervals\n- An interval totally consumed within another interval\n- Duplicate intervals (exactly the same start and end)\n- Intervals which start right where another interval ends - `[[1, 2], [2, 3]]`"
+        },
+        {
+          "title": "Techniques",
+          "level": 2,
+          "anchor": "techniques",
+          "body": ""
+        },
+        {
+          "title": "Sort the array of intervals by its starting point",
+          "level": 3,
+          "anchor": "sort-the-array-of-intervals-by-its-starting-point",
+          "body": "A common routine for interval questions is to sort the array of intervals by each interval's starting value. This step is crucial to solving the [Merge Intervals](https://leetcode.com/problems/merge-intervals/) question."
+        },
+        {
+          "title": "Checking if two intervals overlap",
+          "level": 3,
+          "anchor": "checking-if-two-intervals-overlap",
+          "body": "Be familiar with writing code to check if two intervals overlap.\n\n```py\ndef is_overlap(a, b):\n  return a[0] < b[1] and b[0] < a[1]\n```"
+        },
+        {
+          "title": "Merging two intervals",
+          "level": 3,
+          "anchor": "merging-two-intervals",
+          "body": "```py\ndef merge_overlapping_intervals(a, b):\n  return [min(a[0], b[0]), max(a[1], b[1])]\n```"
+        },
+        {
+          "title": "Essential questions",
+          "level": 2,
+          "anchor": "essential-questions",
+          "body": "_These are essential questions to practice if you're studying for this topic._\n\n- [Merge Intervals](https://leetcode.com/problems/merge-intervals/)\n- [Insert Interval](https://leetcode.com/problems/insert-interval/)"
+        },
+        {
+          "title": "Recommended practice questions",
+          "level": 2,
+          "anchor": "recommended-practice-questions",
+          "body": "_These are recommended questions to practice after you have studied for the topic and have practiced the essential questions._\n\n- [Non-overlapping Intervals](https://leetcode.com/problems/non-overlapping-intervals/)\n- [Meeting Rooms (LeetCode Premium)](https://leetcode.com/problems/meeting-rooms/)\n- [Meeting Rooms II (LeetCode Premium)](https://leetcode.com/problems/meeting-rooms-ii/)"
+        },
+        {
+          "title": "Recommended courses",
+          "level": 2,
+          "anchor": "recommended-courses",
+          "body": ""
+        },
+        {
+          "title": "AlgoMonster",
+          "level": 3,
+          "anchor": "algomonster",
+          "body": "AlgoMonster aims to help you ace the technical interview **in the shortest time possible**. By Google engineers, AlgoMonster uses a data-driven approach to teach you the most useful key question patterns and has contents to help you quickly revise basic data structures and algorithms. Best of all, AlgoMonster is not subscription-based - pay a one-time fee and get **lifetime access**. [**Join today for a 70% discount →**](https://shareasale.com/r.cfm?b=1873647&u=3114753&m=114505&urllink=&afftrack=)"
+        },
+        {
+          "title": "Grokking the Coding Interview: Patterns for Coding Questions",
+          "level": 3,
+          "anchor": "grokking-the-coding-interview-patterns-for-coding-questions",
+          "body": "This course on by Design Gurus expands upon the questions on the recommended practice questions but approaches the practicing from a questions pattern perspective, which is an approach I also agree with for learning and have personally used to get better at coding interviews. The course allows you to practice selected questions in Java, Python, C++, JavaScript and also provides sample solutions in those languages along with step-by-step visualizations. **Learn and understand patterns, not memorize answers!** [**Get lifetime access now →**](https://www.designgurus.io/course/grokking-the-coding-interview?aff=kJSIoU)"
+        },
+        {
+          "title": "Master the Coding Interview: Data Structures + Algorithms",
+          "level": 3,
+          "anchor": "master-the-coding-interview-data-structures--algorithms",
+          "body": "This Udemy bestseller is one of the highest-rated interview preparation course (4.6 stars, 21.5k ratings, 135k students) and packs **19 hours** worth of contents into it. Like Tech Interview Handbook, it goes beyond coding interviews and covers resume, non-technical interviews, negotiations. It's an all-in-one package! Note that JavaScript is being used for the coding demos. [**Check it out →**](https://www.udemy.com/course/master-the-coding-interview-data-structures-algorithms/)"
+        }
+      ]
+    },
+    {
+      "id": "tree",
+      "label": "Tree",
+      "title": "Tree cheatsheet for coding interviews",
+      "sourceUrl": "https://www.techinterviewhandbook.org/algorithms/tree/",
+      "sections": [
+        {
+          "title": "Introduction",
+          "level": 2,
+          "anchor": "introduction",
+          "body": "A tree is a widely used abstract data type that represents a hierarchical structure with a set of connected nodes. Each node in the tree can be connected to many children, but must be connected to exactly one parent, except for the root node, which has no parent.\n\nA tree is an undirected and connected acyclic graph. There are no cycles or loops. Each node can be like the root node of its own subtree, making [recursion](recursion.md) a useful technique for tree traversal.\n\nFor the purpose of interviews, you will usually be asked on binary trees as opposed to ternary (3 children) or N-ary (N children) trees. In this page, we will cover binary trees and binary search trees, which is a special case of binary trees.\n\nTrees are commonly used to represent hierarchical data, e.g. file systems, JSON, and HTML documents. Do check out the section on [Trie](trie.md), which is an advanced tree used for efficiently storing and searching strings."
+        },
+        {
+          "title": "Learning resources",
+          "level": 2,
+          "anchor": "learning-resources",
+          "body": "- Videos\n  - [Trees](https://www.coursera.org/lecture/data-structures/trees-95qda), University of California San Diego\n  - [A Brief Guide to Binary Search Trees](https://www.youtube.com/watch?v=0woI8l0ZWmA) ([slides](https://samuelalbanie.com/files/digest-slides/2022-10-brief-guide-to-binary-search-trees.pdf)), Samuel Albanie, University of Cambridge\n  - [A Brief Guide to Red-Black Trees](https://www.youtube.com/watch?v=t-oiZnplv7g) ([slides](https://samuelalbanie.com/files/digest-slides/2022-12-brief-guide-to-red-black-trees.pdf)), Samuel Albanie, University of Cambridge\n  - [A Brief Guide to B-trees](https://www.youtube.com/watch?app=desktop&v=7MqaHGWRS3E) ([slides](https://samuelalbanie.com/files/digest-slides/2022-12-brief-guide-to-b-trees.pdf)), Samuel Albanie, University of Cambridge\n- Readings\n  - [How To Not Be Stumped By Trees](https://medium.com/basecs/how-to-not-be-stumped-by-trees-5f36208f68a7), basecs\n  - [Leaf It Up To Binary Trees](https://medium.com/basecs/leaf-it-up-to-binary-trees-11001aaf746d), basecs\n- Additional (only if you have time)\n  - [The Little AVL Tree That Could](https://medium.com/basecs/the-little-avl-tree-that-could-86a3cae410c7), basecs\n  - [Busying Oneself With B-Trees](https://medium.com/basecs/busying-oneself-with-b-trees-78bbf10522e7), basecs\n  - [Painting Nodes Black With Red-Black Trees](https://medium.com/basecs/painting-nodes-black-with-red-black-trees-60eacb2be9a5), basecs"
+        },
+        {
+          "title": "Common terms you need to know",
+          "level": 2,
+          "anchor": "common-terms-you-need-to-know",
+          "body": "- **Neighbor** - Parent or child of a node\n- **Ancestor** - A node reachable by traversing its parent chain\n- **Descendant** - A node in the node's subtree\n- **Degree** - Number of children of a node\n- **Degree of a tree** - Maximum degree of nodes in the tree\n- **Distance** - Number of edges along the shortest path between two nodes\n- **Level/Depth** - Number of edges along the unique path between a node and the root node\n- **Width** - Number of nodes in a level"
+        },
+        {
+          "title": "Binary tree",
+          "level": 3,
+          "anchor": "binary-tree",
+          "body": "Binary means two, so nodes in a binary tree have a maximum of two children.\n\n**Binary tree terms**\n\n- Complete binary tree - A complete binary tree is a binary tree in which every level, except possibly the last, is completely filled, and all nodes in the last level are as far left as possible.\n- Balanced binary tree - A binary tree structure in which the left and right subtrees of every node differ in height by no more than 1.\n\n**Traversals**\n\n![Tree](https://upload.wikimedia.org/wikipedia/commons/5/5e/Binary_tree_v2.svg)\n\nGiven such a tree, these are the results for the various traversals.\n\n- **In-order traversal** - Left -> Root -> Right\n  - Result: 2, 7, 5, 6, 11, 1, 9, 5, 9\n- **Pre-order traversal** - Root -> Left -> Right\n  - Result: 1, 7, 2, 6, 5, 11, 9, 9, 5\n- **Post-order traversal** - Left -> Right -> Root\n  - Result: 2, 5, 11, 6, 7, 5, 9, 9, 1\n\nNote that in-order traversal of a binary tree is insufficient to uniquely serialize a tree. Pre-order or post-order traversal is also required."
+        },
+        {
+          "title": "Binary search tree (BST)",
+          "level": 3,
+          "anchor": "binary-search-tree-bst",
+          "body": "In-order traversal of a BST will give you all elements in order.\n\nBe very familiar with the properties of a BST and validating that a binary tree is a BST. This comes up more often than expected.\n\nWhen a question involves a BST, the interviewer is usually looking for a solution which runs faster than O(n).\n\n#### Time complexity\n\n| Operation | Big-O     |\n| --------- | --------- |\n| Access    | O(log(n)) |\n| Search    | O(log(n)) |\n| Insert    | O(log(n)) |\n| Remove    | O(log(n)) |\n\nSpace complexity of traversing balanced trees is O(h) where h is the height of the tree, while traversing very skewed trees (which is essentially a linked list) will be O(n)."
+        },
+        {
+          "title": "Things to look out for during interviews",
+          "level": 2,
+          "anchor": "things-to-look-out-for-during-interviews",
+          "body": "You should be very familiar with writing pre-order, in-order, and post-order traversal recursively. As an extension, challenge yourself by writing them iteratively. Sometimes interviewers ask candidates for the iterative approach, especially if the candidate finishes writing the recursive approach too quickly."
+        },
+        {
+          "title": "Corner cases",
+          "level": 2,
+          "anchor": "corner-cases",
+          "body": "- Empty tree\n- Single node\n- Two nodes\n- Very skewed tree (like a linked list)"
+        },
+        {
+          "title": "Common routines",
+          "level": 2,
+          "anchor": "common-routines",
+          "body": "Be familiar with the following routines because many tree questions make use of one or more of these routines in the solution:\n\n- Insert value\n- Delete value\n- Count number of nodes in tree\n- Whether a value is in the tree\n- Calculate height of the tree\n- Binary search tree\n  - Determine if it is a binary search tree\n  - Get maximum value\n  - Get minimum value"
+        },
+        {
+          "title": "Techniques",
+          "level": 2,
+          "anchor": "techniques",
+          "body": ""
+        },
+        {
+          "title": "Use recursion",
+          "level": 3,
+          "anchor": "use-recursion",
+          "body": "Recursion is the most common approach for traversing trees. When you notice that the subtree problem can be used to solve the entire problem, try using recursion.\n\nWhen using recursion, always remember to check for the base case, usually where the node is `null`.\n\nSometimes it is possible that your recursive function needs to return two values."
+        },
+        {
+          "title": "Traversing by level",
+          "level": 3,
+          "anchor": "traversing-by-level",
+          "body": "When you are asked to traverse a tree by level, use breadth-first search."
+        },
+        {
+          "title": "Summation of nodes",
+          "level": 3,
+          "anchor": "summation-of-nodes",
+          "body": "If the question involves summation of nodes along the way, be sure to check whether nodes can be negative."
+        },
+        {
+          "title": "Essential questions",
+          "level": 2,
+          "anchor": "essential-questions",
+          "body": "_These are essential questions to practice if you're studying for this topic._\n\n- Binary Tree\n  - [Maximum Depth of Binary Tree](https://leetcode.com/problems/maximum-depth-of-binary-tree/)\n  - [Invert/Flip Binary Tree](https://leetcode.com/problems/invert-binary-tree/)\n- Binary Search Tree\n  - [Lowest Common Ancestor of a Binary Search Tree](https://leetcode.com/problems/lowest-common-ancestor-of-a-binary-search-tree/)"
+        },
+        {
+          "title": "Recommended practice questions",
+          "level": 2,
+          "anchor": "recommended-practice-questions",
+          "body": "_These are recommended questions to practice after you have studied for the topic and have practiced the essential questions._\n\n- Binary tree\n  - [Same Tree](https://leetcode.com/problems/same-tree/)\n  - [Binary Tree Maximum Path Sum](https://leetcode.com/problems/binary-tree-maximum-path-sum/)\n  - [Binary Tree Level Order Traversal](https://leetcode.com/problems/binary-tree-level-order-traversal/)\n  - [Lowest Common Ancestor of a Binary Tree](https://leetcode.com/problems/lowest-common-ancestor-of-a-binary-tree/)\n  - [Binary Tree Right Side View](https://leetcode.com/problems/binary-tree-right-side-view/)\n  - [Subtree of Another Tree](https://leetcode.com/problems/subtree-of-another-tree/)\n  - [Construct Binary Tree from Preorder and Inorder Traversal](https://leetcode.com/problems/construct-binary-tree-from-preorder-and-inorder-traversal/)\n  - [Serialize and Deserialize Binary Tree](https://leetcode.com/problems/serialize-and-deserialize-binary-tree/)\n- Binary search tree\n  - [Validate Binary Search Tree](https://leetcode.com/problems/validate-binary-search-tree/)\n  - [Kth Smallest Element in a BST](https://leetcode.com/problems/kth-smallest-element-in-a-bst/)"
+        },
+        {
+          "title": "Recommended courses",
+          "level": 2,
+          "anchor": "recommended-courses",
+          "body": ""
+        },
+        {
+          "title": "AlgoMonster",
+          "level": 3,
+          "anchor": "algomonster",
+          "body": "AlgoMonster aims to help you ace the technical interview **in the shortest time possible**. By Google engineers, AlgoMonster uses a data-driven approach to teach you the most useful key question patterns and has contents to help you quickly revise basic data structures and algorithms. Best of all, AlgoMonster is not subscription-based - pay a one-time fee and get **lifetime access**. [**Join today for a 70% discount →**](https://shareasale.com/r.cfm?b=1873647&u=3114753&m=114505&urllink=&afftrack=)"
+        },
+        {
+          "title": "Grokking the Coding Interview: Patterns for Coding Questions",
+          "level": 3,
+          "anchor": "grokking-the-coding-interview-patterns-for-coding-questions",
+          "body": "This course on by Design Gurus expands upon the questions on the recommended practice questions but approaches the practicing from a questions pattern perspective, which is an approach I also agree with for learning and have personally used to get better at coding interviews. The course allows you to practice selected questions in Java, Python, C++, JavaScript and also provides sample solutions in those languages along with step-by-step visualizations. **Learn and understand patterns, not memorize answers!** [**Get lifetime access now →**](https://www.designgurus.io/course/grokking-the-coding-interview?aff=kJSIoU)"
+        },
+        {
+          "title": "Master the Coding Interview: Data Structures + Algorithms",
+          "level": 3,
+          "anchor": "master-the-coding-interview-data-structures--algorithms",
+          "body": "This Udemy bestseller is one of the highest-rated interview preparation course (4.6 stars, 21.5k ratings, 135k students) and packs **19 hours** worth of contents into it. Like Tech Interview Handbook, it goes beyond coding interviews and covers resume, non-technical interviews, negotiations. It's an all-in-one package! Note that JavaScript is being used for the coding demos. [**Check it out →**](https://www.udemy.com/course/master-the-coding-interview-data-structures-algorithms/)"
+        }
+      ]
+    },
+    {
+      "id": "graph",
+      "label": "Graph",
+      "title": "Graph cheatsheet for coding interviews",
+      "sourceUrl": "https://www.techinterviewhandbook.org/algorithms/graph/",
+      "sections": [
+        {
+          "title": "Introduction",
+          "level": 2,
+          "anchor": "introduction",
+          "body": "A graph is a structure containing a set of objects (nodes or vertices) where there can be edges between these nodes/vertices. Edges can be directed or undirected and can optionally have values (a weighted graph). Trees are undirected graphs in which any two vertices are connected by exactly one edge and there can be no cycles in the graph.\n\nGraphs are commonly used to model relationship between unordered entities, such as\n\n- Friendship between people - Each node is a person and edges between nodes represent that these two people are friends.\n- Distances between locations - Each node is a location and the edge between nodes represent that these locations are connected. The value of the edge represents the distance.\n\nBe familiar with the various graph representations, graph search algorithms and their time and space complexities."
+        },
+        {
+          "title": "Learning resources",
+          "level": 2,
+          "anchor": "learning-resources",
+          "body": "- Readings\n  - [From Theory To Practice: Representing Graphs](https://medium.com/basecs/from-theory-to-practice-representing-graphs-cfd782c5be38), basecs\n  - [Deep Dive Through A Graph: DFS Traversal](https://medium.com/basecs/deep-dive-through-a-graph-dfs-traversal-8177df5d0f13), basecs\n  - [Going Broad In A Graph: BFS Traversal](https://medium.com/basecs/going-broad-in-a-graph-bfs-traversal-959bd1a09255), basecs\n- Additional (only if you have time)\n  - [Finding The Shortest Path, With A Little Help From Dijkstra](https://medium.com/basecs/finding-the-shortest-path-with-a-little-help-from-dijkstra-613149fbdc8e), basecs\n  - [Spinning Around In Cycles With Directed Acyclic Graphs](https://medium.com/basecs/spinning-around-in-cycles-with-directed-acyclic-graphs-a233496d4688), basecs"
+        },
+        {
+          "title": "Graph representations",
+          "level": 2,
+          "anchor": "graph-representations",
+          "body": "You can be given a list of edges and you have to build your own graph from the edges so that you can perform a traversal on them. The common graph representations are:\n\n- Adjacency matrix\n- Adjacency list\n- Hash table of hash tables\n\nUsing a hash table of hash tables would be the simplest approach during algorithm interviews. It will be rare that you have to use an adjacency matrix or list for graph questions during interviews.\n\nIn algorithm interviews, graphs are commonly given in the input as 2D matrices where cells are the nodes and each cell can traverse to its adjacent cells (up/down/left/right). Hence it is important that you be familiar with traversing a 2D matrix. When traversing the matrix, always ensure that your current position is within the boundary of the matrix and has not been visited before."
+        },
+        {
+          "title": "Time complexity",
+          "level": 2,
+          "anchor": "time-complexity",
+          "body": "`|V|` is the number of vertices while `|E|` is the number of edges.\n\n| Algorithm            | Big-O                            |\n| -------------------- | -------------------------------- |\n| Depth-first search   | O(&#124;V&#124; + &#124;E&#124;) |\n| Breadth-first search | O(&#124;V&#124; + &#124;E&#124;) |\n| Topological sort     | O(&#124;V&#124; + &#124;E&#124;) |"
+        },
+        {
+          "title": "Things to look out for during interviews",
+          "level": 2,
+          "anchor": "things-to-look-out-for-during-interviews",
+          "body": "- A tree-like diagram could very well be a graph that allows for cycles and a naive recursive solution would not work. In that case you will have to handle cycles and keep a set of visited nodes when traversing.\n- Ensure you are correctly keeping track of visited nodes and not visiting each node more than once. Otherwise your code could end up in an infinite loop."
+        },
+        {
+          "title": "Corner cases",
+          "level": 2,
+          "anchor": "corner-cases",
+          "body": "- Empty graph\n- Graph with one or two nodes\n- Disconnected graphs\n- Graph with cycles"
+        },
+        {
+          "title": "Graph search algorithms",
+          "level": 2,
+          "anchor": "graph-search-algorithms",
+          "body": "- **Common** - Breadth-first Search, Depth-first Search\n- **Uncommon** - Topological Sort, Dijkstra's algorithm\n- **Almost never** - Bellman-Ford algorithm, Floyd-Warshall algorithm, Prim's algorithm, Kruskal's algorithm. Your interviewer likely doesn't know them either."
+        },
+        {
+          "title": "Depth-first search",
+          "level": 3,
+          "anchor": "depth-first-search",
+          "body": "Depth-first search is a graph traversal algorithm which explores as far as possible along each branch before backtracking. A stack is usually used to keep track of the nodes that are on the current search path. This can be done either by an implicit [recursion](./recursion.md) stack, or an actual [stack](./stack.md) data structure.\n\nA simple template for doing depth-first searches on a matrix goes like this:\n\n```py\ndef dfs(matrix):\n  # Check for an empty matrix/graph.\n  if not matrix:\n    return []\n\n  rows, cols = len(matrix), len(matrix[0])\n  visited = set()\n  directions = ((0, 1), (0, -1), (1, 0), (-1, 0))\n\n  def traverse(i, j):\n    if (i, j) in visited:\n      return\n\n    visited.add((i, j))\n    # Traverse neighbors.\n    for direction in directions:\n      next_i, next_j = i + direction[0], j + direction[1]\n      if 0 <= next_i < rows and 0 <= next_j < cols:\n        # Add in question-specific checks, where relevant.\n        traverse(next_i, next_j)\n\n  for i in range(rows):\n    for j in range(cols):\n      traverse(i, j)\n```"
+        },
+        {
+          "title": "Breadth-first search",
+          "level": 3,
+          "anchor": "breadth-first-search",
+          "body": "Breadth-first search is a graph traversal algorithm which starts at a node and explores all nodes at the present depth, before moving on to the nodes at the next depth level. A [queue](./queue.md) is usually used to keep track of the nodes that were encountered but not yet explored.\n\nA similar template for doing breadth-first searches on the matrix goes like this. It is important to use double-ended queues and not arrays/Python lists as dequeuing for double-ended queues is O(1) but it's O(n) for arrays.\n\n```py\nfrom collections import deque\n\ndef bfs(matrix):\n  # Check for an empty matrix/graph.\n  if not matrix:\n    return []\n\n  rows, cols = len(matrix), len(matrix[0])\n  visited = set()\n  directions = ((0, 1), (0, -1), (1, 0), (-1, 0))\n\n  def traverse(i, j):\n    queue = deque([(i, j)])\n    while queue:\n      curr_i, curr_j = queue.popleft()\n      if (curr_i, curr_j) not in visited:\n        visited.add((curr_i, curr_j))\n        # Traverse neighbors.\n        for direction in directions:\n          next_i, next_j = curr_i + direction[0], curr_j + direction[1]\n          if 0 <= next_i < rows and 0 <= next_j < cols:\n            # Add in question-specific checks, where relevant.\n            queue.append((next_i, next_j))\n\n  for i in range(rows):\n    for j in range(cols):\n      traverse(i, j)\n```\n\n:::info\n\nWhile DFS is implemented using recursion in this sample, it could also be implemented iteratively similar to BFS. The key difference between the algorithms lies in the underlying data structure (BFS uses a queue while DFS uses a stack). The `deque` class in Python can function as both a stack and a queue.\n\n:::\n\nFor additional tips on BFS and DFS, you can refer to this [LeetCode post](https://leetcode.com/problems/pacific-atlantic-water-flow/solutions/90774/Python-solution-with-detailed-explanation/)"
+        },
+        {
+          "title": "Topological sorting",
+          "level": 3,
+          "anchor": "topological-sorting",
+          "body": "A topological sort or topological ordering of a directed graph is a linear ordering of its vertices such that for every directed edge uv from vertex u to vertex v, u comes before v in the ordering. Precisely, a topological sort is a graph traversal in which each node v is visited only after all its dependencies are visited.\n\nTopological sorting is most commonly used for scheduling a sequence of jobs or tasks which has dependencies on other jobs/tasks. The jobs are represented by vertices, and there is an edge from x to y if job x must be completed before job y can be started.\n\nAnother example is taking courses in university where courses have pre-requisites.\n\nHere's an example where the edges is an array of two-value tuples and the first value depends on the second value.\n\n```py\ndef graph_topo_sort(num_nodes, edges):\n    from collections import deque\n    nodes, order, queue = {}, [], deque()\n    for node_id in range(num_nodes):\n        nodes[node_id] = { 'in': 0, 'out': set() }\n    for node_id, pre_id in edges:\n        nodes[node_id]['in'] += 1\n        nodes[pre_id]['out'].add(node_id)\n    for node_id in nodes.keys():\n        if nodes[node_id]['in'] == 0:\n            queue.append(node_id)\n    while len(queue):\n        node_id = queue.popleft()\n        for outgoing_id in nodes[node_id]['out']:\n            nodes[outgoing_id]['in'] -= 1\n            if nodes[outgoing_id]['in'] == 0:\n                queue.append(outgoing_id)\n        order.append(node_id)\n    return order if len(order) == num_nodes else None\n\nprint(graph_topo_sort(4, [[0, 1], [0, 2], [2, 1], [3, 0]]))\n# [1, 2, 0, 3]\n```"
+        },
+        {
+          "title": "Essential questions",
+          "level": 2,
+          "anchor": "essential-questions",
+          "body": "_These are essential questions to practice if you're studying for this topic._\n\n- [Number of Islands](https://leetcode.com/problems/number-of-islands/)\n- [Flood Fill](https://leetcode.com/problems/flood-fill/)\n- [01 Matrix](https://leetcode.com/problems/01-matrix/)"
+        },
+        {
+          "title": "Recommended practice questions",
+          "level": 2,
+          "anchor": "recommended-practice-questions",
+          "body": "_These are recommended questions to practice after you have studied for the topic and have practiced the essential questions._\n\n- Breadth-first search\n  - [Rotting Oranges](https://leetcode.com/problems/rotting-oranges/)\n  - [Minimum Knight Moves (LeetCode Premium)](https://leetcode.com/problems/minimum-knight-moves/)\n- Either search\n  - [Clone Graph](https://leetcode.com/problems/clone-graph/)\n  - [Pacific Atlantic Water Flow](https://leetcode.com/problems/pacific-atlantic-water-flow/)\n  - [Number of Connected Components in an Undirected Graph (LeetCode Premium)](https://leetcode.com/problems/number-of-connected-components-in-an-undirected-graph/)\n  - [Graph Valid Tree (LeetCode Premium)](https://leetcode.com/problems/graph-valid-tree/)\n- Topological sorting\n  - [Course Schedule](https://leetcode.com/problems/course-schedule/)\n  - [Alien Dictionary (LeetCode Premium)](https://leetcode.com/problems/alien-dictionary/)"
+        },
+        {
+          "title": "Recommended courses",
+          "level": 2,
+          "anchor": "recommended-courses",
+          "body": ""
+        },
+        {
+          "title": "AlgoMonster",
+          "level": 3,
+          "anchor": "algomonster",
+          "body": "AlgoMonster aims to help you ace the technical interview **in the shortest time possible**. By Google engineers, AlgoMonster uses a data-driven approach to teach you the most useful key question patterns and has contents to help you quickly revise basic data structures and algorithms. Best of all, AlgoMonster is not subscription-based - pay a one-time fee and get **lifetime access**. [**Join today for a 70% discount →**](https://shareasale.com/r.cfm?b=1873647&u=3114753&m=114505&urllink=&afftrack=)"
+        },
+        {
+          "title": "Grokking the Coding Interview: Patterns for Coding Questions",
+          "level": 3,
+          "anchor": "grokking-the-coding-interview-patterns-for-coding-questions",
+          "body": "This course on by Design Gurus expands upon the questions on the recommended practice questions but approaches the practicing from a questions pattern perspective, which is an approach I also agree with for learning and have personally used to get better at coding interviews. The course allows you to practice selected questions in Java, Python, C++, JavaScript and also provides sample solutions in those languages along with step-by-step visualizations. **Learn and understand patterns, not memorize answers!** [**Get lifetime access now →**](https://www.designgurus.io/course/grokking-the-coding-interview?aff=kJSIoU)"
+        },
+        {
+          "title": "Master the Coding Interview: Data Structures + Algorithms",
+          "level": 3,
+          "anchor": "master-the-coding-interview-data-structures--algorithms",
+          "body": "This Udemy bestseller is one of the highest-rated interview preparation course (4.6 stars, 21.5k ratings, 135k students) and packs **19 hours** worth of contents into it. Like Tech Interview Handbook, it goes beyond coding interviews and covers resume, non-technical interviews, negotiations. It's an all-in-one package! Note that JavaScript is being used for the coding demos. [**Check it out →**](https://www.udemy.com/course/master-the-coding-interview-data-structures-algorithms/)"
+        }
+      ]
+    },
+    {
+      "id": "heap",
+      "label": "Heap",
+      "title": "Heap cheatsheet for coding interviews",
+      "sourceUrl": "https://www.techinterviewhandbook.org/algorithms/heap/",
+      "sections": [
+        {
+          "title": "Introduction",
+          "level": 2,
+          "anchor": "introduction",
+          "body": "A heap is a specialized tree-based data structure which is a complete tree that satisfies the heap property.\n\n- Max heap - In a max heap, the value of a node must be greatest among the node values in its entire subtree. The same property must be recursively true for all nodes in the tree.\n- Min heap - In a min heap, the value of a node must be smallest among the node values in its entire subtree. The same property must be recursively true for all nodes in the tree.\n\nIn the context of algorithm interviews, heaps and priority queues can be treated as the same data structure. A heap is a useful data structure when it is necessary to repeatedly remove the object with the highest (or lowest) priority, or when insertions need to be interspersed with removals of the root node."
+        },
+        {
+          "title": "Learning resources",
+          "level": 2,
+          "anchor": "learning-resources",
+          "body": "- [Learning to Love Heaps](https://medium.com/basecs/learning-to-love-heaps-cef2b273a238), basecs\n- [Heapify All The Things With Heap Sort](https://medium.com/basecs/heapify-all-the-things-with-heap-sort-55ee1c93af82), basecs\n- [Heaps](http://www.cs.yale.edu/homes/aspnes/classes/223/notes.html#heaps), James Aspnes, Yale University"
+        },
+        {
+          "title": "Implementations",
+          "level": 2,
+          "anchor": "implementations",
+          "body": "| Language | API |\n| --- | --- |\n| C++ | [`std::priority_queue`](https://learn.microsoft.com/en-us/cpp/standard-library/priority-queue-class?view=msvc-170) |\n| Java | [`java.util.PriorityQueue`](https://docs.oracle.com/javase/10/docs/api/java/util/PriorityQueue.html) |\n| Python | [`heapq`](https://docs.python.org/3/library/heapq.html) |\n| JavaScript | N/A |"
+        },
+        {
+          "title": "Time complexity",
+          "level": 2,
+          "anchor": "time-complexity",
+          "body": "| Operation                                              | Big-O     |\n| ------------------------------------------------------ | --------- |\n| Find max/min                                           | O(1)      |\n| Insert                                                 | O(log(n)) |\n| Remove                                                 | O(log(n)) |\n| Heapify (create a heap out of given array of elements) | O(n)      |"
+        },
+        {
+          "title": "Techniques",
+          "level": 2,
+          "anchor": "techniques",
+          "body": ""
+        },
+        {
+          "title": "Mention of `k`",
+          "level": 3,
+          "anchor": "mention-of-k",
+          "body": "If you see a top or lowest _k_ being mentioned in the question, it is usually a signal that a heap can be used to solve the problem, such as in [Top K Frequent Elements](https://leetcode.com/problems/top-k-frequent-elements/).\n\nIf you require the top _k_ elements use a Min Heap of size _k_. Iterate through each element, pushing it into the heap (for python `heapq`, invert the value before pushing to find the max). Whenever the heap size exceeds _k_, remove the minimum element, that will guarantee that you have the _k_ largest elements."
+        },
+        {
+          "title": "Essential questions",
+          "level": 2,
+          "anchor": "essential-questions",
+          "body": "_These are essential questions to practice if you're studying for this topic._\n\n- [Merge K Sorted Lists](https://leetcode.com/problems/merge-k-sorted-lists/)\n- [K Closest Points to Origin](https://leetcode.com/problems/k-closest-points-to-origin/)"
+        },
+        {
+          "title": "Recommended practice questions",
+          "level": 2,
+          "anchor": "recommended-practice-questions",
+          "body": "_These are recommended questions to practice after you have studied for the topic and have practiced the essential questions._\n\n- [Top K Frequent Elements](https://leetcode.com/problems/top-k-frequent-elements/)\n- [Find Median from Data Stream](https://leetcode.com/problems/find-median-from-data-stream/)"
+        },
+        {
+          "title": "Recommended courses",
+          "level": 2,
+          "anchor": "recommended-courses",
+          "body": ""
+        },
+        {
+          "title": "AlgoMonster",
+          "level": 3,
+          "anchor": "algomonster",
+          "body": "AlgoMonster aims to help you ace the technical interview **in the shortest time possible**. By Google engineers, AlgoMonster uses a data-driven approach to teach you the most useful key question patterns and has contents to help you quickly revise basic data structures and algorithms. Best of all, AlgoMonster is not subscription-based - pay a one-time fee and get **lifetime access**. [**Join today for a 70% discount →**](https://shareasale.com/r.cfm?b=1873647&u=3114753&m=114505&urllink=&afftrack=)"
+        },
+        {
+          "title": "Grokking the Coding Interview: Patterns for Coding Questions",
+          "level": 3,
+          "anchor": "grokking-the-coding-interview-patterns-for-coding-questions",
+          "body": "This course on by Design Gurus expands upon the questions on the recommended practice questions but approaches the practicing from a questions pattern perspective, which is an approach I also agree with for learning and have personally used to get better at coding interviews. The course allows you to practice selected questions in Java, Python, C++, JavaScript and also provides sample solutions in those languages along with step-by-step visualizations. **Learn and understand patterns, not memorize answers!** [**Get lifetime access now →**](https://www.designgurus.io/course/grokking-the-coding-interview?aff=kJSIoU)"
+        },
+        {
+          "title": "Master the Coding Interview: Data Structures + Algorithms",
+          "level": 3,
+          "anchor": "master-the-coding-interview-data-structures--algorithms",
+          "body": "This Udemy bestseller is one of the highest-rated interview preparation course (4.6 stars, 21.5k ratings, 135k students) and packs **19 hours** worth of contents into it. Like Tech Interview Handbook, it goes beyond coding interviews and covers resume, non-technical interviews, negotiations. It's an all-in-one package! Note that JavaScript is being used for the coding demos. [**Check it out →**](https://www.udemy.com/course/master-the-coding-interview-data-structures-algorithms/)"
+        }
+      ]
+    },
+    {
+      "id": "trie",
+      "label": "Trie",
+      "title": "Trie cheatsheet for coding interviews",
+      "sourceUrl": "https://www.techinterviewhandbook.org/algorithms/trie/",
+      "sections": [
+        {
+          "title": "Introduction",
+          "level": 2,
+          "anchor": "introduction",
+          "body": "Tries are special trees (prefix trees) that make searching and storing strings more efficient. Tries have many practical applications, such as conducting searches and providing autocomplete. It is helpful to know these common applications so that you can easily identify when a problem can be efficiently solved using a trie.\n\nBe familiar with implementing from scratch, a `Trie` class and its `add`, `remove` and `search` methods."
+        },
+        {
+          "title": "Learning resources",
+          "level": 2,
+          "anchor": "learning-resources",
+          "body": "- Readings\n  - [Trying to Understand Tries](https://medium.com/basecs/trying-to-understand-tries-3ec6bede0014), basecs\n  - [Implement Trie (Prefix Tree)](https://leetcode.com/problems/implement-trie-prefix-tree/editorial/), LeetCode\n- Additional (only if you have time)\n  - [Compressing Radix Trees Without (Too Many) Tears](https://medium.com/basecs/compressing-radix-trees-without-too-many-tears-a2e658adb9a0), basecs"
+        },
+        {
+          "title": "Time complexity",
+          "level": 2,
+          "anchor": "time-complexity",
+          "body": "`m` is the length of the string used in the operation.\n\n| Operation | Big-O |\n| --------- | ----- |\n| Search    | O(m)  |\n| Insert    | O(m)  |\n| Remove    | O(m)  |"
+        },
+        {
+          "title": "Corner cases",
+          "level": 2,
+          "anchor": "corner-cases",
+          "body": "- Searching for a string in an empty trie\n- Inserting empty strings into a trie"
+        },
+        {
+          "title": "Techniques",
+          "level": 2,
+          "anchor": "techniques",
+          "body": "Sometimes preprocessing a dictionary of words (given in a list) into a trie, will improve the efficiency of searching for a word of length k, among n words. Searching becomes O(k) instead of O(n)."
+        },
+        {
+          "title": "Essential questions",
+          "level": 2,
+          "anchor": "essential-questions",
+          "body": "_These are essential questions to practice if you're studying for this topic._\n\n- [Implement Trie (Prefix Tree)](https://leetcode.com/problems/implement-trie-prefix-tree/)"
+        },
+        {
+          "title": "Recommended practice questions",
+          "level": 2,
+          "anchor": "recommended-practice-questions",
+          "body": "_These are recommended questions to practice after you have studied for the topic and have practiced the essential questions._\n\n- [Add and Search Word](https://leetcode.com/problems/design-add-and-search-words-data-structure/)\n- [Word Break](https://leetcode.com/problems/word-break/)\n- [Word Search II](https://leetcode.com/problems/word-search-ii/)"
+        },
+        {
+          "title": "Recommended courses",
+          "level": 2,
+          "anchor": "recommended-courses",
+          "body": ""
+        },
+        {
+          "title": "AlgoMonster",
+          "level": 3,
+          "anchor": "algomonster",
+          "body": "AlgoMonster aims to help you ace the technical interview **in the shortest time possible**. By Google engineers, AlgoMonster uses a data-driven approach to teach you the most useful key question patterns and has contents to help you quickly revise basic data structures and algorithms. Best of all, AlgoMonster is not subscription-based - pay a one-time fee and get **lifetime access**. [**Join today for a 70% discount →**](https://shareasale.com/r.cfm?b=1873647&u=3114753&m=114505&urllink=&afftrack=)"
+        },
+        {
+          "title": "Grokking the Coding Interview: Patterns for Coding Questions",
+          "level": 3,
+          "anchor": "grokking-the-coding-interview-patterns-for-coding-questions",
+          "body": "This course on by Design Gurus expands upon the questions on the recommended practice questions but approaches the practicing from a questions pattern perspective, which is an approach I also agree with for learning and have personally used to get better at coding interviews. The course allows you to practice selected questions in Java, Python, C++, JavaScript and also provides sample solutions in those languages along with step-by-step visualizations. **Learn and understand patterns, not memorize answers!** [**Get lifetime access now →**](https://www.designgurus.io/course/grokking-the-coding-interview?aff=kJSIoU)"
+        },
+        {
+          "title": "Master the Coding Interview: Data Structures + Algorithms",
+          "level": 3,
+          "anchor": "master-the-coding-interview-data-structures--algorithms",
+          "body": "This Udemy bestseller is one of the highest-rated interview preparation course (4.6 stars, 21.5k ratings, 135k students) and packs **19 hours** worth of contents into it. Like Tech Interview Handbook, it goes beyond coding interviews and covers resume, non-technical interviews, negotiations. It's an all-in-one package! Note that JavaScript is being used for the coding demos. [**Check it out →**](https://www.udemy.com/course/master-the-coding-interview-data-structures-algorithms/)"
+        }
+      ]
+    },
+    {
+      "id": "dynamic-programming",
+      "label": "Dynamic programming",
+      "title": "Dynamic programming cheatsheet for coding interviews",
+      "sourceUrl": "https://www.techinterviewhandbook.org/algorithms/dynamic-programming/",
+      "sections": [
+        {
+          "title": "Introduction",
+          "level": 2,
+          "anchor": "introduction",
+          "body": "Dynamic Programming (DP) is usually used to solve optimization problems. The only way to get better at DP is to practice. It takes some amount of practice to be able to recognize that a problem can be solved by DP."
+        },
+        {
+          "title": "Learning resources",
+          "level": 2,
+          "anchor": "learning-resources",
+          "body": "- [Demystifying Dynamic Programming](https://www.freecodecamp.org/news/demystifying-dynamic-programming-3efafb8d4296)\n- [Dynamic Programming – 7 Steps to Solve any DP Interview Problem](https://dev.to/nikolaotasevic/dynamic-programming--7-steps-to-solve-any-dp-interview-problem-3870)\n- [Less Repetition, More Dynamic Programming](https://medium.com/basecs/less-repetition-more-dynamic-programming-43d29830a630), basecs\n- [Dynamic Programming](http://www.cs.yale.edu/homes/aspnes/classes/223/notes.html#dynamicProgramming), James Aspnes, Yale University"
+        },
+        {
+          "title": "Techniques",
+          "level": 2,
+          "anchor": "techniques",
+          "body": "Sometimes you do not need to store the whole DP table in memory, the last two values or the last two rows of the matrix will suffice."
+        },
+        {
+          "title": "Essential questions",
+          "level": 2,
+          "anchor": "essential-questions",
+          "body": "_These are essential questions to practice if you're studying for this topic._\n\n- [Climbing Stairs](https://leetcode.com/problems/climbing-stairs/)\n- [Coin Change](https://leetcode.com/problems/coin-change/)\n- [House Robber](https://leetcode.com/problems/house-robber/)\n- [Longest Increasing Subsequence](https://leetcode.com/problems/longest-increasing-subsequence/)"
+        },
+        {
+          "title": "Recommended practice questions",
+          "level": 2,
+          "anchor": "recommended-practice-questions",
+          "body": "_These are recommended questions to practice after you have studied for the topic and have practiced the essential questions._\n\n- [0/1 Knapsack or Partition Equal Subset Sum](https://leetcode.com/problems/partition-equal-subset-sum/)\n- [Longest Common Subsequence](https://leetcode.com/problems/longest-common-subsequence/)\n- [Word Break Problem](https://leetcode.com/problems/word-break/)\n- [Combination Sum](https://leetcode.com/problems/combination-sum-iv/)\n- [House Robber II](https://leetcode.com/problems/house-robber-ii/)\n- [Decode Ways](https://leetcode.com/problems/decode-ways/)\n- [Unique Paths](https://leetcode.com/problems/unique-paths/)\n- [Jump Game](https://leetcode.com/problems/jump-game/)"
+        },
+        {
+          "title": "Recommended courses",
+          "level": 2,
+          "anchor": "recommended-courses",
+          "body": ""
+        },
+        {
+          "title": "Grokking Dynamic Programming Patterns for Coding Interviews",
+          "level": 3,
+          "anchor": "grokking-dynamic-programming-patterns-for-coding-interviews",
+          "body": "Brought to you by the same folks behind the famous [\"Grokking the Coding Interview\"](https://www.designgurus.io/course/grokking-the-coding-interview?aff=kJSIoU), this is one of the rare few courses focused on helping you get better at Dynamic Programming questions. If you are interviewing for companies who are famous for asking Dynamic Programming questions (-cough- Google -cough-), this course should be helpful."
+        },
+        {
+          "title": "AlgoMonster",
+          "level": 3,
+          "anchor": "algomonster",
+          "body": "AlgoMonster aims to help you ace the technical interview **in the shortest time possible**. By Google engineers, AlgoMonster uses a data-driven approach to teach you the most useful key question patterns and has contents to help you quickly revise basic data structures and algorithms. Best of all, AlgoMonster is not subscription-based - pay a one-time fee and get **lifetime access**. [**Join today for a 70% discount →**](https://shareasale.com/r.cfm?b=1873647&u=3114753&m=114505&urllink=&afftrack=)"
+        },
+        {
+          "title": "Grokking the Coding Interview: Patterns for Coding Questions",
+          "level": 3,
+          "anchor": "grokking-the-coding-interview-patterns-for-coding-questions",
+          "body": "This course on by Design Gurus expands upon the questions on the recommended practice questions but approaches the practicing from a questions pattern perspective, which is an approach I also agree with for learning and have personally used to get better at coding interviews. The course allows you to practice selected questions in Java, Python, C++, JavaScript and also provides sample solutions in those languages along with step-by-step visualizations. **Learn and understand patterns, not memorize answers!** [**Get lifetime access now →**](https://www.designgurus.io/course/grokking-the-coding-interview?aff=kJSIoU)"
+        },
+        {
+          "title": "Master the Coding Interview: Data Structures + Algorithms",
+          "level": 3,
+          "anchor": "master-the-coding-interview-data-structures--algorithms",
+          "body": "This Udemy bestseller is one of the highest-rated interview preparation course (4.6 stars, 21.5k ratings, 135k students) and packs **19 hours** worth of contents into it. Like Tech Interview Handbook, it goes beyond coding interviews and covers resume, non-technical interviews, negotiations. It's an all-in-one package! Note that JavaScript is being used for the coding demos. [**Check it out →**](https://www.udemy.com/course/master-the-coding-interview-data-structures-algorithms/)"
+        }
+      ]
+    },
+    {
+      "id": "binary",
+      "label": "Binary",
+      "title": "Binary cheatsheet for coding interviews",
+      "sourceUrl": "https://www.techinterviewhandbook.org/algorithms/binary/",
+      "sections": [
+        {
+          "title": "Introduction",
+          "level": 2,
+          "anchor": "introduction",
+          "body": "Knowledge of binary number system and bit manipulation is less important in coding interviews as most Software Engineers do not have to deal with bits, which is more commonly used when dealing with lower level systems and programming languages. They are still asked sometimes, so you should at least still know how to convert a number from decimal form into binary form (and vice versa) in your chosen programming language."
+        },
+        {
+          "title": "Learning resources",
+          "level": 2,
+          "anchor": "learning-resources",
+          "body": "- Readings\n  - [Bits, Bytes, Building With Binary](https://medium.com/basecs/bits-bytes-building-with-binary-13cb4289aafa), basecs\n  - [Bitwise operation](https://en.wikipedia.org/wiki/Bitwise_operation), Wikipedia\n- Videos\n  - [Algorithms: Bit Manipulation](https://www.youtube.com/watch?v=NLKQEOgBAnw), HackerRank\n- Practice\n  - [Practice with bit operations](https://pconrad.github.io/old_pconrad_cs16/topics/bitOps/)"
+        },
+        {
+          "title": "Corner cases",
+          "level": 2,
+          "anchor": "corner-cases",
+          "body": "- Be aware and check for overflow/underflow\n- Negative numbers"
+        },
+        {
+          "title": "Techniques",
+          "level": 2,
+          "anchor": "techniques",
+          "body": "Questions involving binary representations and bitwise operations are asked sometimes and you must be absolutely familiar with how to convert a number from decimal form into binary form (and vice versa) in your chosen programming language.\n\nSome helpful utility snippets:\n\n| Technique | Code |\n| --- | --- |\n| Test kᵗʰ bit is set | `num & (1 << k) != 0` |\n| Set kᵗʰ bit | `num \\|= (1 << k)` |\n| Turn off kᵗʰ bit | `num &= ~(1 << k)` |\n| Toggle the kᵗʰ bit | `num ^= (1 << k)` |\n| Multiply by 2ᵏ | `num << k` |\n| Divide by 2ᵏ | `num >> k` |\n| Check if a number is a power of 2 | `(num & num - 1) == 0` or `(num & (-num)) == num` |\n| Swapping two variables | `num1 ^= num2; num2 ^= num1; num1 ^= num2` |"
+        },
+        {
+          "title": "Essential questions",
+          "level": 2,
+          "anchor": "essential-questions",
+          "body": "_These are essential questions to practice if you're studying for this topic._\n\n- [Sum of Two Integers](https://leetcode.com/problems/sum-of-two-integers/)\n- [Number of 1 Bits](https://leetcode.com/problems/number-of-1-bits/)"
+        },
+        {
+          "title": "Recommended practice questions",
+          "level": 2,
+          "anchor": "recommended-practice-questions",
+          "body": "_These are recommended questions to practice after you have studied for the topic and have practiced the essential questions._\n\n- [Counting Bits](https://leetcode.com/problems/counting-bits/)\n- [Missing Number](https://leetcode.com/problems/missing-number/)\n- [Reverse Bits](https://leetcode.com/problems/reverse-bits/)\n- [Single Number](https://leetcode.com/problems/single-number/)"
+        },
+        {
+          "title": "Recommended courses",
+          "level": 2,
+          "anchor": "recommended-courses",
+          "body": ""
+        },
+        {
+          "title": "AlgoMonster",
+          "level": 3,
+          "anchor": "algomonster",
+          "body": "AlgoMonster aims to help you ace the technical interview **in the shortest time possible**. By Google engineers, AlgoMonster uses a data-driven approach to teach you the most useful key question patterns and has contents to help you quickly revise basic data structures and algorithms. Best of all, AlgoMonster is not subscription-based - pay a one-time fee and get **lifetime access**. [**Join today for a 70% discount →**](https://shareasale.com/r.cfm?b=1873647&u=3114753&m=114505&urllink=&afftrack=)"
+        },
+        {
+          "title": "Grokking the Coding Interview: Patterns for Coding Questions",
+          "level": 3,
+          "anchor": "grokking-the-coding-interview-patterns-for-coding-questions",
+          "body": "This course on by Design Gurus expands upon the questions on the recommended practice questions but approaches the practicing from a questions pattern perspective, which is an approach I also agree with for learning and have personally used to get better at coding interviews. The course allows you to practice selected questions in Java, Python, C++, JavaScript and also provides sample solutions in those languages along with step-by-step visualizations. **Learn and understand patterns, not memorize answers!** [**Get lifetime access now →**](https://www.designgurus.io/course/grokking-the-coding-interview?aff=kJSIoU)"
+        },
+        {
+          "title": "Master the Coding Interview: Data Structures + Algorithms",
+          "level": 3,
+          "anchor": "master-the-coding-interview-data-structures--algorithms",
+          "body": "This Udemy bestseller is one of the highest-rated interview preparation course (4.6 stars, 21.5k ratings, 135k students) and packs **19 hours** worth of contents into it. Like Tech Interview Handbook, it goes beyond coding interviews and covers resume, non-technical interviews, negotiations. It's an all-in-one package! Note that JavaScript is being used for the coding demos. [**Check it out →**](https://www.udemy.com/course/master-the-coding-interview-data-structures-algorithms/)"
+        }
+      ]
+    },
+    {
+      "id": "math",
+      "label": "Math",
+      "title": "Math cheatsheet for coding interviews",
+      "sourceUrl": "https://www.techinterviewhandbook.org/algorithms/math/",
+      "sections": [
+        {
+          "title": "Introduction",
+          "level": 2,
+          "anchor": "introduction",
+          "body": "Math is a foundational aspect of Computer Science and every programmer and computer scientist needs to have basic mathematical knowledge. Thankfully, for the purpose of coding interviews, there usually won't be that much math involved, but some basic math techniques is helpful to know as you may be asked to implement mathematical operations."
+        },
+        {
+          "title": "Things to look out for during interviews",
+          "level": 2,
+          "anchor": "things-to-look-out-for-during-interviews",
+          "body": "- If code involves division or modulo, remember to check for division or modulo by 0 case.\n- Check for and handle overflow/underflow if you are using a typed language like Java and C++. At the very least, mention that overflow/underflow is possible and ask whether you need to handle it.\n- Consider negative numbers and floating point numbers. This may sound obvious, but under interview pressure, many obvious cases go unnoticed."
+        },
+        {
+          "title": "Corner cases",
+          "level": 2,
+          "anchor": "corner-cases",
+          "body": "- Division by 0\n- Multiplication by 1\n- Negative numbers\n- Floats"
+        },
+        {
+          "title": "Common formulas",
+          "level": 2,
+          "anchor": "common-formulas",
+          "body": "|  | Formula |\n| --- | --- |\n| Check if a number is even | `num % 2 == 0` |\n| Sum of 1 to N | 1 + 2 + ... + (N - 1) + N = (N+1) \\* N/2 |\n| Sum of Geometric Progression | 2^(0) + 2^(1) + 2² + 2^(3) + ... 2^(n) = 2^(n+1) - 1 |\n| Permutations of N | N! / (N-K)! |\n| Combinations of N | N! / (K! \\* (N-K)!) |"
+        },
+        {
+          "title": "Techniques",
+          "level": 2,
+          "anchor": "techniques",
+          "body": ""
+        },
+        {
+          "title": "Multiples of a number",
+          "level": 3,
+          "anchor": "multiples-of-a-number",
+          "body": "When a question involves \"whether a number is a multiple of X\", the modulo operator would be useful."
+        },
+        {
+          "title": "Comparing floats",
+          "level": 3,
+          "anchor": "comparing-floats",
+          "body": "When dealing with floating point numbers, take note of rounding mistakes. Consider using epsilon comparisons instead of equality checks. E.g. `abs(x - y) <= 1e-6` instead of `x == y`."
+        },
+        {
+          "title": "Fast operators",
+          "level": 3,
+          "anchor": "fast-operators",
+          "body": "If the question asks you to implement an operator such as power, square root or division and want it to be faster than O(n), some sort of doubling (fast exponentiation) or halving (binary search) is usually the approach to go. Examples: [Pow(x, n)](https://leetcode.com/problems/powx-n/), [Sqrt(x)](https://leetcode.com/problems/sqrtx/)"
+        },
+        {
+          "title": "Essential questions",
+          "level": 2,
+          "anchor": "essential-questions",
+          "body": "_These are essential questions to practice if you're studying for this topic._\n\n- [Pow(x, n)](https://leetcode.com/problems/powx-n/)\n- [Sqrt(x)](https://leetcode.com/problems/sqrtx/)"
+        },
+        {
+          "title": "Recommended practice questions",
+          "level": 2,
+          "anchor": "recommended-practice-questions",
+          "body": "_These are recommended questions to practice after you have studied for the topic and have practiced the essential questions._\n\n- [Integer to English Words](https://leetcode.com/problems/integer-to-english-words/)"
+        },
+        {
+          "title": "Recommended courses",
+          "level": 2,
+          "anchor": "recommended-courses",
+          "body": ""
+        },
+        {
+          "title": "AlgoMonster",
+          "level": 3,
+          "anchor": "algomonster",
+          "body": "AlgoMonster aims to help you ace the technical interview **in the shortest time possible**. By Google engineers, AlgoMonster uses a data-driven approach to teach you the most useful key question patterns and has contents to help you quickly revise basic data structures and algorithms. Best of all, AlgoMonster is not subscription-based - pay a one-time fee and get **lifetime access**. [**Join today for a 70% discount →**](https://shareasale.com/r.cfm?b=1873647&u=3114753&m=114505&urllink=&afftrack=)"
+        },
+        {
+          "title": "Grokking the Coding Interview: Patterns for Coding Questions",
+          "level": 3,
+          "anchor": "grokking-the-coding-interview-patterns-for-coding-questions",
+          "body": "This course on by Design Gurus expands upon the questions on the recommended practice questions but approaches the practicing from a questions pattern perspective, which is an approach I also agree with for learning and have personally used to get better at coding interviews. The course allows you to practice selected questions in Java, Python, C++, JavaScript and also provides sample solutions in those languages along with step-by-step visualizations. **Learn and understand patterns, not memorize answers!** [**Get lifetime access now →**](https://www.designgurus.io/course/grokking-the-coding-interview?aff=kJSIoU)"
+        },
+        {
+          "title": "Master the Coding Interview: Data Structures + Algorithms",
+          "level": 3,
+          "anchor": "master-the-coding-interview-data-structures--algorithms",
+          "body": "This Udemy bestseller is one of the highest-rated interview preparation course (4.6 stars, 21.5k ratings, 135k students) and packs **19 hours** worth of contents into it. Like Tech Interview Handbook, it goes beyond coding interviews and covers resume, non-technical interviews, negotiations. It's an all-in-one package! Note that JavaScript is being used for the coding demos. [**Check it out →**](https://www.udemy.com/course/master-the-coding-interview-data-structures-algorithms/)"
+        }
+      ]
+    },
+    {
+      "id": "geometry",
+      "label": "Geometry",
+      "title": "Geometry cheatsheet for coding interviews",
+      "sourceUrl": "https://www.techinterviewhandbook.org/algorithms/geometry/",
+      "sections": [
+        {
+          "title": "Introduction",
+          "level": 2,
+          "anchor": "introduction",
+          "body": "Geometry is a branch of mathematics that is concerned with properties of space that are related with distance, shape, size, and relative position of figures. Advanced geometry (e.g. 3D geometry) is not taught in most Computer Science courses, so you can expect that you will only be asked on 2D geometry.\n\nIn algorithm interviews, geometry is usually not the focus of the problem (you're not being evaluated on mathematics after all). You typically have to use other algorithms and/or data structures in the problem."
+        },
+        {
+          "title": "Corner cases",
+          "level": 2,
+          "anchor": "corner-cases",
+          "body": "- Zero values. This always gets people."
+        },
+        {
+          "title": "Techniques",
+          "level": 2,
+          "anchor": "techniques",
+          "body": ""
+        },
+        {
+          "title": "Distance between two points",
+          "level": 3,
+          "anchor": "distance-between-two-points",
+          "body": "When comparing the distance between two points, using dx² + dy² is sufficient. It is unnecessary to square root the value. Examples: [K Closest Points to Origin](https://leetcode.com/problems/k-closest-points-to-origin/)"
+        },
+        {
+          "title": "Overlapping circles",
+          "level": 3,
+          "anchor": "overlapping-circles",
+          "body": "To find out if two circles overlap, check that the distance between the two centers of the circles is less than the sum of their radii."
+        },
+        {
+          "title": "Overlapping rectangles",
+          "level": 3,
+          "anchor": "overlapping-rectangles",
+          "body": "Two rectangles overlap if the following is true:\n\n```py\noverlap = rect_a.left < rect_b.right and \\\n  rect_a.right > rect_b.left and \\\n  rect_a.top > rect_b.bottom and \\\n  rect_a.bottom < rect_b.top\n```\n\nHere's a [nice visualization](https://silentmatt.com/rectangle-intersection/). Examples: [Rectangle Overlap](https://leetcode.com/problems/rectangle-overlap/)"
+        },
+        {
+          "title": "Sample questions",
+          "level": 2,
+          "anchor": "sample-questions",
+          "body": "- You have a plane with lots of rectangles on it, find out how many of them intersect.\n- Which data structure would you use to query the k-nearest points of a set on a 2D plane?\n- Given many points, find k points that are closest to the origin.\n- How would you triangulate a polygon?"
+        },
+        {
+          "title": "Essential questions",
+          "level": 2,
+          "anchor": "essential-questions",
+          "body": "_These are essential questions to practice if you're studying for this topic._\n\n- [Rectangle Overlap](https://leetcode.com/problems/rectangle-overlap/)"
+        },
+        {
+          "title": "Recommended practice questions",
+          "level": 2,
+          "anchor": "recommended-practice-questions",
+          "body": "_These are recommended questions to practice after you have studied for the topic and have practiced the essential questions._\n\n- [K Closest Points to Origin](https://leetcode.com/problems/k-closest-points-to-origin/)\n- [Rectangle Area](https://leetcode.com/problems/rectangle-area/)"
+        },
+        {
+          "title": "Recommended courses",
+          "level": 2,
+          "anchor": "recommended-courses",
+          "body": ""
+        },
+        {
+          "title": "AlgoMonster",
+          "level": 3,
+          "anchor": "algomonster",
+          "body": "AlgoMonster aims to help you ace the technical interview **in the shortest time possible**. By Google engineers, AlgoMonster uses a data-driven approach to teach you the most useful key question patterns and has contents to help you quickly revise basic data structures and algorithms. Best of all, AlgoMonster is not subscription-based - pay a one-time fee and get **lifetime access**. [**Join today for a 70% discount →**](https://shareasale.com/r.cfm?b=1873647&u=3114753&m=114505&urllink=&afftrack=)"
+        },
+        {
+          "title": "Grokking the Coding Interview: Patterns for Coding Questions",
+          "level": 3,
+          "anchor": "grokking-the-coding-interview-patterns-for-coding-questions",
+          "body": "This course on by Design Gurus expands upon the questions on the recommended practice questions but approaches the practicing from a questions pattern perspective, which is an approach I also agree with for learning and have personally used to get better at coding interviews. The course allows you to practice selected questions in Java, Python, C++, JavaScript and also provides sample solutions in those languages along with step-by-step visualizations. **Learn and understand patterns, not memorize answers!** [**Get lifetime access now →**](https://www.designgurus.io/course/grokking-the-coding-interview?aff=kJSIoU)"
+        },
+        {
+          "title": "Master the Coding Interview: Data Structures + Algorithms",
+          "level": 3,
+          "anchor": "master-the-coding-interview-data-structures--algorithms",
+          "body": "This Udemy bestseller is one of the highest-rated interview preparation course (4.6 stars, 21.5k ratings, 135k students) and packs **19 hours** worth of contents into it. Like Tech Interview Handbook, it goes beyond coding interviews and covers resume, non-technical interviews, negotiations. It's an all-in-one package! Note that JavaScript is being used for the coding demos. [**Check it out →**](https://www.udemy.com/course/master-the-coding-interview-data-structures-algorithms/)"
+        }
+      ]
+    }
+  ]
+}
