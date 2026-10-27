@@ -10,13 +10,14 @@ import {
 } from 'react';
 import { MicrophoneTest } from '@/components/microphone-test';
 import { prepareRecordingAudio } from '@/lib/recording-audio';
+import { RecordingClock } from '@/lib/recording-clock';
 import { finalizeRecordingWebm } from '@/lib/recording-webm';
 import { cn } from '@/lib/cn';
 import { MAX_RECORDING_SECONDS, MAX_VIDEO_BYTES } from '@/lib/recording';
 import { createScreenRecorder, microphoneCaptureOptions, SCREEN_CAPTURE_OPTIONS, RECORDING_SIZE_STOP_BYTES } from '@/lib/recording-capture';
 import { formatTimerClock } from '@/lib/solve-timer';
 
-type Phase = 'idle' | 'requesting' | 'recording' | 'processing' | 'ready' | 'error';
+type Phase = 'idle' | 'requesting' | 'recording' | 'paused' | 'processing' | 'ready' | 'error';
 
 export interface VideoRecordingSelection {
   id: number | null;
@@ -101,7 +102,7 @@ export function VideoRecorder({
   const serverIdRef = useRef<number | null>(null);
   const attachedRef = useRef(false);
   const disposedRef = useRef(false);
-  const startedAtRef = useRef<number | null>(null);
+  const clock = useRef(new RecordingClock());
   const stopResolveRef = useRef<((blob: Blob | null) => void) | null>(null);
   const stopPromiseRef = useRef<Promise<Blob | null> | null>(null);
   const uploadPromiseRef = useRef<Promise<VideoRecordingSelection> | null>(null);
@@ -190,6 +191,7 @@ export function VideoRecorder({
       recorder.onerror = null;
       if (recorder.state !== 'inactive') {
         try {
+          clock.current.pause();
           recorder.stop();
         } catch {
           // already stopped
@@ -202,7 +204,7 @@ export function VideoRecorder({
     chunksRef.current = [];
     blobRef.current = null;
     serverIdRef.current = null;
-    startedAtRef.current = null;
+    clock.current.reset();
     stopResolveRef.current = null;
     stopPromiseRef.current = null;
     uploadPromiseRef.current = null;
@@ -221,6 +223,7 @@ export function VideoRecorder({
     if (
       phaseRef.current === 'requesting' ||
       phaseRef.current === 'recording' ||
+      phaseRef.current === 'paused' ||
       phaseRef.current === 'processing'
     ) {
       return;
@@ -326,6 +329,7 @@ export function VideoRecorder({
       if (!recorder || recorder.state === 'inactive') return;
       setPhase('processing');
       try {
+        clock.current.pause();
         recorder.stop();
       } catch {
         setError('Could not stop the recording');
@@ -351,12 +355,15 @@ export function VideoRecorder({
       if (event.data.size > 0) {
         chunksRef.current.push(event.data);
         capturedBytes.current += event.data.size;
-        if (capturedBytes.current >= RECORDING_SIZE_STOP_BYTES && recorder.state === 'recording') {
-          setSizeLimited(true); setPhase('processing'); recorder.stop();
+        if (capturedBytes.current >= RECORDING_SIZE_STOP_BYTES && recorder.state !== 'inactive') {
+          setSizeLimited(true); setPhase('processing');
+          clock.current.pause();
+          recorder.stop();
         }
       }
     };
     recorder.onerror = () => {
+      clock.current.pause();
       stopStream();
       blobRef.current = null;
       stopPromiseRef.current = null;
@@ -367,20 +374,11 @@ export function VideoRecorder({
       setPhase('error');
     };
     recorder.onstop = () => {
+      clock.current.pause();
       void (async () => {
         stopStream();
-        const durationMs =
-          startedAtRef.current !== null
-            ? Math.max(1, Date.now() - startedAtRef.current)
-            : Math.max(1, elapsedRef.current * 1000);
-        if (startedAtRef.current !== null) {
-          setElapsed(
-            Math.max(
-              1,
-              Math.min(MAX_RECORDING_SECONDS, Math.floor(durationMs / 1000)),
-            ),
-          );
-        }
+        const durationMs = Math.max(1, clock.current.elapsed());
+        setElapsed(Math.max(1, Math.min(MAX_RECORDING_SECONDS, Math.floor(durationMs / 1000))));
         const chunks = chunksRef.current;
         chunksRef.current = [];
         let blob = new Blob(chunks, {
@@ -423,10 +421,14 @@ export function VideoRecorder({
       })();
     };
 
-    startedAtRef.current = Date.now();
+    try {
+      recorder.start(1000);
+    } catch {
+      stopStream(); setError('Could not start the recorder'); setPhase('error'); return;
+    }
+    clock.current.start();
     setElapsed(0);
     setPhase('recording');
-    recorder.start(1000);
     onRecordingStart?.();
   }, [
     deleteServerDraft,
@@ -446,6 +448,7 @@ export function VideoRecorder({
     if (!recorder || recorder.state === 'inactive') return;
     setPhase('processing');
     try {
+      clock.current.pause();
       recorder.stop();
     } catch {
       setError('Could not stop the recording');
@@ -453,11 +456,27 @@ export function VideoRecorder({
     }
   }, [setPhase]);
 
+  const togglePause = useCallback(() => {
+    const recorder = recorderRef.current;
+    if (!recorder) return;
+    try {
+      if (phaseRef.current === 'recording' && recorder.state === 'recording') {
+        recorder.pause();
+        clock.current.pause();
+        setElapsed(Math.floor(clock.current.elapsed() / 1000));
+        setPhase('paused'); setError('');
+      } else if (phaseRef.current === 'paused' && recorder.state === 'paused') {
+        recorder.resume();
+        clock.current.resume();
+        setPhase('recording'); setError('');
+      }
+    } catch { setError('Could not pause or resume. You can still stop and save the recording.'); }
+  }, [setElapsed, setPhase]);
+
   useEffect(() => {
     if (phase !== 'recording') return;
     const tick = () => {
-      if (startedAtRef.current === null) return;
-      const next = Math.max(0, Math.floor((Date.now() - startedAtRef.current) / 1000));
+      const next = Math.floor(clock.current.elapsed() / 1000);
       setElapsed(next);
       if (next >= MAX_RECORDING_SECONDS) {
         stop();
@@ -472,6 +491,7 @@ export function VideoRecorder({
 
   useEffect(() => {
     disposedRef.current = false;
+    const captureClock = clock.current;
     return () => {
       disposedRef.current = true;
       const recorder = recorderRef.current;
@@ -481,6 +501,7 @@ export function VideoRecorder({
         recorder.onerror = null;
         if (recorder.state !== 'inactive') {
           try {
+            captureClock.pause();
             recorder.stop();
           } catch {
             // already stopped
@@ -505,6 +526,7 @@ export function VideoRecorder({
     });
     setPhase('processing');
     try {
+      clock.current.pause();
       recorder.stop();
     } catch {
       stopPromiseRef.current = null;
@@ -589,7 +611,7 @@ export function VideoRecorder({
         'flex items-center gap-1.5 rounded-lg border bg-panel px-1.5 py-1 text-xs',
         phase === 'recording' || phase === 'processing'
           ? 'border-rose-500/50'
-          : 'border-panel-border',
+          : phase === 'paused' ? 'border-amber-400/50' : 'border-panel-border',
       )}
     >
       {(phase === 'idle' || phase === 'ready' || phase === 'error') && (
@@ -640,9 +662,9 @@ export function VideoRecorder({
         <span className="px-1 text-[11px] text-muted">Choose screen + mic…</span>
       )}
 
-      {phase === 'recording' && (
+      {(phase === 'recording' || phase === 'paused') && (
         <>
-          <span className="size-2 animate-pulse rounded-full bg-rose-500" aria-hidden="true" />
+          <span className={cn('size-2 rounded-full', phase === 'paused' ? 'bg-amber-400' : 'animate-pulse bg-rose-500')} aria-hidden="true" />
           <span
             role="timer"
             aria-label="Recording time"
@@ -651,6 +673,17 @@ export function VideoRecorder({
           >
             {formatTimerClock(elapsed)}
           </span>
+          {phase === 'paused' && <span role="status" className="text-[11px] text-amber-200">Paused</span>}
+          <button
+            type="button"
+            data-testid="video-pause-button"
+            aria-label={phase === 'paused' ? 'Resume recording' : 'Pause recording'}
+            title={phase === 'paused' ? 'Resume video and microphone recording' : 'Pause video and microphone recording; screen sharing stays connected'}
+            onClick={togglePause}
+            className="cursor-pointer rounded border border-panel-border px-1.5 py-0.5 text-[11px] text-slate-200 transition-colors hover:border-accent hover:text-accent"
+          >
+            {phase === 'paused' ? 'Resume' : 'Pause'}
+          </button>
           <button
             type="button"
             data-testid="video-stop-button"
@@ -661,6 +694,8 @@ export function VideoRecorder({
           </button>
         </>
       )}
+
+      {(phase === 'recording' || phase === 'paused') && error && <span role="status" className="max-w-44 text-[10px] text-amber-200">{error}</span>}
 
       {phase === 'processing' && (
         <span className="px-1 text-[11px] text-muted">Saving video…</span>
