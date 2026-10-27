@@ -8,6 +8,7 @@ import {
   useState,
   type Ref,
 } from 'react';
+import { MicrophoneTest } from '@/components/microphone-test';
 import { prepareRecordingAudio } from '@/lib/recording-audio';
 import { finalizeRecordingWebm } from '@/lib/recording-webm';
 import { cn } from '@/lib/cn';
@@ -78,6 +79,10 @@ export function VideoRecorder({
   const [previewUrl, setPreviewUrlState] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [microphoneId, setMicrophoneId] = useState('');
+  const [microphoneGain, setMicrophoneGain] = useState(0);
+  const [echoCancellation, setEchoCancellation] = useState(true);
+  const [browserProcessing, setBrowserProcessing] = useState(true);
+  const [micOpen, setMicOpen] = useState(false);
   const [microphones, setMicrophones] = useState<MediaDeviceInfo[]>([]);
   const [microphoneError, setMicrophoneError] = useState('');
   const [microphoneAccessPending, setMicrophoneAccessPending] = useState(false);
@@ -260,7 +265,7 @@ export function VideoRecorder({
 
     let microphoneStream: MediaStream;
     try {
-      microphoneStream = await navigator.mediaDevices.getUserMedia(microphoneCaptureOptions(microphoneId));
+      microphoneStream = await navigator.mediaDevices.getUserMedia(microphoneCaptureOptions(microphoneId, echoCancellation, browserProcessing));
     } catch (err) {
       displayStream.getTracks().forEach((track) => track.stop());
       if (disposedRef.current) return;
@@ -287,7 +292,7 @@ export function VideoRecorder({
     }
 
     try {
-      const processed = await prepareRecordingAudio(microphoneStream);
+      const processed = await prepareRecordingAudio(microphoneStream, microphoneGain);
       if (disposedRef.current) {
         processed.close();
         displayStream.getTracks().forEach((track) => track.stop());
@@ -426,6 +431,9 @@ export function VideoRecorder({
   }, [
     deleteServerDraft,
     microphoneId,
+    microphoneGain,
+    echoCancellation,
+    browserProcessing,
     onRecordingStart,
     setElapsed,
     setPhase,
@@ -586,10 +594,11 @@ export function VideoRecorder({
     >
       {(phase === 'idle' || phase === 'ready' || phase === 'error') && (
         <details className="relative" onToggle={(event) => {
+          setMicOpen(event.currentTarget.open);
           if (event.currentTarget.open) void refreshMicrophones();
         }}>
           <summary aria-label="Recording microphone settings" title="Choose microphone" className="cursor-pointer list-none rounded px-1.5 py-0.5 text-muted hover:text-white">Mic ▾</summary>
-          <div className="absolute right-0 top-full z-40 mt-2 w-72 space-y-3 rounded-lg border border-panel-border bg-panel p-3 shadow-xl">
+          <div className="absolute right-0 top-full z-40 mt-2 max-h-[75dvh] w-80 max-w-[90vw] space-y-3 overflow-y-auto rounded-lg border border-panel-border bg-panel p-3 shadow-xl">
             <label className="block space-y-1 text-xs text-muted">
               Microphone
               <select aria-label="Recording microphone" value={microphoneId} onChange={(event) => setMicrophoneId(event.target.value)} className="w-full rounded border border-panel-border bg-panel p-2 text-xs text-white">
@@ -606,8 +615,9 @@ export function VideoRecorder({
               </button>
               <button type="button" onClick={() => void refreshMicrophones()} className="rounded border border-panel-border px-2 py-1 text-xs text-muted">Refresh</button>
             </div>
+            {micOpen && <MicrophoneTest key={microphoneId} deviceId={microphoneId} gainDb={microphoneGain} onGainChange={setMicrophoneGain} echoCancellation={echoCancellation} onEchoCancellationChange={setEchoCancellation} browserProcessing={browserProcessing} onBrowserProcessingChange={setBrowserProcessing} />}
             <p className="text-[11px] leading-relaxed text-muted">Allow microphone access to reveal all available inputs and their names. This does not start a recording.</p>
-            <p className="text-[11px] leading-relaxed text-muted">Choose your physical microphone, not a speaker/monitor input. If it is missing after allowing access, check your browser and system input settings, then refresh. Echo and noise reduction are requested; a bass filter reduces desk and keyboard rumble. Headphones help prevent speaker feedback.</p>
+            <p className="text-[11px] leading-relaxed text-muted">Choose your physical microphone, not a speaker/monitor input. If it is missing after allowing access, check your browser and system input settings, then refresh. Your selected browser processing and echo settings are requested; a bass filter reduces desk and keyboard rumble. Headphones help prevent speaker feedback.</p>
             <p className="text-[11px] leading-relaxed text-muted">Sharp screen capture creates larger files. Recording stops near the 500 MB limit so you can save it.</p>
             {microphoneError && <p role="status" className="text-[11px] text-amber-200">{microphoneError}</p>}
           </div>

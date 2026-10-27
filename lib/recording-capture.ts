@@ -6,9 +6,9 @@ export const SCREEN_CAPTURE_OPTIONS: DisplayMediaStreamOptions = {
   video: { frameRate: { ideal: 12, max: 15 } }, audio: false,
   ...{ preferCurrentTab: true, selfBrowserSurface: 'include' },
 };
-export function microphoneCaptureOptions(deviceId = ''): MediaStreamConstraints {
+export function microphoneCaptureOptions(deviceId = '', echoCancellation = true, browserProcessing = true): MediaStreamConstraints {
   return { audio: {
-    echoCancellation: true, noiseSuppression: true, autoGainControl: true,
+    echoCancellation, noiseSuppression: browserProcessing, autoGainControl: browserProcessing,
     channelCount: { ideal: 1 }, sampleRate: { ideal: 48_000 },
     ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
   }, video: false };

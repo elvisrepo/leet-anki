@@ -16,6 +16,8 @@ describe('screen recording capture quality', () => {
     expect(SCREEN_CAPTURE_OPTIONS.audio).toBe(false);
     expect(microphoneCaptureOptions('physical-mic')).toEqual({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: { ideal: 1 }, sampleRate: { ideal: 48000 }, deviceId: { exact: 'physical-mic' } }, video: false });
     expect(microphoneCaptureOptions().audio).not.toHaveProperty('deviceId');
+    expect(microphoneCaptureOptions('physical-mic', false, false)).toEqual({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 1 }, sampleRate: { ideal: 48000 }, deviceId: { exact: 'physical-mic' } }, video: false });
+    expect(microphoneCaptureOptions('physical-mic', false)).toEqual({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true, channelCount: { ideal: 1 }, sampleRate: { ideal: 48000 }, deviceId: { exact: 'physical-mic' } }, video: false });
   });
   it('retains the quality budget when codecs or keyframe controls are unsupported', () => {
     const tried: (MediaRecorderOptions & { videoKeyFrameIntervalDuration?: number })[] = [];
