@@ -9,13 +9,13 @@ import { JournalContext } from './journal-context';
 import { notifyKnowledgeChanged, useKnowledge } from './knowledge-context';
 import { notifyJournalChanged } from './journal-events';
 import { JournalEditor } from './journal-editor';
-import { nextNotebookBlock } from '@/lib/notebook-blocks';
+import { insertNotebookBlock, nextNotebookBlock } from '@/lib/notebook-blocks';
 import { JournalReader } from './journal-reader';
 import { MarkdownExportButton } from './markdown-export';
 import { formatDisplay } from '@/lib/dates';
 import { normalizeTags } from '@/lib/knowledge';
 import { journalEntryPreview } from '@/lib/journal-workspace';
-import { MAX_BLOCKS, newCodeBlock, newTextBlock, type JournalBlock } from '@/lib/journal';
+import { MAX_BLOCKS, type JournalBlock } from '@/lib/journal';
 import type { JournalEntry, ProblemCard } from '@/lib/queries';
 import { cn } from '@/lib/cn';
 interface JournalDraftDocument { id: string; entryDate: string; title: string; blocks: JournalBlock[]; tags: string[]; pinned: boolean; version?: string }
@@ -206,11 +206,14 @@ export function JournalEntryView({ entry, cards: initialCards }: { entry: Journa
       });
     } finally { advancing.current = false; }
   };
-  const insertBlock = (id: string, position: 'before' | 'after', type: 'text' | 'code') => {
-    const block = type === 'text' ? newTextBlock() : newCodeBlock(), next = [...blocksRef.current];
-    const index = next.findIndex((item) => item.id === id); if (index < 0) return;
-    next.splice(index + (position === 'after' ? 1 : 0), 0, block); changeBlocks(next); editBlock(block.id);
+  const insertBlock = (id: string, position: 'before' | 'after', block: JournalBlock, discovered: ProblemCard[] = []) => {
+    if (!canEdit()) return;
+    const next = insertNotebookBlock(blocksRef.current, id, position, block);
+    if (!next) { setError('Could not insert the block. Check the block limit or choose an existing position.'); return; }
+    if (discovered.length) actions.discoverCards(discovered);
+    changeBlocks(next); editBlock(block.id);
   };
+
   const tagPrefix = tagText.includes(',') ? tagText.slice(0, tagText.lastIndexOf(',') + 1) + ' ' : '';
   const knownTags = [...new Set(documents.flatMap((doc) => doc.tags))].sort();
   return <div className="min-w-0 space-y-4 [overflow-wrap:anywhere]" data-testid="journal-entry-view">

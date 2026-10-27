@@ -162,7 +162,7 @@ function ReaderBlock({
   onRemove: (id: string) => void;
   onDuplicate: (id: string) => void;
   onMoveTo: (id: string, position: 'top' | 'bottom') => void;
-  onInsert: (id: string, position: 'before' | 'after', type: 'text' | 'code') => void;
+  onInsert: (id: string, position: 'before' | 'after', block: JournalBlock, cards?: ProblemCard[]) => void;
   onAdvance?: (id: string) => void;
 }) {
   return (
@@ -172,7 +172,7 @@ function ReaderBlock({
       aria-label={`Block ${index + 1}: ${block.title || block.type}`}
       onFocus={() => onSelect(block.id)}
       onKeyDownCapture={(event) => {
-        if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+        if (event.nativeEvent.isComposing || event.keyCode === 229 || (event.target as Element).closest('[data-journal-insert-actions]')) return;
         if (event.key === 'Enter' && event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey && onAdvance) { event.preventDefault(); event.stopPropagation(); onAdvance(block.id); }
         else if (event.key === 'Enter' && !event.shiftKey && event.target === event.currentTarget) { event.preventDefault(); onEdit(block.id); }
       }}
@@ -202,7 +202,7 @@ function ReaderBlock({
         onEdit(block.id);
       }}
     >
-      <JournalBlockInsert position="before" onInsert={(type) => onInsert(block.id, 'before', type)} />
+      <JournalBlockInsert position="before" onInsert={(added, discovered) => onInsert(block.id, 'before', added, discovered)} />
       {selected && (
         <JournalBlockToolbar
           canMoveUp={index > 0}
@@ -238,7 +238,7 @@ function ReaderBlock({
         {block.title && <p className="mb-3 break-words text-sm font-semibold text-slate-200">{block.title}</p>}
         <BlockBody block={block} cards={cards} />
       </div>
-      <JournalBlockInsert position="after" onInsert={(type) => onInsert(block.id, 'after', type)} />
+      <JournalBlockInsert position="after" onInsert={(added, discovered) => onInsert(block.id, 'after', added, discovered)} />
     </div>
   );
 }
@@ -261,7 +261,7 @@ export function JournalReader({
   onEditBlock: (id: string) => void;
   onDuplicateBlock: (id: string) => string | null;
   onMoveBlockTo: (id: string, position: 'top' | 'bottom') => void;
-  onInsertBlock: (id: string, position: 'before' | 'after', type: 'text' | 'code') => void;
+  onInsertBlock: (id: string, position: 'before' | 'after', block: JournalBlock, cards?: ProblemCard[]) => void;
   onAdvanceBlock?: (id: string) => void;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);

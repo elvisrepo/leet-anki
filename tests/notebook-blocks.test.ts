@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { nextNotebookBlock, monacoBlockLanguage } from '../lib/notebook-blocks';
-import { newCodeBlock, newTextBlock } from '../lib/journal';
+import { nextNotebookBlock, monacoBlockLanguage, insertNotebookBlock } from '../lib/notebook-blocks';
+import { newBoardBlock, newCodeBlock, newEmbedBlock, newImageBlock, newProblemBlock, newTextBlock } from '../lib/journal';
 
 describe('notebook block navigation', () => {
   it('advances in the current block order without inserting another block', () => {
@@ -24,5 +24,23 @@ describe('notebook block navigation', () => {
   });
   it('maps language aliases to Monaco grammars without changing the stored block language', () => {
     for (const [stored, editor] of [['c', 'cpp'], ['jsx', 'javascript'], ['tsx', 'typescript'], ['bash', 'shell'], ['python', 'python']]) expect(monacoBlockLanguage(stored)).toBe(editor);
+  });
+});
+
+describe('between-block insertion', () => {
+  it('inserts every supported block type at the chosen side without changing existing blocks', () => {
+    const first = newTextBlock('first'), last = newTextBlock('last'), blocks = [first, last];
+    for (const added of [newTextBlock(), newCodeBlock(), newBoardBlock(), newImageBlock(9), newProblemBlock(12), newEmbedBlock('https://youtu.be/dQw4w9WgXcQ')]) {
+      expect(insertNotebookBlock(blocks, first.id, 'after', added)).toEqual([first, added, last]);
+      expect(insertNotebookBlock(blocks, last.id, 'before', added)).toEqual([first, added, last]);
+    }
+    expect(blocks).toEqual([first, last]);
+  });
+  it('rejects missing anchors, duplicate identities, and documents at the block limit', () => {
+    const block = newTextBlock();
+    expect(insertNotebookBlock([block], 'missing', 'before', newBoardBlock())).toBeNull();
+    expect(insertNotebookBlock([block], block.id, 'after', block)).toBeNull();
+    const full = Array.from({ length: 200 }, () => newTextBlock());
+    expect(insertNotebookBlock(full, full[0].id, 'before', newImageBlock(1))).toBeNull();
   });
 });

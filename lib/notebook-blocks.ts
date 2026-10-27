@@ -13,3 +13,11 @@ export function nextNotebookBlock(blocks: JournalBlock[], id: string): { nextId:
 export function monacoBlockLanguage(language: string): string {
   return ({ c: 'cpp', jsx: 'javascript', tsx: 'typescript', bash: 'shell' } as Record<string, string>)[language] || language || 'plaintext';
 }
+
+export function insertNotebookBlock(blocks: JournalBlock[], anchorId: string, position: 'before' | 'after', added: JournalBlock): JournalBlock[] | null {
+  const index = blocks.findIndex((block) => block.id === anchorId);
+  if (index < 0 || blocks.length >= MAX_BLOCKS || blocks.some((block) => block.id === added.id)) return null;
+  const next = [...blocks];
+  next.splice(index + (position === 'after' ? 1 : 0), 0, added);
+  return next;
+}

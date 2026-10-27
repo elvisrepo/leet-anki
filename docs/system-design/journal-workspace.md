@@ -43,3 +43,7 @@ JSON backups include tags and pins. Older backups without those fields remain va
 - [Contents model](../../lib/journal-toc.ts), [contents navigation](../../components/journal-toc.tsx), [context sidebar](../../components/journal-context.tsx) and [calendar](../../components/journal-browser.tsx)
 - [Filtering](../../lib/journal-workspace.ts) and [session preferences](../../components/use-journal-preferences.ts)
 - [Organization action](../../app/journal/actions.ts), [queries](../../lib/queries.ts), and [backup validation](../../lib/backup.ts)
+
+## Between-block insertion
+
+The before/after insert bar exposes every supported block type: Code, Text, Drawing, Image, Problem, and Video. On narrow screens a single Add block control opens a native modal with the same six choices. Drawing, text and code create their existing block shapes directly. Image reuses the shared asset upload action and limits. Problem uses the shared catalog search and immediately registers the selected card for rendering. Video validates the existing YouTube/Vimeo embed formats. Completed blocks are inserted relative to the selected anchor, preserving current order and the document block limit, then opened for editing. Search responses are canceled logically when their query/modal changes; closing the picker cancels pending image insertion. No new storage format or endpoint is introduced.

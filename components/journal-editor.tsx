@@ -83,7 +83,8 @@ export function JournalEditor({
     let frame = 0, attempts = 0;
     const focus = () => {
       const node = root.current?.querySelector<HTMLElement>(`[data-journal-block-id="${CSS.escape(focusIntent.id)}"]`);
-      const target = focusIntent.edit ? node?.querySelector<HTMLElement>('[contenteditable="true"],textarea') : node;
+      const type = current.current.find((block) => block.id === focusIntent.id)?.type;
+      const target = focusIntent.edit && (type === 'text' || type === 'code') ? node?.querySelector<HTMLElement>('[contenteditable="true"],textarea') : node;
       if ((!node || !target || node.closest('[inert]')) && attempts++ < 90) { frame = requestAnimationFrame(focus); return; }
       node?.scrollIntoView({ block: 'nearest' });
       target?.focus({ preventScroll: true });
