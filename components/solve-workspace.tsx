@@ -18,6 +18,14 @@ import { cn } from '@/lib/cn';
 import { formatDisplay } from '@/lib/dates';
 import type { Difficulty } from '@/lib/db/schema';
 
+const LEFT_TEXT_SIZE_KEY = 'leetanki:solve-left-text-size';
+const MIN_LEFT_TEXT_SIZE = 80;
+const MAX_LEFT_TEXT_SIZE = 200;
+
+function readStoredLeftTextSize(): string | null {
+  try { return window.localStorage.getItem(LEFT_TEXT_SIZE_KEY); } catch { return null; }
+}
+
 const SPLIT_STORAGE_KEY = 'leetanki:solve-split';
 const CODE_SPLIT_STORAGE_KEY = 'leetanki:solve-code-split';
 const CODE_OPEN_STORAGE_KEY = 'leetanki:solve-code-open';
@@ -127,6 +135,17 @@ export function SolveWorkspace({
   const [solutionOpened, setSolutionOpened] = useState(initialTab === 'solution');
   const [problemTab, setProblemTab] = useState<(typeof PROBLEM_TABS)[number]>(initialTab);
   const [techniquesOpened, setTechniquesOpened] = useState(false);
+  const storedLeftTextSize = useSyncExternalStore(subscribeToStorage, readStoredLeftTextSize, () => null);
+  const [leftTextSizeOverride, setLeftTextSizeOverride] = useState<number | null>(null);
+  const parsedLeftTextSize = Number(storedLeftTextSize);
+  const leftTextSize = leftTextSizeOverride ?? (storedLeftTextSize !== null && Number.isFinite(parsedLeftTextSize)
+    ? Math.max(MIN_LEFT_TEXT_SIZE, Math.min(MAX_LEFT_TEXT_SIZE, parsedLeftTextSize)) : 100);
+  const changeLeftTextSize = (size: number) => {
+    const next = Math.max(MIN_LEFT_TEXT_SIZE, Math.min(MAX_LEFT_TEXT_SIZE, size));
+    setLeftTextSizeOverride(next);
+    try { window.localStorage.setItem(LEFT_TEXT_SIZE_KEY, String(next)); } catch { /* Keep the control usable when storage is unavailable. */ }
+  };
+  const leftTextStyle = { zoom: leftTextSize / 100 };
   const [collapsed, setCollapsed] = useState(false);
   const [mobileView, setMobileView] = useState<'description' | 'board' | 'code'>('description');
   const [showLog, setShowLog] = useState(false);
@@ -352,7 +371,12 @@ export function SolveWorkspace({
                   </button>
                 ))}
               </div>
-              <span className="flex items-center gap-2 text-[11px] text-muted">
+              <span className="flex flex-wrap items-center gap-2 text-[11px] text-muted">
+                <span role="group" aria-label="Left pane text size" className="flex items-center overflow-hidden rounded border border-panel-border">
+                  <button type="button" aria-label="Decrease left pane text size" title="Decrease left pane text size" disabled={leftTextSize <= MIN_LEFT_TEXT_SIZE} onClick={() => changeLeftTextSize(leftTextSize - 10)} className="cursor-pointer px-1.5 py-0.5 text-[10.5px] leading-none text-slate-300 hover:bg-white/5 disabled:cursor-default disabled:opacity-35">A−</button>
+                  <button type="button" aria-label="Reset left pane text size to 100%" title="Reset left pane text size to 100%" onClick={() => changeLeftTextSize(100)} className="min-w-9 cursor-pointer border-x border-panel-border px-1.5 py-0.5 text-[10px] leading-none tabular-nums text-muted hover:bg-white/5 hover:text-slate-200">{leftTextSize}%</button>
+                  <button type="button" aria-label="Increase left pane text size" title="Increase left pane text size" disabled={leftTextSize >= MAX_LEFT_TEXT_SIZE} onClick={() => changeLeftTextSize(leftTextSize + 10)} className="cursor-pointer px-1.5 py-0.5 text-[10.5px] leading-none text-slate-300 hover:bg-white/5 disabled:cursor-default disabled:opacity-35">A+</button>
+                </span>
                 {problemTab === 'description' && desc.status === 'ready' && (
                   <button
                     type="button"
@@ -373,6 +397,7 @@ export function SolveWorkspace({
               </span>
             </div>
             <div
+              style={leftTextStyle}
               id="problem-description-panel"
               role="tabpanel"
               aria-labelledby="problem-description-tab"
@@ -416,6 +441,7 @@ export function SolveWorkspace({
               )}
             </div>
             <div
+              style={leftTextStyle}
               id="problem-solution-panel"
               role="tabpanel"
               aria-labelledby="problem-solution-tab"
@@ -426,6 +452,7 @@ export function SolveWorkspace({
               {solutionOpened && <ProblemSolution key={problemId} problemId={problemId} initialBlocks={initialSolution} initialCards={solutionCards} />}
             </div>
             <div
+              style={leftTextStyle}
               id="problem-framework-panel"
               role="tabpanel"
               aria-labelledby="problem-framework-tab"
@@ -435,7 +462,7 @@ export function SolveWorkspace({
             >
               <InterviewFramework />
             </div>
-            <div id="problem-techniques-panel" role="tabpanel" aria-labelledby="problem-techniques-tab" hidden={problemTab !== 'techniques'} tabIndex={0} className="min-h-0 flex-1 overflow-hidden">
+            <div style={leftTextStyle} id="problem-techniques-panel" role="tabpanel" aria-labelledby="problem-techniques-tab" hidden={problemTab !== 'techniques'} tabIndex={0} className="min-h-0 flex-1 overflow-hidden">
               {techniquesOpened && <InterviewTechniques />}
             </div>
           </section>
