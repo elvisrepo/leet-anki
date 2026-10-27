@@ -1,5 +1,7 @@
 'use client';
 
+import { insertNotebookBlock } from '@/lib/notebook-blocks';
+
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { saveProblemSolutionNotes } from '@/app/actions';
 import { JournalEditor, type JournalEditorActions } from '@/components/journal-editor';
@@ -78,6 +80,11 @@ export function ProblemSolution({ problemId, initialBlocks, initialCards }: {
 
   const actions: JournalEditorActions = {
     setTitle: () => {},
+    insertBlock: (id, position, block) => {
+      const next = insertNotebookBlock(current.current, id, position, block);
+      if (!next) return false;
+      change(next); return true;
+    },
     addBlock: (block) => change([...current.current, block]),
     updateBlock: (id, updater) => change(current.current.map((block) => block.id === id ? updater(block) : block)),
     removeBlock: (id) => change(current.current.filter((block) => block.id !== id)),

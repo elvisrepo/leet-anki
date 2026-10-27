@@ -96,7 +96,7 @@ export function JournalEntryView({ entry, cards: initialCards }: { entry: Journa
     copyId.current = null;
     saver.current?.change({ id: `journal:${entry.id}`, entryDate: dateRef.current, version: versionRef.current, title: titleRef.current, blocks: blocksRef.current, tags: tagsRef.current, pinned: pinnedRef.current });
   };
-  const changeBlocks = (next: JournalBlock[]) => { if (!canEdit()) return; blocksRef.current = next; setBlocks(next); touch(); };
+  const changeBlocks = (next: JournalBlock[]) => { if (!canEdit()) return false; blocksRef.current = next; setBlocks(next); touch(); return true; };
   const restoreDraft = () => {
     const draft = recoveryRef.current;
     if (!draft || !saver.current) return;
@@ -150,6 +150,10 @@ export function JournalEntryView({ entry, cards: initialCards }: { entry: Journa
   };
   const actions = {
     setTitle: (next: string) => { if (!canEdit()) return; titleRef.current = next; setTitle(next); touch(); },
+    insertBlock: (id: string, position: 'before' | 'after', block: JournalBlock) => {
+      const next = insertNotebookBlock(blocksRef.current, id, position, block);
+      return next ? changeBlocks(next) : false;
+    },
     addBlock: (block: JournalBlock) => changeBlocks([...blocksRef.current, block]),
     updateBlock: (id: string, updater: (block: JournalBlock) => JournalBlock) => changeBlocks(blocksRef.current.map((block) => block.id === id ? updater(block) : block)),
     removeBlock: (id: string) => changeBlocks(blocksRef.current.filter((block) => block.id !== id)),

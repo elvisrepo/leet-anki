@@ -22,6 +22,7 @@ import type { ProblemCard } from '@/lib/queries';
 export interface JournalEditorActions {
   setTitle: (title: string) => void;
   addBlock: (block: JournalBlock) => void;
+  insertBlock: (anchorId: string, position: 'before' | 'after', block: JournalBlock) => boolean;
   updateBlock: (id: string, updater: (block: JournalBlock) => JournalBlock) => void;
   removeBlock: (id: string) => void;
   moveBlock: (id: string, dir: -1 | 1) => void;
@@ -60,6 +61,11 @@ export function JournalEditor({
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const edit = (id: string) => { setEditingIds((before) => new Set(before).add(id)); setFocusedId(id); setFocusIntent({ id, edit: true }); };
   const addBlock = (block: JournalBlock) => { actions.addBlock(block); edit(block.id); };
+  const insert = (anchorId: string, position: 'before' | 'after', block: JournalBlock, discovered: ProblemCard[] = []) => {
+    if (!actions.insertBlock(anchorId, position, block)) { setNotice('Could not insert the block. Check the block limit or resolve any save conflict.'); return; }
+    if (discovered.length) actions.discoverCards(discovered);
+    setNotice(null); edit(block.id);
+  };
   const finish = async (id: string, advance: boolean) => {
     if (committing.current) return;
     committing.current = true; setCommittingId(id); setNotice(null);
@@ -225,7 +231,7 @@ export function JournalEditor({
       {notice && <p role="status" className="text-xs text-amber-400">{notice}</p>}
 
       <p className="text-[11px] text-muted">Double-click a block or press Enter to edit · Shift+Enter saves and selects the next block.</p>
-      <div className="space-y-3">
+      <div className="space-y-4 py-4">
         {blocks.length === 0 && (
           <p className="rounded-lg border border-dashed border-panel-border px-4 py-6 text-center text-sm text-muted">
             {emptyMessage ?? (solution ? 'Add a block to write your solution, or paste a screenshot.' : 'Empty entry — add a text block below, or paste a screenshot anywhere on this page.')}
@@ -235,6 +241,7 @@ export function JournalEditor({
         {blocks.map((block, index) => (
           <NotebookBlock key={block.id} block={block} index={index} total={blocks.length} cards={cards} actions={actions}
             editing={editingIds.has(block.id)} focused={focusedId === block.id} saving={committingId === block.id}
+            onInsert={(position, added, discovered) => insert(block.id, position, added, discovered)}
             onFocus={() => setFocusedId(block.id)} onEdit={() => edit(block.id)} onFinish={() => void finish(block.id, false)} onAdvance={() => void finish(block.id, true)} />
         ))}
       </div>

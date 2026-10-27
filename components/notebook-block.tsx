@@ -1,6 +1,7 @@
 'use client';
 import dynamic from 'next/dynamic';
 import { ExcalidrawCanvas } from './excalidraw-canvas';
+import { JournalBlockInsert } from './journal-block-insert';
 import { BlockBody } from './journal-reader';
 import { PythonRunPanel } from './python-run-panel';
 import { CODE_LANGUAGES, MAX_BLOCK_TITLE_CHARS, type JournalBlock } from '@/lib/journal';
@@ -11,16 +12,18 @@ const CodeEditor = dynamic(() => import('./notebook-code-editor').then((m) => m.
 const labels = { text: 'Text', code: 'Code', board: 'Drawing', image: 'Image', embed: 'Video', problem: 'Problem' };
 const control = 'rounded px-1.5 py-0.5 text-[11px] text-muted hover:bg-white/10 hover:text-white disabled:opacity-30';
 const interactive = 'a,button,input,textarea,select,iframe';
-export function NotebookBlock({ block, index, total, cards, actions, editing, focused, saving, onEdit, onFinish, onFocus, onAdvance }: {
+export function NotebookBlock({ block, index, total, cards, actions, editing, focused, saving, onEdit, onFinish, onFocus, onAdvance, onInsert }: {
   block: JournalBlock; index: number; total: number; cards: Record<number, ProblemCard>; actions: JournalEditorActions;
+  onInsert: (position: 'before' | 'after', block: JournalBlock, cards?: ProblemCard[]) => void;
   editing: boolean; focused: boolean; saving: boolean; onEdit: () => void; onFinish: () => void; onFocus: () => void; onAdvance: () => void;
 }) {
-  return <section data-journal-block-id={block.id} data-block-mode={editing ? 'edit' : 'preview'} tabIndex={0} aria-label={`Block ${index + 1}: ${block.title || labels[block.type]}`} aria-busy={saving} onFocusCapture={onFocus}
+  return <section data-journal-block-id={block.id} data-selected={focused ? 'true' : undefined} data-block-mode={editing ? 'edit' : 'preview'} tabIndex={0} aria-label={`Block ${index + 1}: ${block.title || labels[block.type]}`} aria-busy={saving} onFocusCapture={onFocus}
     onKeyDownCapture={(event) => {
-      if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+      if (event.nativeEvent.isComposing || event.keyCode === 229 || (event.target as Element).closest('[data-journal-insert-actions]')) return;
       if (event.key === 'Enter' && event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) { event.preventDefault(); event.stopPropagation(); if (!saving) onAdvance(); }
       else if (event.key === 'Enter' && !event.shiftKey && event.target === event.currentTarget) { event.preventDefault(); onEdit(); }
-    }} className={`group min-w-0 rounded-lg outline-none focus:ring-1 focus:ring-accent/50 ${focused ? 'ring-1 ring-accent/30' : ''}`}>
+    }} className={`group group/block relative min-w-0 rounded-lg py-4 outline-none focus:ring-1 focus:ring-accent/50 ${focused ? 'ring-1 ring-accent/30' : ''}`}>
+    <JournalBlockInsert position="before" onInsert={(added, discovered) => onInsert('before', added, discovered)} />
     <div className="mb-1 flex items-center justify-between gap-2"><div className="flex min-w-0 flex-1 items-center gap-2"><span className="shrink-0 text-[10px] font-medium uppercase tracking-wider text-muted">{labels[block.type]}</span>{editing ? <input aria-label={`Block ${index + 1} title`} value={block.title || ''} maxLength={MAX_BLOCK_TITLE_CHARS} onChange={(event) => actions.updateBlock(block.id, (before) => ({ ...before, title: event.target.value || undefined }))} placeholder="Add a block title…" className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-2 py-1 text-xs text-slate-200 outline-none focus:border-accent" /> : block.title && <span className="truncate text-xs font-medium text-slate-300">{block.title}</span>}</div><div className="flex shrink-0 gap-0.5"><button type="button" disabled={saving} onClick={editing ? onFinish : onEdit} className={`${control} text-accent`} aria-label={`${editing ? 'Finish editing' : 'Edit'} block ${index + 1}`}>{saving ? 'Saving…' : editing ? 'Done' : 'Edit'}</button><button type="button" disabled={index === 0 || saving} onClick={() => actions.moveBlock(block.id, -1)} title="Move up" className={control}>↑</button><button type="button" disabled={index === total - 1 || saving} onClick={() => actions.moveBlock(block.id, 1)} title="Move down" className={control}>↓</button><button type="button" disabled={saving} onClick={() => actions.removeBlock(block.id)} title="Remove block" className={control}>✕</button></div></div>
     {!editing ? <div onDoubleClickCapture={(event) => { if ((event.target as Element).closest(interactive)) return; event.preventDefault(); event.stopPropagation(); onEdit(); }} onPointerDown={(event) => { if (!(event.target as Element).closest(interactive)) event.currentTarget.parentElement?.focus({ preventScroll: true }); }} className={block.type === 'code' && block.code.trim() ? 'relative min-h-16' : 'relative min-h-16 rounded-lg border border-panel-border bg-[#0b0d12] p-3'}>
       {block.type === 'text' && !block.text.trim() || block.type === 'code' && !block.code.trim() ? <p className="text-xs text-muted">Empty {labels[block.type].toLowerCase()} block · double-click or press Enter to edit.</p> : <BlockBody block={block} cards={cards} />}
@@ -37,5 +40,6 @@ export function NotebookBlock({ block, index, total, cards, actions, editing, fo
       {block.type === 'board' && <div className="relative h-[420px] overflow-hidden rounded-lg border border-panel-border"><ExcalidrawCanvas initialScene={block.scene} onChange={(scene) => actions.updateBlock(block.id, (before) => ({ ...before, scene }) as JournalBlock)} /></div>}
       {['image','embed','problem'].includes(block.type) && <BlockBody block={block} cards={cards} />}
     </div>}
+    <JournalBlockInsert position="after" onInsert={(added, discovered) => onInsert('after', added, discovered)} />
   </section>;
 }

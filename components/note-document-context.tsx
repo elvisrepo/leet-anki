@@ -1,4 +1,6 @@
 'use client';
+
+import { insertNotebookBlock } from '@/lib/notebook-blocks';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { deleteNote, saveNote, loadNoteDraftCards, loadLatestNote, copyNoteDraft } from '@/app/notes/actions';
@@ -127,11 +129,12 @@ export function NoteDocumentProvider({ note, initialCards, children }: { note: K
     } catch { setError('Could not discard the browser draft. Try again.'); }
   };
   const change = (patch: Partial<KnowledgeNote>) => {
-    if (!readyRef.current || recoveryRef.current || deletingRef.current || resolvingRef.current) return;
+    if (!readyRef.current || recoveryRef.current || deletingRef.current || resolvingRef.current) return false;
     copyId.current = null;
     current.current = { ...current.current, folder: folderValue, ...patch };
     setValue(current.current);
     saver.current?.change(current.current);
+    return true;
   };
   const loadLatest = async () => {
     if (resolvingRef.current) return;
@@ -163,6 +166,10 @@ export function NoteDocumentProvider({ note, initialCards, children }: { note: K
   };
   const actions: JournalEditorActions = {
     setTitle: (title) => change({ title }),
+    insertBlock: (id, position, block) => {
+      const next = insertNotebookBlock(current.current.blocks, id, position, block);
+      return next ? change({ blocks: next }) : false;
+    },
     addBlock: (block) => change({ blocks: [...current.current.blocks, block] }),
     updateBlock: (id, updater) => change({ blocks: current.current.blocks.map((block) => block.id === id ? updater(block) : block) }),
     removeBlock: (id) => change({ blocks: current.current.blocks.filter((block) => block.id !== id) }),
