@@ -47,11 +47,20 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('Study persistence in an iso
       const youtube = await createStudyResource({ title: 'Video course', kind: 'youtube', sourceUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' });
       expect((await saveStudyPosition(youtube.unitId, { seconds: 65, videoId: 'dQw4w9WgXcQ' })).ok).toBe(true);
       const course = await createStudyResource({ title: 'External course', kind: 'external', sourceUrl: 'https://www.coursera.org/learn/example' });
+      const doc = await createStudyResource({ title: 'Google document', kind: 'google_docs', sourceUrl: 'https://docs.google.com/document/d/private-document/edit', previewUrl: 'https://docs.google.com/document/d/e/published-document/pub' });
+      const sheet = await createStudyResource({ title: 'Google spreadsheet', kind: 'google_sheets', sourceUrl: 'https://docs.google.com/spreadsheets/d/private-spreadsheet/edit#gid=123' });
+      expect((await getStudyResource(doc.id))?.kind).toBe('google_docs');
+      expect((await getStudyUnit(doc.unitId))?.sourceUrl).toBe('https://docs.google.com/document/d/e/published-document/pub');
+      expect((await getStudyUnit(sheet.unitId))?.sourceUrl).toBeNull();
+      await expect(createStudyResource({ title: 'Invalid', kind: 'google_docs', sourceUrl: 'https://example.com/edit' })).rejects.toThrow('matching Google');
+      await expect(editStudyUnit(doc.id, { id: doc.unitId, title: 'Bad section', parentId: null, pageStart: null, pageEnd: null, sourceUrl: 'https://example.com/embed' })).rejects.toThrow('matching Google');
       const moduleId = await editStudyUnit(course.id, { title: 'Module', parentId: null, pageStart: null, pageEnd: null, sourceUrl: null });
       await editStudyUnit(course.id, { title: 'Lesson', parentId: moduleId, pageStart: null, pageEnd: null, sourceUrl: 'https://www.coursera.org/learn/example/lecture/one' });
       const backup = JSON.parse(JSON.stringify(await getExportPayload())); expect(validateExport(backup).ok).toBe(true); expect(backup.study.pdfs[book.id]).toBe(bytes.toString('base64'));
       const older = { ...backup, study: undefined }; await applyImportPayload(older); expect(await getStudyUnit(chapter.id)).not.toBeNull(); expect(await readFile(studyFilePath(stored.fileName))).toEqual(bytes);
       await applyImportPayload(backup); let restored = await getStudyResource(book.id);
+      expect((await getStudyUnit(doc.unitId))?.sourceUrl).toBe('https://docs.google.com/document/d/e/published-document/pub');
+      expect((await getStudyResource(sheet.id))?.kind).toBe('google_sheets');
       expect(restored?.fileName).not.toBe(stored.fileName); expect(await readFile(studyFilePath(restored!.fileName!))).toEqual(bytes); await expect(readFile(studyFilePath(stored.fileName))).rejects.toThrow();
       const restoredUnit = (await getStudyUnit(chapter.id))!; expect(restoredUnit.tags).toEqual(['replication']); expect(restoredUnit.lastPage).toBe(2); expect(restoredUnit.completed).toBe(true);
       const image = restoredUnit.blocks.find((block) => block.type === 'image')!; if (image.type === 'image') expect((await getJournalAsset(image.assetId))?.bytes).toEqual(Buffer.from([7, 8, 9]));
@@ -88,6 +97,7 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('Study persistence in an iso
       const latestBackup = await getExportPayload(); expect(validateExport(latestBackup).ok).toBe(true);
       expect((await deleteStudyResource(book.id)).ok).toBe(true); expect(await getStudyResource(book.id)).toBeNull(); expect(await readFile(studyFilePath(restored!.fileName!))).toEqual(bytes); expect((await permanentlyDeleteStudyItem('material', book.id)).ok).toBe(true); await expect(readFile(studyFilePath(restored!.fileName!))).rejects.toThrow();
       await deleteStudyResource(youtube.id); await permanentlyDeleteStudyItem('material', youtube.id); await deleteStudyResource(course.id); await permanentlyDeleteStudyItem('material', course.id); units = await listStudyUnits(book.id); expect(units).toEqual([]);
+      for (const material of [doc, sheet]) { await deleteStudyResource(material.id); await permanentlyDeleteStudyItem('material', material.id); }
       expect(await db.select().from(studyResources)).toEqual([]); expect(await db.select().from(studyUnits)).toEqual([]);
     } finally { await closeDb(); if (previous === undefined) delete process.env.STUDY_PDF_DIR; else process.env.STUDY_PDF_DIR = previous; await rm(folder, { recursive: true, force: true }); }
   });

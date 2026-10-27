@@ -1,3 +1,4 @@
+import { googleStudySource, isGoogleStudyKind } from './google-study';
 import { MAX_PDF_BYTES, orderedStudyUnits, safeSourceUrl, validStudyAnnotationData, type StudyBackup } from './study';
 import { validateBlocks } from './journal';
 const record = (input: unknown): input is Record<string, unknown> => typeof input === 'object' && input !== null && !Array.isArray(input);
@@ -13,7 +14,8 @@ export function validateStudyBackup(input: unknown, imageAssets: unknown, pdfSiz
     if (!record(row) || !id(row.id) || resources.has(row.id)) { fail('invalid or duplicate material id'); continue; }
     resources.set(row.id, row);
     if (row.deletedAt !== undefined && row.deletedAt !== null && !timestamp(row.deletedAt)) fail('invalid material Trash timestamp');
-    if (typeof row.title !== 'string' || !row.title.trim() || row.title.length > 200 || typeof row.topic !== 'string' || row.topic.length > 100 || !['pdf', 'youtube', 'external'].includes(String(row.kind)) || !timestamp(row.createdAt) || typeof row.outlineImported !== 'boolean' || (row.pageCount !== null && !positive(row.pageCount))) fail('invalid material metadata');
+    if (typeof row.title !== 'string' || !row.title.trim() || row.title.length > 200 || typeof row.topic !== 'string' || row.topic.length > 100 || !['pdf', 'youtube', 'external', 'google_docs', 'google_sheets'].includes(String(row.kind)) || !timestamp(row.createdAt) || typeof row.outlineImported !== 'boolean' || (row.pageCount !== null && !positive(row.pageCount))) fail('invalid material metadata');
+    if (isGoogleStudyKind(String(row.kind)) && (typeof row.sourceUrl !== 'string' || googleStudySource(row.sourceUrl)?.kind !== row.kind)) fail('invalid Google document URL');
     if (row.kind === 'pdf') {
       if (pdfSizes !== undefined) {
         const size = pdfSizes[row.id];
@@ -43,6 +45,7 @@ export function validateStudyBackup(input: unknown, imageAssets: unknown, pdfSiz
     if ((row.pageStart !== null && !positive(row.pageStart)) || (row.pageEnd !== null && !positive(row.pageEnd)) || (row.pageStart && row.pageEnd && Number(row.pageEnd) < Number(row.pageStart)) || (resource?.pageCount && [row.lastPage, row.pageStart, row.pageEnd].some((page) => page !== null && Number(page) > Number(resource.pageCount)))) fail('invalid chapter page range');
     if (row.sourceUrl !== null && (typeof row.sourceUrl !== 'string' || !safeSourceUrl(row.sourceUrl))) fail('invalid lesson URL');
     if (!Array.isArray(row.tags) || row.tags.length > 30 || row.tags.some((tag) => typeof tag !== 'string' || tag.length > 50)) fail('invalid note tags');
+    if (resource && isGoogleStudyKind(String(resource.kind)) && row.sourceUrl !== null && (typeof row.sourceUrl !== 'string' || googleStudySource(row.sourceUrl)?.kind !== resource.kind)) fail('invalid Google section URL');
     const valid = validateBlocks(row.blocks); if (!valid.ok) fail(valid.error); else for (const block of valid.blocks) if (block.type === 'image' && (!record(imageAssets) || !record(imageAssets[String(block.assetId)]))) fail('notes reference a missing image asset');
   }
   for (const row of units.values()) if (row.parentId !== null && (!units.has(String(row.parentId)) || units.get(String(row.parentId))?.resourceId !== row.resourceId)) fail('invalid chapter parent');

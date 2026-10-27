@@ -4,12 +4,12 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { AddMaterial } from './add-material';
 import { Button } from '@/components/ui';
-import { studyHref, type StudyKind, type StudyResource } from '@/lib/study';
+import { studyHref, STUDY_KIND_LABELS, type StudyKind, type StudyResource } from '@/lib/study';
 import type { getStudyResumeTargets } from '@/lib/study-queries';
 import { formatTimerClock } from '@/lib/solve-timer';
 
 type ResumeTarget = Awaited<ReturnType<typeof getStudyResumeTargets>>[number];
-const KIND_LABELS: Record<StudyKind, string> = { pdf: 'PDF book', youtube: 'YouTube', external: 'Course link' };
+const KIND_LABELS = STUDY_KIND_LABELS;
 
 function MaterialIcon({ kind }: { kind: StudyKind }) {
   return <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-accent/20 bg-accent/10 text-accent"><svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
@@ -47,7 +47,7 @@ export function StudyLibrary({ resources, targets }: { resources: StudyResource[
             const target = targetById.get(resource.id);
             const opened = target?.hasOpened ?? false;
             const href = target ? studyHref(resource.id, target.unitId) : `/study/${resource.id}`;
-            const position = resource.kind === 'pdf' ? `Page ${target?.lastPage ?? 1}${resource.pageCount ? ` of ${resource.pageCount}` : ''}` : resource.kind === 'youtube' ? `Saved at ${formatTimerClock(target?.lastSeconds ?? 0)}` : 'Continue your course notes';
+            const position = resource.kind === 'pdf' ? `Page ${target?.lastPage ?? 1}${resource.pageCount ? ` of ${resource.pageCount}` : ''}` : resource.kind === 'youtube' ? `Saved at ${formatTimerClock(target?.lastSeconds ?? 0)}` : resource.kind.startsWith('google_') ? 'Continue your document notes' : 'Continue your course notes';
             return <Link key={resource.id} href={href} aria-label={`${opened ? 'Resume' : 'Start'} ${resource.title}`} className="group flex min-w-0 flex-col rounded-xl border border-panel-border bg-panel p-5 transition-colors hover:border-accent/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
               <div className="mb-4 flex items-center gap-3"><MaterialIcon kind={resource.kind} /><span className="text-xs text-muted">{KIND_LABELS[resource.kind]}</span></div>
               <h3 className="break-words text-base font-semibold leading-6 text-white group-hover:text-violet-200">{resource.title}</h3>
@@ -59,7 +59,7 @@ export function StudyLibrary({ resources, targets }: { resources: StudyResource[
         </div> : <div className="rounded-xl border border-dashed border-panel-border py-12 text-center"><p className="text-sm text-slate-300">No materials match your search.</p><Button size="sm" variant="ghost" className="mt-3" onClick={() => { setQuery(''); setKind('all'); }}>Clear filters</Button></div>}
       </section>
     </> : <section className="flex min-h-80 flex-col items-center justify-center rounded-2xl border border-dashed border-panel-border bg-panel px-6 py-12 text-center">
-      <MaterialIcon kind="pdf" /><h2 className="mt-5 text-lg font-semibold text-white">Add your first study material</h2><p className="mt-2 max-w-sm text-sm leading-relaxed text-muted">Upload a book PDF, add a YouTube course, or save a course link. Your reading position and notes stay together.</p><Button className="mt-6" onClick={() => setAdding(true)}>Add material</Button>
+      <MaterialIcon kind="pdf" /><h2 className="mt-5 text-lg font-semibold text-white">Add your first study material</h2><p className="mt-2 max-w-sm text-sm leading-relaxed text-muted">Upload a book PDF, add a video course, or bring in a Google Doc or Sheet. Your reading position and notes stay together.</p><Button className="mt-6" onClick={() => setAdding(true)}>Add material</Button>
     </section>}
     <AddMaterial open={adding} onClose={() => setAdding(false)} topics={topics} />
   </div>;

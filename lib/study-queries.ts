@@ -7,6 +7,7 @@ import { flushKnowledgeIndex } from './knowledge-index';
 import { normalizeTags } from './knowledge';
 import { MAX_PDF_BYTES, orderedStudyUnits, safeSourceUrl, youtubeId, youtubePlaylistId, type StudyKind, type StudyResource, type StudyUnit, type StudyAnnotation } from './study';
 import { validateBlocks } from './journal';
+import { googleStudySource, isGoogleStudyKind } from './google-study';
 const resourceDto = (row: typeof studyResources.$inferSelect): StudyResource => ({ ...row, createdAt: row.createdAt.toISOString(), deletedAt: row.deletedAt?.toISOString() ?? null });
 const unitDto = (row: typeof studyUnits.$inferSelect): StudyUnit => ({ ...row, updatedAt: row.updatedAt.toISOString(), deletedAt: row.deletedAt?.toISOString() ?? null });
 export async function listStudyResources() { return (await db.select().from(studyResources).where(isNull(studyResources.deletedAt)).orderBy(asc(studyResources.topic), asc(studyResources.title))).map(resourceDto); }
@@ -53,17 +54,20 @@ export async function withActiveStudyResource<T>(id: string, action: (tx: StudyT
   });
 }
 
-export async function createStudyResource(input: { title: string; topic?: string; kind: StudyKind; sourceUrl?: string; fileName?: string; byteSize?: number }) {
+export async function createStudyResource(input: { title: string; topic?: string; kind: StudyKind; sourceUrl?: string; previewUrl?: string; fileName?: string; byteSize?: number }) {
   const title = input.title.trim(); if (!title || title.length > 200) throw new Error('Choose a title up to 200 characters');
-  if (!['pdf', 'youtube', 'external'].includes(input.kind)) throw new Error('Invalid material type');
+  if (!['pdf', 'youtube', 'external', 'google_docs', 'google_sheets'].includes(input.kind)) throw new Error('Invalid material type');
   if (input.kind === 'pdf' && (!input.fileName || !/^[a-f0-9-]{36}\.pdf$/i.test(input.fileName) || !Number.isSafeInteger(input.byteSize) || !input.byteSize || input.byteSize > MAX_PDF_BYTES)) throw new Error('Upload a PDF before creating a book');
   const sourceUrl = input.sourceUrl ? safeSourceUrl(input.sourceUrl) : null;
   if (input.kind !== 'pdf' && !sourceUrl) throw new Error('Enter an http or https course URL');
   if (input.kind === 'youtube' && !youtubeId(sourceUrl!) && !youtubePlaylistId(sourceUrl!)) throw new Error('Enter a YouTube video or playlist URL');
+  if (isGoogleStudyKind(input.kind) && googleStudySource(sourceUrl!)?.kind !== input.kind) throw new Error('Enter a matching Google Docs or Google Sheets URL');
+  const preview = input.previewUrl?.trim() ? googleStudySource(input.previewUrl.trim()) : null;
+  if (input.previewUrl?.trim() && (!isGoogleStudyKind(input.kind) || !preview?.published || preview.kind !== input.kind)) throw new Error('Use the published preview URL from Google’s File → Share → Publish to web');
   const id = randomUUID(), unitId = randomUUID();
   await db.transaction(async (tx) => {
     await tx.insert(studyResources).values({ id, title, topic: input.topic?.trim().slice(0, 100) ?? '', kind: input.kind, sourceUrl, fileName: input.fileName ?? null, byteSize: input.byteSize ?? 0 });
-    await tx.insert(studyUnits).values({ id: unitId, resourceId: id, title: input.kind === 'pdf' ? 'Book notes' : 'Course notes', sortOrder: -1 });
+    await tx.insert(studyUnits).values({ id: unitId, resourceId: id, title: input.kind === 'pdf' ? 'Book notes' : isGoogleStudyKind(input.kind) ? 'Document notes' : 'Course notes', sourceUrl: preview?.openUrl ?? null, sortOrder: -1 });
   });
   await flushKnowledgeIndex(); return { id, unitId };
 }
@@ -93,6 +97,7 @@ export async function editStudyUnit(resourceId: string, input: { id?: string; ti
   const sourceUrl = input.sourceUrl ? safeSourceUrl(input.sourceUrl) : null;
   if (input.sourceUrl && !sourceUrl) throw new Error('Enter an http or https lesson URL');
   if (resource.kind === 'youtube' && sourceUrl && !youtubeId(sourceUrl) && !youtubePlaylistId(sourceUrl)) throw new Error('Enter a YouTube video or playlist URL');
+  if (isGoogleStudyKind(resource.kind) && sourceUrl && googleStudySource(sourceUrl)?.kind !== resource.kind) throw new Error('Enter a matching Google document or published preview URL');
   const candidate = units.map((unit) => ({ ...unit, parentId: unit.id === input.id ? input.parentId : unit.parentId }));
   const tree = input.id ? candidate : [...candidate, { id: 'pending', parentId: input.parentId, sortOrder: 0 }];
   if (orderedStudyUnits(tree).length !== tree.length) throw new Error('Keep the hierarchy under 32 levels');

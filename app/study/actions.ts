@@ -9,7 +9,7 @@ import { pinWikiReferences } from '@/lib/knowledge-queries';
 import { flushKnowledgeIndex } from '@/lib/knowledge-index';
 import { validStudyAnnotationData, type StudyAnnotation } from '@/lib/study';
 const failure = (error: unknown) => ({ ok: false as const, error: error instanceof Error ? error.message : 'Could not save. Try again.' });
-export async function addStudyLink(input: { title: string; topic: string; kind: 'youtube' | 'external'; sourceUrl: string }) { try { if (!['youtube', 'external'].includes(input.kind)) throw new Error('Choose a video or course link'); return { ok: true as const, ...await createStudyResource(input) }; } catch (error) { return failure(error); } }
+export async function addStudyLink(input: { title: string; topic: string; kind: 'youtube' | 'external' | 'google_docs' | 'google_sheets'; sourceUrl: string; previewUrl?: string }) { try { if (!['youtube', 'external', 'google_docs', 'google_sheets'].includes(input.kind)) throw new Error('Choose a video, course, or Google document'); return { ok: true as const, ...await createStudyResource(input) }; } catch (error) { return failure(error); } }
 export async function loadLatestStudyNote(id: string) { return getStudyUnit(id); }
 export async function saveStudyNote(input: { id: string; blocks: unknown; tags: string[]; version?: string }): Promise<import('@/lib/note-autosave').NoteSaveResult> {
   if (typeof input.version !== 'string' || !/^[a-f0-9]{32}$/.test(input.version)) return { ok: false, conflict: true, error: 'This draft has no current version. Load the latest notes or keep your draft as a copy.' };
