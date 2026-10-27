@@ -2,14 +2,11 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { pullActivityDraft, searchProblemsForLink, uploadJournalAsset } from '@/app/actions';
-import { ExcalidrawCanvas } from '@/components/excalidraw-canvas';
-import { EmbedView, ProblemCardView } from '@/components/journal-blocks';
-import { JournalRichText } from '@/components/journal-rich-text';
-import { PythonRunPanel } from '@/components/python-run-panel';
+import { NotebookBlock } from './notebook-block';
+import { nextNotebookBlock } from '@/lib/notebook-blocks';
 import { Button } from '@/components/ui';
 import { formatDisplay } from '@/lib/dates';
 import {
-  CODE_LANGUAGES,
   newBoardBlock,
   newCodeBlock,
   newEmbedBlock,
@@ -17,7 +14,7 @@ import {
   newProblemBlock,
   newTextBlock,
   parseEmbed,
-  MAX_BLOCK_TITLE_CHARS,
+  MAX_BLOCKS,
   type JournalBlock,
 } from '@/lib/journal';
 import type { ProblemCard } from '@/lib/queries';
@@ -31,43 +28,6 @@ export interface JournalEditorActions {
   discoverCards: (cards: ProblemCard[]) => void;
 }
 
-function BlockControls({
-  onMove,
-  onRemove,
-  canMoveUp,
-  canMoveDown,
-}: {
-  onMove: (dir: -1 | 1) => void;
-  onRemove: () => void;
-  canMoveUp: boolean;
-  canMoveDown: boolean;
-}) {
-  const btn =
-    'cursor-pointer rounded px-1.5 py-0.5 text-[11px] text-muted transition-colors hover:bg-white/10 hover:text-slate-200 disabled:cursor-default disabled:opacity-30';
-  return (
-    <div className="flex items-center gap-0.5">
-      <button type="button" className={btn} disabled={!canMoveUp} onClick={() => onMove(-1)} title="Move up">
-        ↑
-      </button>
-      <button type="button" className={btn} disabled={!canMoveDown} onClick={() => onMove(1)} title="Move down">
-        ↓
-      </button>
-      <button type="button" className={btn} onClick={onRemove} title="Remove block">
-        ✕
-      </button>
-    </div>
-  );
-}
-
-const BLOCK_LABELS: Record<JournalBlock['type'], string> = {
-  text: 'Text',
-  code: 'Code',
-  board: 'Drawing',
-  image: 'Image',
-  embed: 'Video',
-  problem: 'Problem',
-};
-
 export function JournalEditor({
   entryDate,
   title,
@@ -77,6 +37,7 @@ export function JournalEditor({
   focusBlockId,
   solution = false,
   emptyMessage,
+  onCommit,
 }: {
   entryDate: string;
   title: string;
@@ -86,7 +47,50 @@ export function JournalEditor({
   focusBlockId?: string | null;
   solution?: boolean;
   emptyMessage?: string;
+  onCommit?: () => Promise<boolean>;
 }) {
+  const [editingIds, setEditingIds] = useState<Set<string>>(() => new Set(focusBlockId ? [focusBlockId] : []));
+  const [focusedId, setFocusedId] = useState<string | null>(focusBlockId ?? null);
+  const [focusIntent, setFocusIntent] = useState<{ id: string; edit: boolean } | null>(focusBlockId ? { id: focusBlockId, edit: true } : null);
+  const [committingId, setCommittingId] = useState<string | null>(null);
+  const committing = useRef(false), alive = useRef(true);
+  const current = useRef(blocks);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => { current.current = blocks; }, [blocks]);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const edit = (id: string) => { setEditingIds((before) => new Set(before).add(id)); setFocusedId(id); setFocusIntent({ id, edit: true }); };
+  const addBlock = (block: JournalBlock) => { actions.addBlock(block); edit(block.id); };
+  const finish = async (id: string, advance: boolean) => {
+    if (committing.current) return;
+    committing.current = true; setCommittingId(id); setNotice(null);
+    try {
+      if (onCommit && !await onCommit()) { setNotice('Could not save. Your block stays open; resolve the save error and try again.'); return; }
+      if (!alive.current) return;
+      setEditingIds((before) => { const next = new Set(before); next.delete(id); return next; });
+      if (!advance) { setFocusedId(id); setFocusIntent({ id, edit: false }); return; }
+      const target = nextNotebookBlock(current.current, id);
+      if (!target) {
+        if (current.current.length >= MAX_BLOCKS) setNotice(`This note has reached its ${MAX_BLOCKS}-block limit.`);
+        setFocusedId(id); setFocusIntent({ id, edit: false }); return;
+      }
+      if (target.added) addBlock(target.added);
+      else { setFocusedId(target.nextId); setFocusIntent({ id: target.nextId, edit: false }); }
+    } catch { if (alive.current) setNotice('Could not save. Your block stays open; try again.'); }
+    finally { committing.current = false; if (alive.current) setCommittingId(null); }
+  };
+  useEffect(() => {
+    if (!focusIntent) return;
+    let frame = 0, attempts = 0;
+    const focus = () => {
+      const node = root.current?.querySelector<HTMLElement>(`[data-journal-block-id="${CSS.escape(focusIntent.id)}"]`);
+      const target = focusIntent.edit ? node?.querySelector<HTMLElement>('[contenteditable="true"],textarea') : node;
+      if ((!node || !target || node.closest('[inert]')) && attempts++ < 90) { frame = requestAnimationFrame(focus); return; }
+      node?.scrollIntoView({ block: 'nearest' });
+      target?.focus({ preventScroll: true });
+    };
+    frame = requestAnimationFrame(focus);
+    return () => cancelAnimationFrame(frame);
+  }, [focusIntent]);
   const [embedOpen, setEmbedOpen] = useState(false);
   const [embedUrl, setEmbedUrl] = useState('');
   const [embedError, setEmbedError] = useState<string | null>(null);
@@ -125,7 +129,7 @@ export function JournalEditor({
     formData.append('file', file);
     const res = await uploadJournalAsset(formData);
     setUploading(false);
-    if (res.ok) actions.addBlock(newImageBlock(res.assetId));
+    if (res.ok) addBlock(newImageBlock(res.assetId));
     else setNotice(res.error);
   };
 
@@ -136,7 +140,7 @@ export function JournalEditor({
       setEmbedError('Only YouTube and Vimeo links are supported');
       return;
     }
-    actions.addBlock(newEmbedBlock(url));
+    addBlock(newEmbedBlock(url));
     setEmbedUrl('');
     setEmbedError(null);
     setEmbedOpen(false);
@@ -153,7 +157,7 @@ export function JournalEditor({
       setNotice('No attempts logged on this date yet.');
       return;
     }
-    actions.addBlock(newTextBlock(res.draft));
+    addBlock(newTextBlock(res.draft));
   };
 
   const onProblemQuery = (query: string) => {
@@ -173,7 +177,7 @@ export function JournalEditor({
   };
 
   const pickProblem = (card: ProblemCard) => {
-    actions.addBlock(newProblemBlock(card.id));
+    addBlock(newProblemBlock(card.id));
     actions.discoverCards([card]);
     setProblemOpen(false);
     setProblemQuery('');
@@ -185,7 +189,10 @@ export function JournalEditor({
 
   return (
     <div
+      ref={root}
+      onFocusCapture={(event) => { const block = (event.target as Element).closest<HTMLElement>('[data-journal-block-id]'); setFocusedId(block?.dataset.journalBlockId ?? null); }}
       className="space-y-5"
+      onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocusedId(null); }}
       onPaste={(e) => {
         const files = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith('image/'));
         if (files.length > 0) {
@@ -214,8 +221,9 @@ export function JournalEditor({
           {notice && <span className="text-amber-400">{notice}</span>}
         </div>
       </div>}
-      {solution && notice && <p role="status" className="text-xs text-amber-400">{notice}</p>}
+      {notice && <p role="status" className="text-xs text-amber-400">{notice}</p>}
 
+      <p className="text-[11px] text-muted">Double-click a block or press Enter to edit · Shift+Enter saves and selects the next block.</p>
       <div className="space-y-3">
         {blocks.length === 0 && (
           <p className="rounded-lg border border-dashed border-panel-border px-4 py-6 text-center text-sm text-muted">
@@ -224,118 +232,24 @@ export function JournalEditor({
         )}
 
         {blocks.map((block, index) => (
-          <div key={block.id} data-journal-block-id={block.id} className="group">
-            <div className="mb-1 flex items-center justify-between">
-              <div className="flex min-w-0 flex-1 items-center gap-2 pr-2">
-                <span className="shrink-0 text-[10px] font-medium tracking-wider text-muted uppercase">{BLOCK_LABELS[block.type]}</span>
-                <input aria-label={`Block ${index + 1} title`} value={block.title ?? ''} maxLength={MAX_BLOCK_TITLE_CHARS}
-                  onChange={(event) => actions.updateBlock(block.id, (before) => ({ ...before, title: event.target.value || undefined }))}
-                  placeholder="Add a block title…" className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-2 py-1 text-xs text-slate-200 outline-none placeholder:text-muted/60 hover:border-panel-border focus:border-accent" />
-              </div>
-              <BlockControls
-                onMove={(dir) => actions.moveBlock(block.id, dir)}
-                onRemove={() => actions.removeBlock(block.id)}
-                canMoveUp={index > 0}
-                canMoveDown={index < blocks.length - 1}
-              />
-            </div>
-
-            {block.type === 'text' && (
-              <JournalRichText
-                value={block.text}
-                autoFocus={focusBlockId === block.id}
-                onChange={(text) =>
-                  actions.updateBlock(block.id, (b) => ({ ...b, text }) as JournalBlock)
-                }
-              />
-            )}
-
-            {block.type === 'code' && (
-              <div className="overflow-hidden rounded-lg border border-panel-border">
-                <div className="flex items-center gap-2 border-b border-panel-border bg-[#12141a] px-3 py-1.5">
-                  <select
-                    value={block.language}
-                    onChange={(e) =>
-                      actions.updateBlock(
-                        block.id,
-                        (b) => ({ ...b, language: e.target.value }) as JournalBlock,
-                      )
-                    }
-                    className="cursor-pointer bg-transparent text-xs text-slate-300 outline-none"
-                  >
-                    {CODE_LANGUAGES.map((language) => (
-                      <option key={language} value={language} className="bg-[#0b0d12]">
-                        {language}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <textarea
-                  value={block.code}
-                  autoFocus={focusBlockId === block.id}
-                  onChange={(e) =>
-                    actions.updateBlock(
-                      block.id,
-                      (b) => ({ ...b, code: e.target.value }) as JournalBlock,
-                    )
-                  }
-                  spellCheck={false}
-                  rows={6}
-                  placeholder="Paste or type code…"
-                  className="w-full resize-y bg-[#0b0d12] p-3 font-mono text-[13px] leading-relaxed text-slate-200 outline-none placeholder:text-slate-500"
-                />
-                {block.language === 'python' && <PythonRunPanel code={block.code} />}
-              </div>
-            )}
-
-            {block.type === 'board' && (
-              <div className="relative h-[420px] overflow-hidden rounded-lg border border-panel-border">
-                <ExcalidrawCanvas
-                  initialScene={block.scene}
-                  onChange={(scene) =>
-                    actions.updateBlock(
-                      block.id,
-                      (b) =>
-                        ({
-                          ...b,
-                          scene,
-                        }) as JournalBlock,
-                    )
-                  }
-                />
-              </div>
-            )}
-
-            {block.type === 'image' && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={`/api/assets/${block.assetId}`}
-                alt=""
-                className="max-w-full rounded-lg border border-panel-border"
-              />
-            )}
-
-            {block.type === 'embed' && <EmbedView block={block} />}
-
-            {block.type === 'problem' && (
-              <ProblemCardView block={block} card={cards[block.problemId]} />
-            )}
-          </div>
+          <NotebookBlock key={block.id} block={block} index={index} total={blocks.length} cards={cards} actions={actions}
+            editing={editingIds.has(block.id)} focused={focusedId === block.id} saving={committingId === block.id}
+            onFocus={() => setFocusedId(block.id)} onEdit={() => edit(block.id)} onFinish={() => void finish(block.id, false)} onAdvance={() => void finish(block.id, true)} />
         ))}
       </div>
 
       <div className="flex flex-wrap items-center gap-2 border-t border-panel-border pt-4">
-        <button type="button" className={addBarClass} onClick={() => actions.addBlock(newTextBlock())}>
+        <button type="button" className={addBarClass} onClick={() => addBlock(newTextBlock())}>
           + Text
         </button>
         <button
           type="button"
           className={addBarClass}
-          onClick={() => actions.addBlock(newCodeBlock())}
+          onClick={() => addBlock(newCodeBlock())}
         >
           + Code
         </button>
-        <button type="button" className={addBarClass} onClick={() => actions.addBlock(newBoardBlock())}>
+        <button type="button" className={addBarClass} onClick={() => addBlock(newBoardBlock())}>
           + Drawing
         </button>
         <button

@@ -218,6 +218,10 @@ export function JournalRichText({
   });
 
   useEffect(() => {
+    if (editor && autoFocus && !editor.isFocused) editor.commands.focus();
+  }, [editor, autoFocus]);
+
+  useEffect(() => {
     editor?.commands.setWikiDocuments(documents);
   }, [editor, documents]);
 

@@ -23,32 +23,33 @@ export function ProblemSolution({ problemId, initialBlocks, initialCards }: {
   const current = useRef(initialBlocks);
   const revision = useRef(0);
   const savedRevision = useRef(0);
-  const saving = useRef(false);
+  const saving = useRef<Promise<boolean> | null>(null);
   const mounted = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Serialize saves: a slower earlier request must never overwrite a newer edit.
-  const flush = useCallback(async () => {
-    if (saving.current || revision.current === savedRevision.current) return;
-    saving.current = true;
-    if (mounted.current) setStatus('saving');
-    try {
-      while (revision.current !== savedRevision.current) {
-        const version = revision.current;
-        const result = await saveProblemSolutionNotes({ problemId, blocks: current.current });
-        if (!result.ok) throw new Error(result.error);
-        savedRevision.current = version;
+  const flush = useCallback(async (): Promise<boolean> => {
+    if (saving.current) return saving.current;
+    if (revision.current === savedRevision.current) return true;
+    const request = (async () => {
+      if (mounted.current) setStatus('saving');
+      try {
+        while (revision.current !== savedRevision.current) {
+          const version = revision.current;
+          const result = await saveProblemSolutionNotes({ problemId, blocks: current.current });
+          if (!result.ok) throw new Error(result.error);
+          savedRevision.current = version;
+        }
+        if (mounted.current) setStatus('saved');
+        notifyKnowledgeChanged();
+        return true;
+      } catch (failure) {
+        if (mounted.current) { setError(failure instanceof Error ? failure.message : 'Could not save your solution.'); setStatus('error'); }
+        return false;
       }
-      if (mounted.current) setStatus('saved');
-      notifyKnowledgeChanged();
-    } catch (failure) {
-      if (mounted.current) {
-        setError(failure instanceof Error ? failure.message : 'Could not save your solution.');
-        setStatus('error');
-      }
-    } finally {
-      saving.current = false;
-    }
+    })().finally(() => { saving.current = null; });
+    saving.current = request;
+    return request;
   }, [problemId]);
 
   useEffect(() => {
@@ -103,7 +104,7 @@ export function ProblemSolution({ problemId, initialBlocks, initialCards }: {
           <button type="button" onClick={() => void flush()} className="cursor-pointer text-accent hover:underline">Retry save</button>
         </>}
       </div>
-      <JournalEditor solution entryDate="" title="" blocks={blocks} cards={cards} actions={actions} />
+      <JournalEditor solution entryDate="" title="" blocks={blocks} cards={cards} actions={actions} onCommit={flush} />
       <DocumentConnections documentId={`solution:${problemId}`} />
     </div>
   );

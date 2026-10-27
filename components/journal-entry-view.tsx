@@ -9,12 +9,13 @@ import { JournalContext } from './journal-context';
 import { notifyKnowledgeChanged, useKnowledge } from './knowledge-context';
 import { notifyJournalChanged } from './journal-events';
 import { JournalEditor } from './journal-editor';
+import { nextNotebookBlock } from '@/lib/notebook-blocks';
 import { JournalReader } from './journal-reader';
 import { MarkdownExportButton } from './markdown-export';
 import { formatDisplay } from '@/lib/dates';
 import { normalizeTags } from '@/lib/knowledge';
 import { journalEntryPreview } from '@/lib/journal-workspace';
-import { newCodeBlock, newTextBlock, type JournalBlock } from '@/lib/journal';
+import { MAX_BLOCKS, newCodeBlock, newTextBlock, type JournalBlock } from '@/lib/journal';
 import type { JournalEntry, ProblemCard } from '@/lib/queries';
 import { cn } from '@/lib/cn';
 interface JournalDraftDocument { id: string; entryDate: string; title: string; blocks: JournalBlock[]; tags: string[]; pinned: boolean; version?: string }
@@ -190,6 +191,21 @@ export function JournalEntryView({ entry, cards: initialCards }: { entry: Journa
     });
   };
   const editBlock = (id: string) => { setFocusBlockId(id); setMode('edit'); };
+  const advancing = useRef(false);
+  const advanceBlock = async (id: string) => {
+    if (advancing.current || !canEdit()) return;
+    advancing.current = true;
+    try {
+      if (!await flush()) return;
+      const target = nextNotebookBlock(blocksRef.current, id);
+      if (!target) { if (blocksRef.current.length >= MAX_BLOCKS) setError(`This entry has reached its ${MAX_BLOCKS}-block limit.`); return; }
+      if (target.added) { actions.addBlock(target.added); editBlock(target.added.id); }
+      else requestAnimationFrame(() => {
+        const node = document.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(target.nextId)}"]`);
+        node?.scrollIntoView({ block: 'nearest' }); node?.focus();
+      });
+    } finally { advancing.current = false; }
+  };
   const insertBlock = (id: string, position: 'before' | 'after', type: 'text' | 'code') => {
     const block = type === 'text' ? newTextBlock() : newCodeBlock(), next = [...blocksRef.current];
     const index = next.findIndex((item) => item.id === id); if (index < 0) return;
@@ -205,6 +221,6 @@ export function JournalEntryView({ entry, cards: initialCards }: { entry: Journa
     {localError && <p role="alert" className="rounded-lg border border-amber-400/30 bg-amber-400/5 p-3 text-xs text-amber-200">{localError}</p>}
     {recovery && <section aria-label="Recover unsaved journal entry" className="space-y-3 rounded-xl border border-accent/40 bg-accent/10 p-4"><h2 className="text-sm font-semibold text-white">Unsaved draft found</h2><p className="text-xs text-slate-300">Restore the browser draft to review it, or continue with the saved entry.</p><div className="flex flex-wrap gap-2"><button type="button" onClick={restoreDraft} className="rounded-lg bg-accent px-3 py-2 text-xs font-medium text-white">Restore draft</button><button type="button" onClick={() => void discardDraft()} className="rounded-lg border border-panel-border px-3 py-2 text-xs text-slate-200">Use saved entry</button></div></section>}
     {restored && <button type="button" onClick={() => void flush()} className="rounded-lg bg-accent px-3 py-2 text-xs font-medium text-white">Save recovered draft</button>}
-    <div inert={!ready || Boolean(recovery) || deleting || resolving} className={cn('grid min-w-0 gap-4', contextOpen && '2xl:grid-cols-[minmax(0,1fr)_280px]')}><div className="min-w-0">{mode === 'read' ? <div className="space-y-4"><h1 className="break-words text-2xl font-semibold tracking-tight text-white">{title || 'Untitled entry'}</h1><JournalReader key={editorEpoch} blocks={blocks} cards={cards} onMoveBlock={actions.moveBlock} onRemoveBlock={actions.removeBlock} onEditBlock={editBlock} onDuplicateBlock={actions.duplicateBlock} onMoveBlockTo={actions.moveBlockTo} onInsertBlock={insertBlock} /></div> : <JournalEditor key={editorEpoch} entryDate={entryDate} title={title} blocks={blocks} cards={cards} actions={actions} focusBlockId={focusBlockId} />}</div><JournalContext id={entry.id} title={title} blocks={blocks} open={contextOpen} onClose={() => setContextOpen(false)} /></div>
+    <div inert={!ready || Boolean(recovery) || deleting || resolving} className={cn('grid min-w-0 gap-4', contextOpen && '2xl:grid-cols-[minmax(0,1fr)_280px]')}><div className="min-w-0">{mode === 'read' ? <div className="space-y-4"><h1 className="break-words text-2xl font-semibold tracking-tight text-white">{title || 'Untitled entry'}</h1><JournalReader key={editorEpoch} blocks={blocks} cards={cards} onMoveBlock={actions.moveBlock} onRemoveBlock={actions.removeBlock} onEditBlock={editBlock} onDuplicateBlock={actions.duplicateBlock} onMoveBlockTo={actions.moveBlockTo} onInsertBlock={insertBlock} onAdvanceBlock={(id) => void advanceBlock(id)} /></div> : <JournalEditor key={editorEpoch} entryDate={entryDate} title={title} blocks={blocks} cards={cards} actions={actions} focusBlockId={focusBlockId} onCommit={flush} />}</div><JournalContext id={entry.id} title={title} blocks={blocks} open={contextOpen} onClose={() => setContextOpen(false)} /></div>
   </div>;
 }

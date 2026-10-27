@@ -1,0 +1,29 @@
+# Notebook block editing
+
+The shared block editor used by Notes, Journal editing, Study, Solution notes and behavioral stories now starts existing blocks in preview. `NotebookBlock` uses the existing read-only block renderer; editable Tiptap, Monaco and Excalidraw views mount only for deliberately opened blocks. Several blocks may be open at once. Journal's reading view retains its selected-block toolbar and between-block insertion controls.
+
+Double-click a preview, use its Edit button, or press Enter while the block container is focused to edit. Explicitly adding a new block opens it for writing. Done saves and returns that block to preview. Merely moving focus does not close other edited blocks.
+
+## Shift+Enter
+
+The block container intercepts Shift+Enter before text/code editors process it. IME composition is excluded. The shortcut explicitly flushes the owning document through its existing autosave controller; there is no separate block-save table or API. The serialized Solution save path also returns an awaitable success result, including when another save is already in flight.
+
+After a successful save, the current editor unmounts and its preview renders. The next block in current document order receives keyboard focus without being forced into edit mode; Enter or double-click opens it. If the next block is already being edited, its editor remains open. At the end of a document a new text block is opened, or a new code block preserving the current code language. The existing 200-block limit applies. Newly added empty blocks enter the normal document autosave flow.
+
+If saving fails or a draft/conflict needs resolution, the current block remains open, the error remains visible, and navigation does not advance or append another block. A ref prevents repeated shortcut presses from creating duplicate blocks while a save is in flight. Shift+Enter never invokes Python execution; the existing Run button remains explicit.
+
+## Monaco lifecycle
+
+`NotebookCodeEditor` uses the same `loadMonaco` promise, self-hosted assets, theme, and editor worker as the solve editor. Basic syntax grammars cover the existing code-language picker, with aliases for C, JSX, TSX and Bash. The prepared runtime includes these grammars without loading JS/TS/HTML/CSS language-service workers. Grammar support is not a claim of full diagnostics for those languages.
+
+Each open code block owns a separate model URI. Monaco editors, listeners, and models are disposed when their block closes. Python checks/completions reuse the existing Pyright adapter only for the focused Python block. Moving focus away disposes that service; model identity guards isolate providers from the solve editor and other blocks. The existing adapter's private worker document remains `file:///untitled`, while notebook model URIs uniquely end in `/untitled` to match the supported model selector.
+
+The code editor supplies four-space indentation, bracket/quote closing, a context menu, search, compact/expanded height, and an Auto suggestions preference. Ctrl+Space remains available when automatic suggestions are off. Read mode uses highlight.js and keeps the Python Run panel. A failed Monaco asset load leaves a textarea fallback so content can still be edited.
+
+Text editing similarly loads Tiptap on demand. Preview rendering is memoized to avoid re-highlighting unchanged code or re-parsing unchanged Markdown whenever another block changes. Focus retries handle delayed lazy editor initialization. Stored blocks, Markdown, code, asset references, autosave, conflict handling, and draft recovery keep their existing formats.
+
+After editing `lib/monaco-editor.ts` during development, run `npm run prepare:python-language` and reload. Normal install/startup preparation rebuilds changed assets automatically. No remote editor dependency or runtime CDN was added.
+
+## Verification
+
+Pure navigation checks cover ordering, type/language continuation, aliases, and document limits. Browser checks cover preview defaults, isolated text/code editing, keyboard focus, Python completions/diagnostics, save-failure retention, retry, model disposal, and both Notes and Journal end-of-document insertion. Existing persistence checks run in disposable databases.

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-describe.skipIf(!process.env.DATABASE_URL)('solution documents', () => {
+describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('solution documents', () => {
   it('starts empty, saves blocks independently per problem, and protects referenced images from journal cleanup', async () => {
-    const { db } = await import('../lib/db/client');
+    const { db, closeDb } = await import('../lib/db/client');
     const { problems, topics, journalAssets } = await import('../lib/db/schema');
     const { getSolutionNotes, saveSolutionNotes, createJournalAsset, getJournalAsset, deleteOrphanJournalAssets, getExportPayload } = await import('../lib/queries');
     const { eq } = await import('drizzle-orm');
-    const [topic] = await db.select({ id: topics.id }).from(topics).limit(1);
+    const [topic] = await db.insert(topics).values({ slug: `solution-notes-${crypto.randomUUID()}`, name: 'Solution test topic', sortOrder: 99999 }).returning({ id: topics.id });
     const [problem] = await db.insert(problems).values({ slug: `solution-notes-${Date.now()}`, title: 'Solution notes test', difficulty: 'easy', topicId: topic.id, orderInTopic: 9998, leetcodeUrl: 'https://leetcode.com/problems/two-sum/' }).returning();
     const assetId = await createJournalAsset('image/png', Buffer.from([1, 2, 3]));
     try {
@@ -26,6 +26,8 @@ describe.skipIf(!process.env.DATABASE_URL)('solution documents', () => {
     } finally {
       await db.delete(problems).where(eq(problems.id, problem.id));
       await db.delete(journalAssets).where(eq(journalAssets.id, assetId));
+      await db.delete(topics).where(eq(topics.id, topic.id));
+      await closeDb();
     }
   });
 });

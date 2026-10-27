@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { type Components } from 'react-markdown';
 import { KnowledgeMarkdown } from './knowledge-markdown';
 import hljs from 'highlight.js';
@@ -89,7 +89,7 @@ function CodeBlockView({ block }: { block: CodeBlock }) {
   );
 }
 
-function BlockBody({
+export const BlockBody = memo(function BlockBody({
   block,
   cards,
 }: {
@@ -130,7 +130,7 @@ function BlockBody({
     return <EmbedView block={block} />;
   }
   return <ProblemCardView block={block} card={cards[block.problemId]} />;
-}
+});
 
 function ReaderBlock({
   block,
@@ -147,6 +147,7 @@ function ReaderBlock({
   onDuplicate,
   onMoveTo,
   onInsert,
+  onAdvance,
 }: {
   block: JournalBlock;
   cards: Record<number, ProblemCard>;
@@ -162,10 +163,19 @@ function ReaderBlock({
   onDuplicate: (id: string) => void;
   onMoveTo: (id: string, position: 'top' | 'bottom') => void;
   onInsert: (id: string, position: 'before' | 'after', type: 'text' | 'code') => void;
+  onAdvance?: (id: string) => void;
 }) {
   return (
     <div
       data-journal-block
+      tabIndex={0}
+      aria-label={`Block ${index + 1}: ${block.title || block.type}`}
+      onFocus={() => onSelect(block.id)}
+      onKeyDownCapture={(event) => {
+        if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+        if (event.key === 'Enter' && event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey && onAdvance) { event.preventDefault(); event.stopPropagation(); onAdvance(block.id); }
+        else if (event.key === 'Enter' && !event.shiftKey && event.target === event.currentTarget) { event.preventDefault(); onEdit(block.id); }
+      }}
       data-block-id={block.id}
       data-selected={selected ? 'true' : undefined}
       className="group/block relative"
@@ -242,6 +252,7 @@ export function JournalReader({
   onDuplicateBlock,
   onMoveBlockTo,
   onInsertBlock,
+  onAdvanceBlock,
 }: {
   blocks: JournalBlock[];
   cards: Record<number, ProblemCard>;
@@ -251,6 +262,7 @@ export function JournalReader({
   onDuplicateBlock: (id: string) => string | null;
   onMoveBlockTo: (id: string, position: 'top' | 'bottom') => void;
   onInsertBlock: (id: string, position: 'before' | 'after', type: 'text' | 'code') => void;
+  onAdvanceBlock?: (id: string) => void;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selectedIdRef = useRef<string | null>(null);
@@ -326,6 +338,7 @@ export function JournalReader({
           }}
           onMoveTo={onMoveBlockTo}
           onInsert={onInsertBlock}
+          onAdvance={onAdvanceBlock}
         />
       ))}
     </div>
