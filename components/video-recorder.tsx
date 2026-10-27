@@ -8,6 +8,7 @@ import {
   useState,
   type Ref,
 } from 'react';
+import { prepareRecordingAudio } from '@/lib/recording-audio';
 import { finalizeRecordingWebm } from '@/lib/recording-webm';
 import { cn } from '@/lib/cn';
 import { MAX_RECORDING_SECONDS, MAX_VIDEO_BYTES } from '@/lib/recording';
@@ -88,6 +89,7 @@ export function VideoRecorder({
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const microphoneStreamRef = useRef<MediaStream | null>(null);
+  const processedAudioRef = useRef<Awaited<ReturnType<typeof prepareRecordingAudio>> | null>(null);
   const displayEndedRef = useRef<DisplayEndedListener | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const blobRef = useRef<Blob | null>(null);
@@ -171,6 +173,8 @@ export function VideoRecorder({
     streamRef.current = null;
     microphoneStreamRef.current?.getTracks().forEach((track) => track.stop());
     microphoneStreamRef.current = null;
+    processedAudioRef.current?.close();
+    processedAudioRef.current = null;
   }, []);
 
   const resetLocal = useCallback(() => {
@@ -282,7 +286,23 @@ export function VideoRecorder({
       return;
     }
 
-    const audioTrack = microphoneStream.getAudioTracks()[0];
+    try {
+      const processed = await prepareRecordingAudio(microphoneStream);
+      if (disposedRef.current) {
+        processed.close();
+        displayStream.getTracks().forEach((track) => track.stop());
+        stopStream();
+        return;
+      }
+      processedAudioRef.current = processed;
+    } catch {
+      displayStream.getTracks().forEach((track) => track.stop());
+      stopStream();
+      setError('Could not prepare microphone audio. Try recording again.');
+      setPhase('error');
+      return;
+    }
+    const audioTrack = processedAudioRef.current.stream.getAudioTracks()[0];
     if (!audioTrack) {
       displayStream.getTracks().forEach((track) => track.stop());
       stopStream(); setError('No microphone audio was captured. Choose another microphone.'); setPhase('error'); return;
@@ -587,7 +607,7 @@ export function VideoRecorder({
               <button type="button" onClick={() => void refreshMicrophones()} className="rounded border border-panel-border px-2 py-1 text-xs text-muted">Refresh</button>
             </div>
             <p className="text-[11px] leading-relaxed text-muted">Allow microphone access to reveal all available inputs and their names. This does not start a recording.</p>
-            <p className="text-[11px] leading-relaxed text-muted">Choose your physical microphone, not a speaker/monitor input. If it is missing after allowing access, check your browser and system input settings, then refresh. Echo and noise reduction are requested. Headphones help prevent speaker feedback.</p>
+            <p className="text-[11px] leading-relaxed text-muted">Choose your physical microphone, not a speaker/monitor input. If it is missing after allowing access, check your browser and system input settings, then refresh. Echo and noise reduction are requested; a bass filter reduces desk and keyboard rumble. Headphones help prevent speaker feedback.</p>
             <p className="text-[11px] leading-relaxed text-muted">Sharp screen capture creates larger files. Recording stops near the 500 MB limit so you can save it.</p>
             {microphoneError && <p role="status" className="text-[11px] text-amber-200">{microphoneError}</p>}
           </div>
