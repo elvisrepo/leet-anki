@@ -16,6 +16,7 @@ export interface DesignFrameworkState {
 }
 
 export function DesignFrameworkPane({
+  textScale = 1,
   state,
   onSelect,
   onToggleDeliverable,
@@ -23,6 +24,7 @@ export function DesignFrameworkPane({
   onPause,
   onNext,
 }: {
+  textScale?: number;
   state: DesignFrameworkState;
   onSelect: (index: number) => void;
   onToggleDeliverable: (phase: DesignPhase, deliverable: string) => void;
@@ -43,7 +45,7 @@ export function DesignFrameworkPane({
   const isLast = state.activeIndex === DESIGN_PHASES.length - 1;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div style={{ zoom: textScale }} className="flex min-h-0 flex-1 flex-col">
       <div className="border-b border-panel-border px-4 py-3">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">

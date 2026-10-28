@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { OutcomeBadge } from '@/components/badges';
 import type { DesignAttemptSummary } from '@/lib/attempts';
 import { cn } from '@/lib/cn';
@@ -26,6 +26,8 @@ const TAB_LABEL: Record<ReviewTab, string> = {
 };
 
 export function DesignReviewPane({
+  textScale = 1,
+  textSizeControls,
   rubric,
   rubricTouched,
   latestReview,
@@ -38,6 +40,8 @@ export function DesignReviewPane({
   loadingAttemptId,
   onLoadAttempt,
 }: {
+  textScale?: number;
+  textSizeControls?: ReactNode;
   rubric: DesignRubricScores;
   rubricTouched: boolean;
   latestReview: DesignReview | null;
@@ -59,8 +63,8 @@ export function DesignReviewPane({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-1 border-b border-panel-border px-2 py-2">
-        {(Object.keys(TAB_LABEL) as ReviewTab[]).map((key) => (
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-panel-border px-2 py-1.5">
+        <div className="flex min-w-0 flex-1 basis-48 items-center gap-1">{(Object.keys(TAB_LABEL) as ReviewTab[]).map((key) => (
           <button
             key={key}
             type="button"
@@ -84,11 +88,12 @@ export function DesignReviewPane({
               <span className="ml-1 text-[9px] text-muted">{attempts.length}</span>
             )}
           </button>
-        ))}
+        ))}</div>
+        {textSizeControls}
       </div>
 
       {tab === 'rubric' && (
-        <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+        <div style={{ zoom: textScale }} className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
           <div className="rounded-xl border border-panel-border bg-white/[0.02] p-3">
             <div className="flex items-end justify-between gap-3">
               <div>
@@ -213,7 +218,7 @@ export function DesignReviewPane({
       )}
 
       {tab === 'probes' && (
-        <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+        <div style={{ zoom: textScale }} className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
           <div className="flex items-center justify-between gap-2">
             <div>
               <p className="text-[10px] font-semibold tracking-wide text-muted uppercase">
@@ -264,7 +269,7 @@ export function DesignReviewPane({
       )}
 
       {tab === 'attempts' && (
-        <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+        <div style={{ zoom: textScale }} className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
           <p className="text-[10px] font-semibold tracking-wide text-muted uppercase">
             Previous attempts
           </p>

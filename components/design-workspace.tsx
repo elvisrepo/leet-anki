@@ -9,6 +9,7 @@ import { DesignBoard, type DesignBoardHandle } from '@/components/design-board';
 import { DesignFrameworkPane } from '@/components/design-framework-pane';
 import { DesignProblemPane } from '@/components/design-problem-pane';
 import { DesignReviewPane } from '@/components/design-review-pane';
+import { PaneTextSizeControls, usePaneTextSize } from '@/components/pane-text-size';
 import { RatePanel } from '@/components/rate-panel';
 import { SolveTimer, type SolveTimerHandle } from '@/components/solve-timer';
 import { VideoRecorder, type VideoRecorderHandle } from '@/components/video-recorder';
@@ -72,6 +73,8 @@ export function DesignWorkspace({
   followUps: string[];
   attempts: DesignAttemptSummary[];
 }) {
+  const [leftTextSize, changeLeftTextSize] = usePaneTextSize('leetanki:design-left-text-size');
+  const [rightTextSize, changeRightTextSize] = usePaneTextSize('leetanki:design-right-text-size');
   const latestReview = attempts.find((attempt) => attempt.designReview)?.designReview ?? null;
   const [leftTab, setLeftTab] = useState<'problem' | 'framework'>('problem');
   const [mobileView, setMobileView] = useState<MobileView>('problem');
@@ -271,7 +274,7 @@ export function DesignWorkspace({
   const unlocked = attempts.length > 0 || justLogged;
 
   return (
-    <div className="flex h-[calc(100dvh-11.5rem)] min-h-[540px] flex-col gap-2.5 md:h-[calc(100dvh-7.5rem)]">
+    <div data-design-workspace className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Link
           href={`/problems/${slug}`}
@@ -284,6 +287,23 @@ export function DesignWorkspace({
         <span className="text-xs text-muted">{topicName}</span>
 
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          <AttemptHistoryMenu
+            attempts={historyAttempts}
+            kind="scene"
+            label="History"
+            onLoad={(attempt) => loadScene(attempt.id, attempt.studyDate)}
+          />
+          <button
+            type="button"
+            onClick={() => {
+              if (window.confirm('Clear the board? The current sketch will be erased.')) {
+                setClearSignal((value) => value + 1);
+              }
+            }}
+            className="cursor-pointer rounded-lg border border-panel-border px-2.5 py-1 text-xs text-muted transition-colors hover:border-rose-500/60 hover:text-rose-300"
+          >
+            Clear board
+          </button>
           <SolveTimer
             key={`timer-${problemId}`}
             ref={timerRef}
@@ -355,8 +375,8 @@ export function DesignWorkspace({
             'lg:mr-3 lg:min-w-[225px] lg:shrink-0',
           )}
         >
-          <div className="hidden items-center gap-1 border-b border-panel-border px-2 py-2 lg:flex">
-            {(['problem', 'framework'] as const).map((tab) => (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-panel-border px-2 py-1.5">
+            <div className="hidden min-w-0 flex-1 basis-28 items-center gap-1 lg:flex">{(['problem', 'framework'] as const).map((tab) => (
               <button
                 key={tab}
                 type="button"
@@ -372,10 +392,13 @@ export function DesignWorkspace({
               >
                 {tab}
               </button>
-            ))}
+            ))}</div>
+            <span className="text-xs text-muted lg:hidden">Text size</span>
+            <PaneTextSizeControls pane="left" size={leftTextSize} onChange={changeLeftTextSize} />
           </div>
           {leftTab === 'problem' ? (
             <DesignProblemPane
+              textScale={leftTextSize / 100}
               description={description}
               referenceImages={referenceImages}
               followUpCount={followUps.length}
@@ -383,6 +406,7 @@ export function DesignWorkspace({
             />
           ) : (
             <DesignFrameworkPane
+              textScale={leftTextSize / 100}
               state={{
                 activeIndex: activePhase,
                 phaseSeconds,
@@ -419,35 +443,11 @@ export function DesignWorkspace({
             mobileView !== 'board' && 'max-lg:hidden',
           )}
         >
-          <div className="mb-2 flex items-center gap-2">
-            <span className="text-[10px] font-semibold tracking-wide text-muted uppercase">
-              Whiteboard
-            </span>
-            <div className="ml-auto flex items-center gap-2">
-              <AttemptHistoryMenu
-                attempts={historyAttempts}
-                kind="scene"
-                label="History"
-                onLoad={(attempt) => loadScene(attempt.id, attempt.studyDate)}
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  if (window.confirm('Clear the board? The current sketch will be erased.')) {
-                    setClearSignal((value) => value + 1);
-                  }
-                }}
-                className="cursor-pointer rounded-lg border border-panel-border px-2.5 py-1 text-xs text-muted transition-colors hover:border-rose-500/60 hover:text-rose-300"
-              >
-                Clear board
-              </button>
-            </div>
-          </div>
           <DesignBoard
             ref={boardRef}
             problemId={problemId}
             initialScene={initialScene}
-                initialVersion={initialBoardVersion}
+            initialVersion={initialBoardVersion}
             className="min-h-0 flex-1"
             clearSignal={clearSignal}
             onSceneChange={(scene) => {
@@ -479,6 +479,8 @@ export function DesignWorkspace({
           )}
         >
           <DesignReviewPane
+            textScale={rightTextSize / 100}
+            textSizeControls={<PaneTextSizeControls pane="right" size={rightTextSize} onChange={changeRightTextSize} />}
             rubric={rubric}
             rubricTouched={rubricTouched}
             latestReview={latestReview}

@@ -4,18 +4,20 @@ import { DesignReferenceGallery } from '@/components/design-reference-gallery';
 import type { DesignReferenceImage } from '@/lib/design';
 
 export function DesignProblemPane({
+  textScale = 1,
   description,
   referenceImages,
   followUpCount,
   unlocked,
 }: {
+  textScale?: number;
   description: string | null;
   referenceImages: DesignReferenceImage[];
   followUpCount: number;
   unlocked: boolean;
 }) {
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+    <div style={{ zoom: textScale }} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
       <p className="text-[10px] font-semibold tracking-wide text-muted uppercase">The prompt</p>
       {description ? (
         <div className="mt-2 whitespace-pre-line text-[13px] leading-relaxed text-slate-300">

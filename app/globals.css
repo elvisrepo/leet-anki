@@ -526,3 +526,23 @@ body {
 }
 .monaco-editor .leet-debug-line { background: rgb(245 158 11 / 14%); box-shadow: inset 2px 0 #f59e0b; }
 .monaco-editor .leet-error-line { background: rgb(244 63 94 / 12%); box-shadow: inset 2px 0 #f43f5e; }
+
+/* Design practice uses the viewport for its panes; other pages keep their spacing. */
+body:has([data-design-workspace]) {
+  height: 100dvh;
+  overflow: hidden;
+}
+body:has([data-design-workspace]) > header {
+  flex-shrink: 0;
+}
+main:has([data-design-workspace]) {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  padding: 0.5rem 0.75rem;
+}
+@media (width < 48rem) {
+  main:has([data-design-workspace]) {
+    padding-bottom: calc(7.5rem + env(safe-area-inset-bottom));
+  }
+}
