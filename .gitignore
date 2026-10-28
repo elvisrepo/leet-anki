@@ -61,3 +61,7 @@ __pycache__/
 # Generated, self-hosted PDF reader and worker assets
 /public/pdf-reader/
 /public/excalidraw/
+
+# Local Anki package engine
+/.venv-anki/
+.firecrawl/

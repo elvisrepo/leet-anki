@@ -41,3 +41,13 @@ export function validatePresentation(question: string, presentation: RecallPrese
 }
 
 export function plainToMarkdown(text: string) { return text.replace(/([\\`*_{}\[\]()#+.!<>$~-])/g, '\\$1').replace(/\n/g, '  \n'); }
+
+/** Export each independent app card as one native Cloze note, without extra siblings. */
+export function isolateRecallCloze(text: string, number: number) {
+  let result = '', cursor = 0;
+  for (const match of deletions(text)) {
+    result += text.slice(cursor, match.start) + (match.number === number ? `{{c1::${match.body}}}` : match.body.split('::')[0]);
+    cursor = match.end;
+  }
+  return result + text.slice(cursor);
+}

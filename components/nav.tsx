@@ -12,6 +12,7 @@ const PRIMARY = [
   { href: '/problems', label: 'Practice', icon: 'list' },
   { href: '/study', label: 'Study', icon: 'book' },
   { href: '/notes', label: 'Notes', icon: 'note' },
+  { href: '/cards', label: 'Cards', icon: 'list' },
 ] as const;
 const SECONDARY = [
   { href: '/journal', label: 'Journal', icon: 'journal', description: 'Daily entries and reflections' },

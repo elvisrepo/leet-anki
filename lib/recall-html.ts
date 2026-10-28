@@ -15,5 +15,7 @@ export function recallMarkdownHtml(value: string, origin: string) {
 }
 export function recallHtmlMarkdown(value: string) {
   const clean = sanitizeHtml(value.replace(/<div data-leetanki-source="true">[\s\S]*?<\/div>/g, ''), { allowedTags: [...sanitizeHtml.defaults.allowedTags, 'img'], allowedAttributes: { a: ['href', 'title'], img: ['src', 'alt', 'title'] }, allowedSchemes: ['http', 'https'] });
-  return new TurndownService({ headingStyle: 'atx', codeBlockStyle: 'fenced' }).turndown(clean).replace(/\\\\\(/g, '$').replace(/\\\\\)/g, '$').replace(/\\\\\[/g, '$$').replace(/\\\\\]/g, '$$').trim();
+  return new TurndownService({ headingStyle: 'atx', codeBlockStyle: 'fenced' }).turndown(clean)
+    .replace(/\\+\(/g, '$').replace(/\\+\)/g, '$')
+    .replace(/\\+\[/g, () => '\n\n$$\n').replace(/\\+\]/g, () => '\n$$\n\n').trim();
 }

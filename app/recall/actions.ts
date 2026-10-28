@@ -11,9 +11,12 @@ import { recallContentSchema, recallRating, recallSourceSchema, type RecallSourc
 import { listRecallCards, type RecallScope } from '@/lib/recall-storage';
 import { newRecallSchedule, scheduleRecall } from '@/lib/recall-scheduler';
 const uuid = z.uuid();
-const scopeSchema = z.object({ noteId: z.string().min(1).max(80).optional(), studyResourceId: z.string().min(1).max(80).optional(), dueOnly: z.boolean().optional(), deck: recallDeckName.optional(), tag: z.string().max(50).optional() });
+const scopeSchema = z.object({ noteId: z.string().min(1).max(80).optional(), studyResourceId: z.string().min(1).max(80).optional(), dueOnly: z.boolean().optional(), deck: recallDeckName.optional(), tag: z.string().max(50).optional(), search: z.string().max(200).optional() });
 export async function loadRecallCards(scope: RecallScope = {}) {
-  return listRecallCards(scopeSchema.parse(scope));
+  const rows = await listRecallCards(scopeSchema.parse(scope));
+  if (!scope.dueOnly) return rows;
+  const now = new Date();
+  return rows.map((card) => ({ ...card, intervals: Object.fromEntries(['again', 'hard', 'good', 'easy'].map((rating) => [rating, scheduleRecall(card.schedule, rating as 'again' | 'hard' | 'good' | 'easy', now).due])) as Record<'again' | 'hard' | 'good' | 'easy', string> }));
 }
 export async function createRecallCard(input: { id: string; question: string; answer: string; source: RecallSourceInput; deck?: string; tags?: string[]; presentation?: RecallPresentation; mode?: RecallMode }) {
   const parsed = recallContentSchema.extend({ answer: z.string().trim().max(16000), deck: recallDeckName.optional(), tags: recallMetadata.shape.tags, mode: z.enum(['basic', 'reversed', 'cloze']).default('basic'), presentation: recallPresentation.default({ format: 'plain', cloze: null }), id: uuid, source: recallSourceSchema }).safeParse(input);
@@ -107,8 +110,8 @@ export async function deleteRecallCard(id: string) {
 }
 
 export async function recallDeckOptions(source?: RecallSourceInput) {
-  const decks = await db.select({ name: recallCards.deck, total: sql<number>`count(*)::int`, due: sql<number>`count(*) filter (where not ${recallCards.suspended} and ${recallCards.dueAt} <= now())::int` }).from(recallCards).groupBy(recallCards.deck).orderBy(asc(recallCards.deck));
-  if (!decks.some((d) => d.name === 'General')) decks.unshift({ name: 'General', total: 0, due: 0 });
+  const decks = await db.select({ new: sql<number>`count(*) filter (where not ${recallCards.suspended} and (${recallCards.schedule}->>'state')::int = 0)::int`, learning: sql<number>`count(*) filter (where not ${recallCards.suspended} and (${recallCards.schedule}->>'state')::int in (1,3))::int`, review: sql<number>`count(*) filter (where not ${recallCards.suspended} and (${recallCards.schedule}->>'state')::int = 2 and ${recallCards.dueAt} <= now())::int`, name: recallCards.deck, total: sql<number>`count(*)::int`, due: sql<number>`count(*) filter (where not ${recallCards.suspended} and ${recallCards.dueAt} <= now())::int` }).from(recallCards).groupBy(recallCards.deck).orderBy(asc(recallCards.deck));
+  if (!decks.some((d) => d.name === 'General')) decks.unshift({ name: 'General', total: 0, due: 0, new: 0, learning: 0, review: 0 });
   let suggested = 'General';
   const parsed = source ? recallSourceSchema.safeParse(source) : null;
   if (parsed?.success && parsed.data.studyUnitId) {
@@ -122,4 +125,21 @@ export async function renameRecallDeck(oldName: string, newName: string) {
   if (!old.success || !next.success) return { ok: false as const, error: 'Use a deck name of 1–120 characters.' };
   try { await db.update(recallCards).set({ deck: next.data, version: sql`${recallCards.version} + 1`, updatedAt: new Date() }).where(eq(recallCards.deck, old.data)); revalidatePath('/review'); return { ok: true as const }; }
   catch { return { ok: false as const, error: 'Could not move the deck. Try again.' }; }
+}
+
+export async function undoRecallRating(input: { reviewId: string; cardId: string }) {
+  if (!uuid.safeParse(input.reviewId).success || !uuid.safeParse(input.cardId).success) return { ok: false as const, error: 'Invalid rating.' };
+  try {
+    const version = await db.transaction(async (tx) => {
+      const [card] = await tx.select().from(recallCards).where(eq(recallCards.id, input.cardId)).for('update');
+      const [review] = await tx.select().from(recallReviews).where(eq(recallReviews.id, input.reviewId));
+      if (!card) throw new Error('This card was removed.');
+      if (!review) return null;
+      if (review.cardId !== card.id || card.version !== review.previousVersion + 1) throw new Error('This card changed after that rating. Reload before continuing.');
+      await tx.update(recallCards).set({ schedule: review.before, dueAt: new Date(review.before.due), version: card.version + 1, updatedAt: new Date() }).where(eq(recallCards.id, card.id));
+      await tx.delete(recallReviews).where(eq(recallReviews.id, review.id));
+      return card.version + 1;
+    });
+    revalidatePath('/cards'); revalidatePath('/review'); return { ok: true as const, version };
+  } catch (error) { return { ok: false as const, error: error instanceof Error ? error.message : 'Could not undo the rating.' }; }
 }

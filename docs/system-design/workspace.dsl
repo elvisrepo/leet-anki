@@ -29,6 +29,7 @@ workspace "LeetAnki" "C4 architecture of the coding practice, spaced repetition,
                 runtimeBridge = component "Python execution bridge" "Starts browser workers, sends run/debug commands, displays output and stack frames, and terminates runaway execution." "Web Worker API"
                 preferences = component "Browser preferences" "Remembers Auto suggestions, editor size, and panel settings in localStorage, and the selected problem list in a cookie." "Web Storage, cookies"
                 tutorUi = component "Optional visualization dialog" "Builds a Python Tutor URL from code and an invocation; opens an iframe only when requested." "React, iframe"
+                recallUi = component "Cards and Anki transfer" "Dedicated deck overview, source-linked rich Basic/reversed/Cloze cards, FSRS review with keyboard controls and Undo, card search, native APKG media transfer, and CSV/TSV." "React, Markdown, KaTeX"
                 settingsUi = component "Settings and data management" "Study settings, portable ZIP backup/legacy JSON restore, and database backup/restore controls." "React"
             }
 
@@ -39,6 +40,7 @@ workspace "LeetAnki" "C4 architecture of the coding practice, spaced repetition,
                 api = component "HTTP route handlers" "Queue/calendar JSON, recording upload and byte-range replay, journal assets, export, backup download, and reminder trigger." "Next.js Route Handlers"
                 rules = component "Study rules and rollups" "Outcome ladders or SM-2 scheduling for problems; independent ts-fsrs recall-card scheduling; date/timezone handling, topic completion, streaks, calendar, and analytics calculations." "Pure TypeScript functions"
                 persistence = component "Data access and transactions" "Drizzle queries, mutations, and transactions over canonical problem IDs. Membership joins scope lists without duplicating progress. Notes, journals, solutions, and problems share a derived document catalog and reference graph." "Drizzle ORM, postgres-js"
+                ankiEngine = component "Native Anki package adapter" "Invokes the pinned official Anki Python backend in temporary collections for native APKG import/export. Stages previews and commits media/card changes transactionally; does not access AnkiWeb or installed profiles." "Node.js child process, Python anki"
                 content = component "Problem content adapter" "Fetches LeetCode statements and starter snippets, sanitizes HTML, and caches them in PostgreSQL." "GraphQL over HTTPS, sanitize-html"
                 recordingFiles = component "Recording file service" "Streams bounded uploads to disk, resolves recording paths, serves replay files, and removes discarded recordings." "Node.js filesystem and streams"
                 dataManagement = component "Backup and import/export" "Streams ZIP backups with metadata and binary PDFs; validates inventory, lengths and CRC32 before transactional restore. Supports older JSON backups and PostgreSQL dumps with local dump retention." "TypeScript, zip.js, Node streams, docker exec, pg_dump/pg_restore"
@@ -101,6 +103,10 @@ workspace "LeetAnki" "C4 architecture of the coding practice, spaced repetition,
         cli -> backups "Creates, retains, or reads database dumps" "Filesystem I/O"
         cli -> email "Sends optional reminder emails" "HTTPS"
 
+        recallUi -> actions "Loads decks/cards, grades and undoes ratings" "Server Actions over HTTP(S)"
+        recallUi -> api "Previews and confirms native package transfer" "HTTP(S), multipart and JSON"
+        api -> ankiEngine "Processes native deck packages" "In-process TypeScript; bounded Python child process"
+        ankiEngine -> persistence "Commits confirmed cards and image bytes" "In-process transactions"
         studyUi -> preferences "Reads and updates the selected list" "Browser APIs"
         editor -> preferences "Remembers Auto suggestions and editor preferences" "Browser APIs"
         studyUi -> pages "Loads list-scoped roadmap and study data" "HTTP(S), RSC"

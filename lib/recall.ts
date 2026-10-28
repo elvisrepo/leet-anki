@@ -30,7 +30,7 @@ export const recallCardSchema = recallContentSchema.extend(recallMetadata.shape)
   schedule: recallScheduleSchema, suspended: z.boolean(), version: z.number().int().nonnegative(),
   createdAt: z.iso.datetime({ offset: true }), updatedAt: z.iso.datetime({ offset: true }),
 });
-export type RecallCard = z.infer<typeof recallCardSchema> & { sourceHref: string | null };
+export type RecallCard = z.infer<typeof recallCardSchema> & { sourceHref: string | null; intervals?: Record<RecallRating, string> };
 export const recallReviewSchema = z.object({
   id: z.uuid(), cardId: z.uuid(), rating: recallRating, previousVersion: z.number().int().nonnegative(),
   reviewedAt: z.iso.datetime({ offset: true }), before: recallScheduleSchema, after: recallScheduleSchema,

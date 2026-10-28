@@ -90,9 +90,8 @@ Review and card management can filter by deck; management can also filter a tag.
 
 **Review → Active recall → Decks · Import / export for Anki** provides standalone
 card creation, deck moves, and CSV/TSV exchange. Text parsing/writing reuses Papa
-Parse. Rich front/back, reversed, and numbered cloze cards are supported. AnkiConnect and `.apkg`
-package interoperability are separate future stages; this feature does not claim
-native deck-package, media-file transfer, or review-history synchronization.
+Parse. Rich front/back, reversed, and numbered cloze cards are supported. Native `.apkg` exchange is now available as described below. AnkiConnect and
+AnkiWeb/review-history synchronization remain separate future work.
 
 Export includes Anki separator/HTML/deck/tag directives, Front, Back, Deck, Tags,
 ID, Source, and App data columns. Front/Back use sanitized HTML with formatting, image URLs, and Anki-compatible LaTeX.
@@ -175,3 +174,64 @@ If YouTube reports autoplay blocked, a user-triggered Play from saved timestamp
 button retries the requested target. Position autosaves do not re-cue or rewind
 the player. Tests cover readiness races, repeated jumps, playlist video changes,
 and disposal.
+
+## Dedicated Cards workspace and review controls
+
+The primary **Cards** navigation opens `/cards`: deck summaries, a focused Study
+view, Browse (content search, deck/tag filters, edit/suspend/delete), and native
+Anki/text transfers. The coding Review page links here. Existing recall creation
+controls in Notes/Study remain available. Decks remain implicit in card metadata.
+New counts exclude suspended cards and use FSRS state 0; Learning uses states 1/3;
+Due counts only state 2 cards ready now. Ready now includes due new/learning cards.
+
+Study uses Space to reveal and 1–4 to rate, without intercepting typing in form
+fields/editors or dialogs. The server calculates interval previews with the same
+FSRS options as grading. Undo locks the card, verifies the graded version is
+still current, restores the pre-rating schedule, removes that review, and advances
+the optimistic version. Repeated Undo requests cannot revert another rating.
+
+## Native Anki packages
+
+The `.apkg` implementation uses official `anki==26.9.3`, installed with
+`npm run prepare:anki` into ignored `.venv-anki/`. This is an optional one-time
+setup rather than dev/prebuild work; `ANKI_PYTHON` overrides its executable.
+`lib/anki-package.ts` orchestrates bounded Python child processes using argument
+arrays and temporary collections. `scripts/anki-package.py` uses Anki's own
+collection import/export and card rendering. It does not access a desktop Anki
+profile, execute template JavaScript in the app, or synchronize AnkiWeb.
+
+- Export: native Basic and Cloze models, decks (including `::` hierarchy), tags,
+  math, source links and database image bytes. Independent app cloze cards each
+  export as one Cloze note with its target normalized to c1; other deletions are
+  revealed. Reversed app cards export as separate Basic notes.
+- Stable Anki GUIDs and stable notetype IDs make repeated package exports match
+  existing notes in Anki. Encoded custom metadata preserves original app IDs,
+  Markdown/presentation/cloze numbering and source content on unmodified return
+  trips. Encoding prevents Anki's media normalizer rewriting the metadata.
+  Content edited in Anki takes precedence; its original app identity still
+  supports an explicit content update, without resetting the local schedule.
+- Import: official backend handles native package variants. Standard Anki Basic,
+  reversed, and Cloze cards import. Custom types use rendered card faces, with
+  HTML sanitized before Markdown conversion. Native cloze ordinals stay separate.
+  Missing media, audio/video and unsupported content are surfaced as invalid rows
+  by the common import preview. Interactive custom types and image occlusion are
+  not guaranteed to render faithfully and require conversion.
+- Media is staged under temporary opaque IDs for preview, never saved to the app
+  database before confirmation. Confirmed imports insert only needed image bytes
+  and cards in one transaction, replacing preview references with local asset
+  URLs. Existing card schedules, suspension and source links survive updates.
+- No external scheduling/history is copied in either direction. These are deck
+  content transfers, not synchronization.
+
+The shared planner moved to `lib/recall-import-storage.ts`; text Server Actions
+are thin wrappers. `/api/recall/package` provides GET export and POST
+preview/commit. It validates the preview fingerprint again before mutation.
+Imported files are limited to 50 MB / 1,000 cards; exports to 2,000 cards and
+50 MB local image data. Outer ZIP size/file-count checks and a process timeout
+bound package processing. Staged previews expire after one hour, cleaned during
+subsequent uploads. Export temp files are always removed.
+
+Tests use Anki's actual backend to verify Basic/Cloze/media round trips, ordinary
+Anki reversed/Cloze exports, repeated-export deduplication inside Anki, original
+identity after external edits, and transactional media/schedule handling. They do
+not claim a separately launched desktop/mobile Anki GUI was tested.

@@ -6,7 +6,7 @@ import { studyHref } from './study';
 import { recallBackupSchema } from './recall';
 import type { RecallBackup, RecallCard } from './recall';
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
-export interface RecallScope { noteId?: string; studyResourceId?: string; dueOnly?: boolean; deck?: string; tag?: string }
+export interface RecallScope { noteId?: string; studyResourceId?: string; dueOnly?: boolean; deck?: string; tag?: string; search?: string }
 export function storedRecall(row: typeof recallCards.$inferSelect) {
   const { noteId, studyUnitId, annotationId, blockId, page, seconds, videoId, dueAt, ...rest } = row;
   void dueAt;
@@ -19,6 +19,7 @@ export async function listRecallCards(scope: RecallScope = {}, limit?: number): 
     .leftJoin(studyResources, and(eq(studyResources.id, studyUnits.resourceId), isNull(studyResources.deletedAt)))
     .where(and(scope.noteId ? eq(recallCards.noteId, scope.noteId) : undefined,
       scope.studyResourceId ? or(eq(studyResources.id, scope.studyResourceId), eq(studyResources.topicId, scope.studyResourceId)) : undefined,
+      scope.search ? sql`(strpos(lower(${recallCards.question}), lower(${scope.search})) > 0 or strpos(lower(${recallCards.answer}), lower(${scope.search})) > 0)` : undefined,
       scope.deck ? eq(recallCards.deck, scope.deck) : undefined, scope.tag ? sql`${scope.tag} = any(${recallCards.tags})` : undefined,
       scope.dueOnly ? and(eq(recallCards.suspended, false), lte(recallCards.dueAt, new Date())) : undefined))
     .orderBy(asc(recallCards.dueAt), asc(recallCards.id)).limit(limit ?? (scope.dueOnly ? 100 : 500));

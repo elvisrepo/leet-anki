@@ -24,7 +24,8 @@
     "prebuild": "npm run prepare:python-language && npm run prepare:pdf-reader && npm run prepare:excalidraw",
     "postinstall": "npm run prepare:python-language && npm run prepare:pdf-reader && npm run prepare:excalidraw",
     "prepare:excalidraw": "node scripts/prepare-excalidraw.mjs",
-    "prepare:pdf-reader": "node scripts/prepare-pdf-reader.mjs"
+    "prepare:pdf-reader": "node scripts/prepare-pdf-reader.mjs",
+    "prepare:anki": "node scripts/prepare-anki.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",

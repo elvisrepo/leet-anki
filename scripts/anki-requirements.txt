@@ -1,0 +1,2 @@
+# Official Anki backend, isolated from the application runtime.
+anki==26.9.3

@@ -13,21 +13,21 @@ const RecallContent = dynamic(() => import('./content').then((m) => m.RecallCont
 const JournalRichText = dynamic(() => import('../journal-rich-text').then((m) => m.JournalRichText));
 import { RECALL_EVENT, recallChanged } from './events';
 const button = 'rounded-lg border border-panel-border px-2.5 py-1.5 text-xs text-slate-300 hover:border-accent hover:text-accent disabled:opacity-40';
-export function RecallLibrary({ noteId, studyResourceId }: { noteId?: string; studyResourceId?: string }) {
-  const [opened, setOpened] = useState(false);
-  return <details data-recall-ui className="rounded-lg border border-panel-border p-3" onToggle={(e) => { if (e.currentTarget.open) setOpened(true); }}><summary className="cursor-pointer text-xs font-medium text-accent">{noteId ? 'Recall cards for this note' : studyResourceId ? 'Recall cards for this topic / material' : 'Manage all recall cards'}</summary>{opened && <Cards key={noteId ?? studyResourceId} noteId={noteId} studyResourceId={studyResourceId} />}</details>;
+export function RecallLibrary({ noteId, studyResourceId, defaultOpen = false }: { noteId?: string; studyResourceId?: string; defaultOpen?: boolean }) {
+  const [opened, setOpened] = useState(defaultOpen);
+  return <details open={defaultOpen || undefined} data-recall-ui className="rounded-lg border border-panel-border p-3" onToggle={(e) => { if (e.currentTarget.open) setOpened(true); }}><summary className="cursor-pointer text-xs font-medium text-accent">{noteId ? 'Recall cards for this note' : studyResourceId ? 'Recall cards for this topic / material' : 'Manage all recall cards'}</summary>{opened && <Cards key={noteId ?? studyResourceId} noteId={noteId} studyResourceId={studyResourceId} />}</details>;
 }
 function Cards({ noteId, studyResourceId }: { noteId?: string; studyResourceId?: string }) {
-  const [deck, setDeck] = useState(''), [tag, setTag] = useState('');
+  const [deck, setDeck] = useState(''), [tag, setTag] = useState(''), [search, setSearch] = useState('');
   const [cards, setCards] = useState<RecallCard[]>([]), [loaded, setLoaded] = useState(false), [error, setError] = useState('');
   const [editing, setEditing] = useState<string | null>(null), [pending, start] = useTransition();
   useEffect(() => {
     let alive = true, revision = 0;
-    const load = () => { const current = ++revision; void loadRecallCards({ noteId, studyResourceId, deck: deck || undefined, tag: tag.trim().toLowerCase() || undefined }).then((rows) => { if (alive && current === revision) { setCards(rows); setLoaded(true); setError(''); } }).catch(() => { if (alive && current === revision) { setLoaded(true); setError('Could not load recall cards.'); } }); };
-    load(); window.addEventListener(RECALL_EVENT, load); return () => { alive = false; window.removeEventListener(RECALL_EVENT, load); };
-  }, [noteId, studyResourceId, deck, tag]);
-  return <div className="mt-3 space-y-3"><div className="flex flex-wrap gap-2 text-xs text-muted"><span>{loaded ? `${cards.length} cards` : 'Loading…'}</span><Link href="/review?section=recall" className="text-accent underline">Review due cards →</Link></div>
-    <div className="flex flex-wrap gap-3"><RecallDeckSelect value={deck} onChange={setDeck} /><label className="text-xs text-muted">Tag <input aria-label="Filter recall tag" value={tag} onChange={(e) => setTag(e.target.value)} className="max-w-40 rounded border border-panel-border bg-background px-2 py-1.5 text-xs" /></label></div>
+    const load = () => { const current = ++revision; void loadRecallCards({ noteId, studyResourceId, deck: deck || undefined, tag: tag.trim().toLowerCase() || undefined, search: search.trim() || undefined }).then((rows) => { if (alive && current === revision) { setCards(rows); setLoaded(true); setError(''); } }).catch(() => { if (alive && current === revision) { setLoaded(true); setError('Could not load recall cards.'); } }); };
+    const timer = setTimeout(load, 200); window.addEventListener(RECALL_EVENT, load); return () => { alive = false; clearTimeout(timer); window.removeEventListener(RECALL_EVENT, load); };
+  }, [noteId, studyResourceId, deck, tag, search]);
+  return <div className="mt-3 space-y-3"><div className="flex flex-wrap gap-2 text-xs text-muted"><span>{loaded ? `${cards.length} cards` : 'Loading…'}</span><Link href="/cards?view=study" className="text-accent underline">Review due cards →</Link></div>
+    <div className="flex flex-wrap gap-3"><input aria-label="Search card content" placeholder="Search fronts and backs…" maxLength={200} value={search} onChange={(event) => setSearch(event.target.value)} className="min-w-0 rounded border border-panel-border bg-background px-3 py-1.5 text-xs" /><RecallDeckSelect value={deck} onChange={setDeck} /><label className="text-xs text-muted">Tag <input aria-label="Filter recall tag" value={tag} onChange={(e) => setTag(e.target.value)} className="max-w-40 rounded border border-panel-border bg-background px-2 py-1.5 text-xs" /></label></div>
     {error && <p role="alert" className="text-xs text-rose-300">{error} <button className="underline" onClick={recallChanged}>Retry</button></p>}
     {loaded && !error && !cards.length && <p className="text-xs text-muted">Select a passage or use Create recall question to add your first card.</p>}
     {cards.map((card) => <article key={card.id} className="space-y-2 rounded-lg border border-panel-border p-3">

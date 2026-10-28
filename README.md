@@ -196,3 +196,31 @@ and backfills both lists without changing existing problem IDs or progress.
 `npm run seed` also synchronizes list membership from `seed/problem-lists.json`.
 Blind 75 membership matches [NeetCode's list](https://neetcode.io/practice/practice/blind75),
 verified on 2026-10-23. All 75 entries reference existing NeetCode 150 problems.
+
+## Cards and native Anki deck transfer
+
+Open **Cards** in the main navigation for deck counts, due-card study, content
+search, and card management. Space reveals an answer; keys 1–4 rate it. Rating
+buttons preview the next interval. Undo last rating restores the previous FSRS
+state, provided the card has not changed since that rating.
+
+**Cards → Anki · Import / export** supports native `.apkg` packages with local
+images, Basic/reversed cards and Cloze deletions, plus existing CSV/TSV tools.
+Packages use the official Anki Python backend in an isolated environment:
+
+```bash
+npm run prepare:anki
+```
+
+Python 3.10+ and a supported native Anki wheel are required. The engine is
+installed once, not during every dev startup. `ANKI_PYTHON` can point to another
+Python environment containing the pinned Anki version. On deployment, run setup
+on the server as well. The backend operates only on temporary collections and
+never opens an installed Anki profile or contacts AnkiWeb.
+
+Import previews every card and defaults to skipping duplicates. Explicit updates
+keep local schedules/source links; new imported cards start fresh. Native package
+export includes uploaded image bytes. Remote image links remain remote. Custom
+Anki templates import as rendered Basic questions/answers; interactive templates,
+image occlusion, audio/video attachments and scheduling synchronization are not
+full-fidelity transfers. See [active recall design](docs/system-design/active-recall.md).

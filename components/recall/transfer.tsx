@@ -3,6 +3,8 @@ import { useMemo, useState, useTransition } from 'react';
 import { importRecallText, previewRecallImport, type RecallImportRow } from '@/app/recall/text-actions';
 import { renameRecallDeck } from '@/app/recall/actions';
 import { MAX_RECALL_TEXT_BYTES, parseRecallText, type RecallColumnMap, type RecallTextOptions } from '@/lib/recall-text';
+import { RecallImportFilePicker } from './import-file-picker';
+import { RecallPackageTransfer } from './package-transfer';
 import { RecallCreateButton } from './create';
 import { RecallDeckSelect } from './decks';
 import { recallChanged } from './events';
@@ -10,9 +12,9 @@ const field = 'min-w-0 rounded-lg border border-panel-border bg-background px-2 
 const button = 'rounded-lg border border-panel-border px-3 py-2 text-xs text-slate-200 hover:border-accent hover:text-accent disabled:opacity-40';
 const columns: RecallColumnMap = { question: 0, answer: 1, deck: -1, tags: -1, id: -1, source: -1 };
 const names = { question: 'Front / question', answer: 'Back / answer', deck: 'Deck', tags: 'Tags', id: 'ID / GUID', source: 'Source URL' };
-export function RecallTransfer() {
-  const [opened, setOpened] = useState(false);
-  return <details data-recall-ui className="mt-4 rounded-lg border border-panel-border p-3" onToggle={(e) => { if (e.currentTarget.open) setOpened(true); }}><summary className="cursor-pointer text-xs font-medium text-accent">Decks · Import / export for Anki</summary>{opened && <TransferTools />}</details>;
+export function RecallTransfer({ defaultOpen = false }: { defaultOpen?: boolean }) {
+  const [opened, setOpened] = useState(defaultOpen);
+  return <details open={defaultOpen || undefined} data-recall-ui className="mt-4 rounded-lg border border-panel-border p-3" onToggle={(e) => { if (e.currentTarget.open) setOpened(true); }}><summary className="cursor-pointer text-xs font-medium text-accent">Decks · Import / export for Anki</summary>{opened && <TransferTools />}</details>;
 }
 function TransferTools() {
   const [deck, setDeck] = useState(''), [newName, setNewName] = useState('');
@@ -29,13 +31,12 @@ function TransferTools() {
     const url = URL.createObjectURL(await response.blob()), anchor = document.createElement('a'); anchor.href = url; anchor.download = `recall-cards.${format}`; anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
     setMessage('Exported card content. Review schedules remain independent. In Anki, map Front and Back; ID and Source may be ignored.');
   });
-  return <div className="mt-4 min-w-0 space-y-5">
+  return <div className="mt-4 min-w-0 space-y-5"><RecallPackageTransfer /><h2 className="text-sm font-semibold text-white">Text files · CSV / TSV</h2>
     <div className="flex flex-wrap gap-2"><RecallCreateButton source={{}} label="Add card" /><RecallDeckSelect value={deck} onChange={setDeck} disabled={pending} /><button className={button} disabled={pending} onClick={() => download('tsv')}>Export TSV</button><button className={button} disabled={pending} onClick={() => download('csv')}>Export CSV</button></div>
     <p className="text-xs text-muted">Exports support Anki Basic front/back cards, decks and tags. Source links are included in the answer and a separate column. Formatting, math and image URLs are retained; image files and scheduling are not bundled. Cloze cards export as separate Basic questions with blanks.</p>
     {deck && <div className="flex flex-wrap items-center gap-2"><input aria-label="New deck name" maxLength={120} value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="New name or existing deck" className={field} /><button disabled={pending || !newName.trim()} className={button} onClick={() => { if (!confirm(`Move all cards from “${deck}” to “${newName.trim()}”? Existing decks will be merged. Schedules and sources will be retained.`)) return; perform(async () => { const result = await renameRecallDeck(deck, newName); if (!result.ok) throw new Error(result.error); setDeck(newName.trim()); setNewName(''); recallChanged(); setMessage('Deck moved; schedules retained.'); }); }}>Rename / move deck</button></div>}
     <section className="space-y-3 border-t border-panel-border pt-4"><h3 className="text-sm font-semibold text-white">Import CSV / TSV</h3>
-      <input aria-label="Import recall text file" disabled={pending} type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain" className="max-w-full text-xs text-muted" onChange={(event) => {
-        const file = event.target.files?.[0]; event.target.value = ''; if (!file) return; setPreview(null); setText(''); setFileName('');
+      <RecallImportFilePicker label="Import recall text file" disabled={pending} accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain" extensions={['.csv', '.tsv', '.txt']} hint="CSV, TSV or TXT · up to 2 MB · preview before importing" onSelect={(file) => { setPreview(null); setText(''); setFileName('');
         perform(async () => { if (file.size > MAX_RECALL_TEXT_BYTES) throw new Error('Choose a UTF-8 file smaller than 2 MB.'); const value = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()); const parsed = parseRecallText(value); setText(value); setFileName(file.name); setOptions({ delimiter: 'auto', header: parsed.header, html: parsed.html, defaultDeck: parsed.defaultDeck, duplicates: 'skip', columns: parsed.columns }); setPreview(null); });
       }} />
       {text && <><p className="text-xs text-muted">{fileName} · {table?.rows.length ?? '?'} rows · up to 1,000 per import</p>

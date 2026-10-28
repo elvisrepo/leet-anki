@@ -27,6 +27,7 @@ describe('Rich recall cards', () => {
     expect(html).toContain('http://localhost:3000/api/assets/42'); expect(html).not.toContain('<script>');
     expect(recallHtmlMarkdown('<b>Bold</b> and \\(x^2\\)<img src="https://example.com/image.png"><script>bad()</script>')).toContain('$x^2$');
     expect(recallHtmlMarkdown('<b>Bold</b>')).toContain('**Bold**');
+    expect(recallHtmlMarkdown('\\[x^2\\]')).toMatch(/\$\$\s*x\^2\s*\$\$/);
     expect(recallHtmlMarkdown('<img src="javascript:alert(1)">')).not.toContain('javascript:');
   });
   it('exports cloze reviews as Basic cards and retains original content for app round trips', () => {
