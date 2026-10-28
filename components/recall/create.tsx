@@ -9,6 +9,7 @@ import dynamic from 'next/dynamic';
 import { clozeNumbers, plainToMarkdown, recallSides, type RecallMode } from '@/lib/recall-presentation';
 const RecallContent = dynamic(() => import('./content').then((m) => m.RecallContent));
 const JournalRichText = dynamic(() => import('../journal-rich-text').then((m) => m.JournalRichText));
+import { recallSourcePosition } from '@/lib/recall-source-label';
 import { recallChanged } from './events';
 const field = 'w-full rounded-lg border border-panel-border bg-background px-3 py-2 text-sm outline-none focus:border-accent';
 export function RecallCreateButton({ source, initialAnswer = '', label = 'Create recall question', beforeCreate, prepareSource, disabled = false }: {
@@ -19,7 +20,7 @@ export function RecallCreateButton({ source, initialAnswer = '', label = 'Create
   return <span data-recall-ui className="inline-block max-w-full" onKeyDown={(e) => e.stopPropagation()}>
     <button type="button" disabled={disabled || pending} onMouseDown={(e) => e.preventDefault()} onClick={() => start(async () => {
       setError(''); try { const snapshot = prepareSource ? prepareSource() : source; if (beforeCreate && !await beforeCreate()) { setError('Save or recover the source document first.'); return; } setCapturedSource(snapshot); setOpen(true); }
-      catch { setError('Could not save the source. Try again.'); }
+      catch (error) { setError(error instanceof Error ? error.message : 'Could not prepare the source. Try again.'); }
     })} className="cursor-pointer rounded-lg border border-accent/40 bg-accent/10 px-2.5 py-1.5 text-xs text-accent hover:bg-accent/20 disabled:opacity-40">{pending ? 'Preparing…' : label}</button>
     {error && <span role="alert" className="ml-2 text-xs text-rose-300">{error}</span>}
     {open && createPortal(<RecallCreateDialog source={capturedSource} initialAnswer={initialAnswer} onClose={() => setOpen(false)} />, document.body)}
@@ -39,6 +40,7 @@ function RecallCreateDialog({ source, initialAnswer, onClose }: { source: Recall
   return <dialog data-recall-ui ref={dialog} aria-label="Create recall question" onCancel={(e) => { e.preventDefault(); if (!pending) onClose(); }} onClick={(e) => { if (e.target === e.currentTarget && !pending) onClose(); }} className="fixed inset-0 m-auto max-h-[90dvh] w-[min(850px,94vw)] max-w-none overflow-auto rounded-xl border border-panel-border bg-panel p-5 text-slate-200 shadow-xl backdrop:bg-black/70">
     <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); start(async () => { setError(''); try { const result = await createRecallCard({ id: id.current, question, answer, source, deck, tags: tagsFromText(tags), mode, presentation: { format: 'markdown', cloze: null } }); if (!result.ok) setError(result.error); else { recallChanged(); onClose(); } } catch { setError('Could not save. Your text is retained; try again.'); } }); }}>
       <h2 className="text-lg font-semibold text-white">Create recall question</h2><p className="text-xs text-muted">Write a focused question you can answer from memory. The answer starts hidden during review.</p>
+      {recallSourcePosition(source) && <div className="rounded-lg border border-accent/30 bg-accent/10 px-3 py-2 text-xs text-slate-200"><p className="font-medium text-accent">{recallSourcePosition(source)}</p><p className="mt-1 text-muted">{source.seconds !== undefined && source.seconds !== null ? 'This exact video moment is attached to the card. During review, use Watch from to return here. Write your own question and answer below.' : 'This PDF page is attached to the card.'}</p></div>}
       <RecallDeckFields deck={deck} tags={tags} onDeck={setDeck} onTags={setTags} source={source} suggest />
       <label className="block text-xs text-muted">Card type <select aria-label="Card type" value={mode} disabled={pending} onChange={(e) => setMode(e.target.value as RecallMode)} className={field}><option value="basic">Basic (front → back)</option><option value="reversed">Basic + reversed (two cards)</option><option value="cloze">Cloze deletion (hide words)</option></select></label>
       <div className="space-y-1"><p className="text-xs text-muted">{mode === 'cloze' ? 'Text with cloze deletions' : 'Front / question'}</p><JournalRichText label="Card front" value={question} onChange={(text) => { setQuestion(text); if (mode === 'basic' && clozeNumbers(text).length) setMode('cloze'); }} recallTools autoFocus /></div>
@@ -47,7 +49,7 @@ function RecallCreateDialog({ source, initialAnswer, onClose }: { source: Recall
       {mode === 'cloze' && <><p className="text-xs text-muted">Select words and click Cloze, or type {'{{c1::answer::optional hint}}'}. Reuse a number to hide several words together. Each number has its own schedule. Edit each generated card separately.</p><details><summary className="cursor-pointer text-xs text-accent">Preview {clozeNumbers(question).length} cloze cards</summary>{clozeNumbers(question).map((cloze) => <div key={cloze} className="my-2 rounded border border-panel-border p-3"><span className="text-xs text-muted">c{cloze}</span><RecallContent value={recallSides({ question, answer, presentation: { format: 'markdown', cloze } }).front} format="markdown" /></div>)}</details></>}
 
       {initialAnswer.length > 16000 && <p className="text-xs text-amber-200">The selected passage was shortened to 16,000 characters. Edit it into a concise answer.</p>}
-      <p className="text-xs text-muted">Linked to this source. New cards are available in Review immediately.</p>
+      <p className="text-xs text-muted">{source.studyUnitId || source.noteId ? 'Linked to this source. ' : ''}New cards are available in Review immediately.</p>
       {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
       <div className="flex gap-2"><button type="submit" disabled={pending} className="rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-white disabled:opacity-40">{pending ? 'Saving…' : 'Save recall card'}</button><button type="button" disabled={pending} onClick={onClose} className="rounded-lg border border-panel-border px-3 py-2 text-xs text-muted disabled:opacity-40">Cancel</button></div>
     </form>

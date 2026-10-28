@@ -15,7 +15,9 @@ we do not implement a new memory model. Coding-problem scheduling is unchanged.
 - In PDFs, selected text can create a question directly from the reader toolbar.
   Saved highlights/annotations/bookmarks have the same action in Study context.
 - YouTube sources have **Recall this moment**, capturing the current timestamp
-  and playlist video ID when clicked.
+  and playlist video ID when clicked. The dialog shows the captured timestamp;
+  saved cards show **Watch from mm:ss**, which opens the material at that moment.
+  Capture waits until the player has a valid video and timestamp.
 - **Recall cards for this note/topic** lists associated cards with answer reveal,
   editing, suspension/resumption, deletion, and a link to Review. Study topic
   lists include its materials. Review also offers **Manage all recall cards**,
@@ -156,3 +158,20 @@ image backup/restoration:
 ```
 npm run test:knowledge-db -- tests/recall-rich-db.test.ts tests/recall-text-db.test.ts tests/recall-db.test.ts
 ```
+
+### Video source playback
+
+Recall source links to the currently mounted material dispatch a cancelable
+`study-video-seek` event. The matching unit's player handles it in place, reveals
+the source pane, seeks, and starts playback. Repeated clicks work even when the
+URL would be identical. Other units/materials keep normal navigation with `t`
+and `video` query parameters. Explicit timestamp navigation requests playback;
+ordinary saved-position restoration retains the non-autoplay intent.
+
+`lib/study-video-playback.ts` queues the latest target until the iframe's onReady
+event. Same-video jumps use seekTo + playVideo; different playlist videos use
+loadVideoById with startSeconds. Ordinary restoration can cue the video instead.
+If YouTube reports autoplay blocked, a user-triggered Play from saved timestamp
+button retries the requested target. Position autosaves do not re-cue or rewind
+the player. Tests cover readiness races, repeated jumps, playlist video changes,
+and disposal.

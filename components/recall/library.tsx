@@ -5,6 +5,8 @@ import { deleteRecallCard, editRecallCard, loadRecallCards } from '@/app/recall/
 import type { RecallCard } from '@/lib/recall';
 import { RecallDeckFields, RecallDeckSelect, tagsFromText } from './decks';
 import dynamic from 'next/dynamic';
+import { RecallSourceLink } from './source-link';
+import { recallSourcePosition } from '@/lib/recall-source-label';
 import { plainToMarkdown } from '@/lib/recall-presentation';
 import { clozeNumbers, recallSides } from '@/lib/recall-presentation';
 const RecallContent = dynamic(() => import('./content').then((m) => m.RecallContent));
@@ -31,10 +33,10 @@ function Cards({ noteId, studyResourceId }: { noteId?: string; studyResourceId?:
     {cards.map((card) => <article key={card.id} className="space-y-2 rounded-lg border border-panel-border p-3">
       {editing === card.id ? <EditCard key={`${card.id}:${card.version}`} card={card} onDone={() => { setEditing(null); recallChanged(); }} /> : <>
         <div className="text-sm text-slate-200"><RecallContent value={recallSides(card).front} format={card.presentation.format} /></div>
-        <p className="text-[10px] text-muted">{card.suspended ? 'Suspended' : `Due ${new Date(card.schedule.due).toLocaleString()}`} · {card.schedule.reps} reviews · {card.deck}</p>
+        <p className="text-[10px] text-muted">{card.suspended ? 'Suspended' : `Due ${new Date(card.schedule.due).toLocaleString()}`} · {card.schedule.reps} reviews · {card.deck}{recallSourcePosition(card.source) && ` · ${recallSourcePosition(card.source)}`}</p>
         {!!card.tags.length && <p className="text-[11px] text-accent">{card.tags.map((t) => `#${t}`).join(' ')}</p>}
         <details><summary className="cursor-pointer text-xs text-accent">Show answer</summary><div className="mt-2 text-sm text-slate-300"><RecallContent value={recallSides(card).back} format={card.presentation.format} /></div></details>
-        <div className="flex flex-wrap gap-2"><button className={button} onClick={() => setEditing(card.id)}>Edit</button><button className={button} disabled={pending} onClick={() => start(async () => { try { const r = await editRecallCard({ id: card.id, version: card.version, question: card.question, answer: card.answer, suspended: !card.suspended }); if (r.ok) recallChanged(); else setError(r.error); } catch { setError('Could not update the card.'); } })}>{card.suspended ? 'Resume reviews' : 'Suspend'}</button><button className={`${button} text-rose-300`} disabled={pending} onClick={() => { if (confirm('Delete this recall card and its review history?')) start(async () => { try { const r = await deleteRecallCard(card.id); if (r.ok) recallChanged(); else setError(r.error); } catch { setError('Could not remove the card.'); } }); }}>Delete</button>{card.sourceHref && <Link className={button} href={card.sourceHref}>Source ↗</Link>}</div>
+        <div className="flex flex-wrap gap-2"><button className={button} onClick={() => setEditing(card.id)}>Edit</button><button className={button} disabled={pending} onClick={() => start(async () => { try { const r = await editRecallCard({ id: card.id, version: card.version, question: card.question, answer: card.answer, suspended: !card.suspended }); if (r.ok) recallChanged(); else setError(r.error); } catch { setError('Could not update the card.'); } })}>{card.suspended ? 'Resume reviews' : 'Suspend'}</button><button className={`${button} text-rose-300`} disabled={pending} onClick={() => { if (confirm('Delete this recall card and its review history?')) start(async () => { try { const r = await deleteRecallCard(card.id); if (r.ok) recallChanged(); else setError(r.error); } catch { setError('Could not remove the card.'); } }); }}>Delete</button>{card.sourceHref && <RecallSourceLink card={card} className={button} />}</div>
       </>}
     </article>)}
     {cards.length === 500 && <p className="text-xs text-muted">Showing the first 500 cards for this source.</p>}

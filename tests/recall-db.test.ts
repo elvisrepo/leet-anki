@@ -36,7 +36,10 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('Recall cards in an isolated
       const [lesson] = await listStudyUnits(video.id);
       const videoCardId = crypto.randomUUID(); ownCards.push(videoCardId);
       expect((await createRecallCard({ ...entry, id: videoCardId, source: { studyUnitId: lesson.id, seconds: 42, videoId: 'dQw4w9WgXcQ' } })).ok).toBe(true);
-      expect((await loadRecallCards({ studyResourceId: video.id }))[0].sourceHref).toContain('t=42');
+      const videoCard = (await loadRecallCards({ studyResourceId: video.id }))[0];
+      expect(videoCard.sourceHref).toContain('t=42');
+      expect(videoCard.sourceHref).toContain('video=dQw4w9WgXcQ');
+      expect(videoCard.source).toMatchObject({ seconds: 42, videoId: 'dQw4w9WgXcQ' });
       const request = { id: crypto.randomUUID(), cardId: id, version: 0, rating: 'good' as const };
       const [first, duplicate] = await Promise.all([gradeRecallCard(request), gradeRecallCard(request)]);
       expect(first.ok).toBe(true); expect(duplicate).toEqual(first);

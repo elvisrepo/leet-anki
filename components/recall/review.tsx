@@ -5,6 +5,8 @@ import { RECALL_RATINGS, type RecallCard, type RecallRating } from '@/lib/recall
 import { RecallTransfer } from './transfer';
 import { RecallDeckSelect } from './decks';
 import { RecallLibrary } from './library';
+import { RecallSourceLink } from './source-link';
+import { recallSourcePosition } from '@/lib/recall-source-label';
 import { recallSides } from '@/lib/recall-presentation';
 import { RecallContent } from './content';
 import { recallChanged } from './events';
@@ -48,13 +50,13 @@ function RecallSession() {
     {last && <p role="status" className="text-xs text-emerald-300">{last}</p>}
     {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
     {card ? <article key={card.id} className="space-y-4 rounded-xl border border-panel-border p-4 sm:p-5">
-      <p className="text-[11px] text-muted">{card.deck} · {card.sourceTitle}</p><div className="text-lg text-white"><RecallContent value={recallSides(card).front} format={card.presentation.format} /></div>
+      <p className="text-[11px] text-muted">{card.deck} · {card.sourceTitle}{recallSourcePosition(card.source) && ` · ${recallSourcePosition(card.source)}`}</p><div className="text-lg text-white"><RecallContent value={recallSides(card).front} format={card.presentation.format} /></div>
       {!revealed ? <button disabled={busy} type="button" onClick={() => setRevealed(true)} className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white">Reveal answer</button> : <>
         <div aria-label="Recall answer" className="whitespace-pre-wrap break-words rounded-lg bg-background p-4 text-sm leading-relaxed text-slate-200"><RecallContent value={recallSides(card).back} format={card.presentation.format} /></div>
         <p className="text-xs text-muted">How well did you recall the answer before revealing it?</p>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{RECALL_RATINGS.map((rating) => <button key={rating} disabled={busy} onClick={() => void rate(rating)} className="rounded-lg border border-panel-border px-3 py-2 text-left text-sm text-slate-200 hover:border-accent hover:bg-accent/10 disabled:opacity-40"><span className="block font-semibold">{labels[rating][0]}</span><span className="text-[10px] text-muted">{labels[rating][1]}</span></button>)}</div>
       </>}
-      {card.sourceHref ? <a href={card.sourceHref} target="_blank" rel="noreferrer" className="inline-block text-xs text-accent underline">Open source ↗</a> : <p className="text-xs text-muted">{['Standalone recall card', 'Imported card'].includes(card.sourceTitle) ? 'No source link attached.' : 'Original source is unavailable. Your saved question and answer are retained.'}</p>}
+      {card.sourceHref ? <RecallSourceLink card={card} newTab className="inline-block text-xs text-accent underline" /> : <p className="text-xs text-muted">{['Standalone recall card', 'Imported card'].includes(card.sourceTitle) ? 'No source link attached.' : 'Original source is unavailable. Your saved question and answer are retained.'}</p>}
     </article> : loaded && <p className="text-sm text-muted">No more cards are due right now. Learning cards rated Again or Hard may return soon—refresh when you are ready.</p>}
     <p className="text-[10px] text-muted">FSRS schedules these cards independently of coding reviews. Each batch contains up to 100 due cards.</p>
   </div>;
