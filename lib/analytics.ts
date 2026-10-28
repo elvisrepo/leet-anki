@@ -8,6 +8,17 @@ export interface AnalyticsRow extends CalendarAttemptRow {
   difficulty: Difficulty;
 }
 
+export interface SolvedHistoryRow { problemId: number; studyDate: DateStr; difficulty: Difficulty }
+
+export function practiceOutcomeCounts(rows: AnalyticsRow[]) {
+  const ranks = { fail: 0, solution: 1, hints: 2, independent: 3 };
+  const best = new Map<number, AnalyticsRow['outcome']>();
+  for (const row of rows) { const previous = best.get(row.problemId); if (!previous || ranks[row.outcome] > ranks[previous]) best.set(row.problemId, row.outcome); }
+  const result = { practiced: best.size, independent: 0, hints: 0, solution: 0, fail: 0 };
+  for (const outcome of best.values()) result[outcome]++;
+  return result;
+}
+
 export interface WeekBucket {
   weekStart: DateStr;
   label: string;
@@ -94,6 +105,7 @@ export function weeklyReviews(rows: AnalyticsRow[], today: DateStr, weeks = 12):
 
   const index = new Map(buckets.map((b, i) => [b.weekStart, i]));
   for (const row of rows) {
+    if (row.studyDate > today) continue;
     const idx = index.get(mondayOf(row.studyDate));
     if (idx !== undefined) buckets[idx].count += 1;
   }
@@ -109,9 +121,13 @@ export function cumulativeSolvedByDifficulty(
   today: DateStr,
   weeks = 26,
 ): SolvedPoint[] {
+  return cumulativeSolvedHistory(rows.filter((row) => row.outcome === 'independent'), today, weeks);
+}
+
+export function cumulativeSolvedHistory(rows: SolvedHistoryRow[], today: DateStr, weeks = 26): SolvedPoint[] {
   const firstSolved = new Map<number, { date: DateStr; difficulty: Difficulty }>();
   for (const row of rows) {
-    if (row.outcome !== 'independent') continue;
+    if (row.studyDate > today) continue;
     const existing = firstSolved.get(row.problemId);
     if (!existing || row.studyDate < existing.date) {
       firstSolved.set(row.problemId, { date: row.studyDate, difficulty: row.difficulty });
@@ -127,7 +143,7 @@ export function cumulativeSolvedByDifficulty(
   const points: SolvedPoint[] = [];
 
   for (let i = weeks - 1; i >= 0; i -= 1) {
-    const end = addDaysStr(addDaysStr(currentWeek, -7 * i), 6);
+    const end = i === 0 ? today : addDaysStr(addDaysStr(currentWeek, -7 * i), 6);
     while (cursor < solved.length && solved[cursor].date <= end) {
       const d = solved[cursor].difficulty;
       if (d === 'easy') easy += 1;
@@ -142,12 +158,14 @@ export function cumulativeSolvedByDifficulty(
 
 /** Number of problems due-and-not-cleared per day over the last `days` days. */
 export function overdueBacklogSeries(rows: AnalyticsRow[], today: DateStr, days = 60): BacklogPoint[] {
-  const intervals = computeOutstandingIntervals(rows);
+  const intervals = computeOutstandingIntervals(rows.filter((row) => row.studyDate <= today));
   const from = addDaysStr(today, -(days - 1));
 
   const delta = new Map<DateStr, number>();
   for (const iv of intervals) {
-    delta.set(iv.due, (delta.get(iv.due) ?? 0) + 1);
+    const overdueOn = addDaysStr(iv.due, 1);
+    if (iv.clearedOn && iv.clearedOn <= overdueOn) continue;
+    delta.set(overdueOn, (delta.get(overdueOn) ?? 0) + 1);
     if (iv.clearedOn) delta.set(iv.clearedOn, (delta.get(iv.clearedOn) ?? 0) - 1);
   }
 
@@ -161,4 +179,25 @@ export function overdueBacklogSeries(rows: AnalyticsRow[], today: DateStr, days 
     cursor = addDaysStr(cursor, 1);
   }
   return series;
+}
+
+export interface AnalyticsProblemProgress {
+  id: number; slug: string; title: string; difficulty: Difficulty;
+  status: MasteryStatus; independentlySolved: boolean; nextReviewDate: DateStr | null;
+}
+export interface AnalyticsPracticeProblem extends AnalyticsProblemProgress {
+  bestOutcome: AnalyticsRow['outcome'] | null; lastStudyDate: DateStr | null; loggedAttempts: number;
+}
+/** The same problem rows drive both the counts and their clickable breakdowns. */
+export function analyticsPracticeProblems(progress: AnalyticsProblemProgress[], attempts: AnalyticsRow[]): AnalyticsPracticeProblem[] {
+  const history = new Map<number, { best: AnalyticsRow['outcome']; last: DateStr; count: number }>();
+  const rank = { fail: 0, solution: 1, hints: 2, independent: 3 };
+  for (const row of attempts) {
+    const previous = history.get(row.problemId);
+    history.set(row.problemId, { best: previous && rank[previous.best] > rank[row.outcome] ? previous.best : row.outcome, last: previous && previous.last > row.studyDate ? previous.last : row.studyDate, count: (previous?.count ?? 0) + 1 });
+  }
+  return progress.filter((row) => row.status !== 'not_started' || row.independentlySolved || history.has(row.id)).map((row) => {
+    const log = history.get(row.id);
+    return { ...row, bestOutcome: row.independentlySolved ? 'independent' as const : log?.best ?? null, lastStudyDate: log?.last ?? null, loggedAttempts: log?.count ?? 0 };
+  }).sort((a, b) => (b.lastStudyDate ?? '').localeCompare(a.lastStudyDate ?? '') || a.title.localeCompare(b.title));
 }

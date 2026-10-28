@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ProblemListSlug } from '../lib/problem-lists';
 
 // Fixtures use their own lists/problems. No existing user progress is changed.
-describe.skipIf(!process.env.DATABASE_URL)('shared problem lists', () => {
+describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('shared problem lists', () => {
   it('shares progress, scopes topic completion/recommendations, and keeps due reviews global', async () => {
     const { db } = await import('../lib/db/client');
     const { problems, problemLists, problemListMemberships, progress, topics } = await import('../lib/db/schema');
@@ -12,7 +12,8 @@ describe.skipIf(!process.env.DATABASE_URL)('shared problem lists', () => {
     const a = `test-a-${suffix}` as ProblemListSlug;
     const b = `test-b-${suffix}` as ProblemListSlug;
     const today = '2026-10-23';
-    const [topic] = await db.select().from(topics).where(eq(topics.slug, 'arrays-hashing'));
+    const [existingTopic] = await db.select().from(topics).where(eq(topics.slug, 'arrays-hashing'));
+    const topic = existingTopic ?? (await db.insert(topics).values({ slug: 'arrays-hashing', name: 'Arrays & Hashing', sortOrder: 1 }).returning())[0];
     const listRows = await db.insert(problemLists).values([
       { slug: a, name: 'Fixture A' }, { slug: b, name: 'Fixture B' },
     ]).returning();
@@ -22,7 +23,7 @@ describe.skipIf(!process.env.DATABASE_URL)('shared problem lists', () => {
         .where(eq(problems.topicId, topic.id)).orderBy((await import('drizzle-orm')).desc(problems.orderInTopic)).limit(1);
       const fixtures = await db.insert(problems).values(['shared', 'only-a', 'only-b'].map((name, i) => ({
         slug: `${name}-${suffix}`, title: name, difficulty: 'easy' as const,
-        topicId: topic.id, orderInTopic: highest.order + i + 1, leetcodeUrl: '',
+        topicId: topic.id, orderInTopic: (highest?.order ?? 0) + i + 1, leetcodeUrl: '',
       }))).returning();
       ids.push(...fixtures.map((p) => p.id));
       const [shared, onlyA, onlyB] = fixtures;
@@ -59,6 +60,7 @@ describe.skipIf(!process.env.DATABASE_URL)('shared problem lists', () => {
     } finally {
       if (ids.length) await db.delete(problems).where(inArray(problems.id, ids));
       await db.delete(problemLists).where(inArray(problemLists.id, listRows.map((row) => row.id)));
+      if (!existingTopic) await db.delete(topics).where(eq(topics.id, topic.id));
     }
   });
 });

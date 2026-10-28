@@ -1,7 +1,12 @@
+import { cookies } from 'next/headers';
+import { ProblemListSelector } from '@/components/problem-list-selector';
+import { LIST_COOKIE, resolveProblemList, PROBLEM_LISTS } from '@/lib/problem-lists';
 import { BacklogChart, PatternMasteryBars, ReviewsChart, SolvedChart } from '@/components/charts';
+import { AnalyticsPracticeBreakdown } from '@/components/analytics-practice-breakdown';
 import { Card, CardTitle } from '@/components/ui';
 import {
-  cumulativeSolvedByDifficulty,
+  cumulativeSolvedHistory,
+  analyticsPracticeProblems,
   overdueBacklogSeries,
   patternMastery,
   weeklyReviews,
@@ -9,6 +14,9 @@ import {
 import { todayInTz } from '@/lib/dates';
 import {
   getAnalyticsRows,
+  getAnalyticsProblemProgress,
+  getAnalyticsSolvedRows,
+  getProblemListSummaries,
   getDashboardSummary,
   getPatternMasteryRows,
   getSettings,
@@ -17,18 +25,28 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-export default async function AnalyticsPage() {
+export const metadata = { title: 'Analytics' };
+
+export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<{ list?: string }> }) {
+  const search = await searchParams;
+  const list = resolveProblemList(search.list, (await cookies()).get(LIST_COOKIE)?.value);
+  const listName = PROBLEM_LISTS.find((item) => item.slug === list)!.name;
   const appSettings = await getSettings();
   const today = todayInTz(appSettings.timezone);
-  const [rows, topics, summary, masteryRows] = await Promise.all([
-    getAnalyticsRows(),
-    getTopicSummaries(today),
-    getDashboardSummary(today),
-    getPatternMasteryRows(),
+  const [attemptRows, topics, summary, masteryRows, solvedHistory, listOptions, problemProgress] = await Promise.all([
+    getAnalyticsRows(list, 'dsa'),
+    getTopicSummaries(today, list, 'dsa'),
+    getDashboardSummary(today, list, 'dsa'),
+    getPatternMasteryRows(list, 'dsa'),
+    getAnalyticsSolvedRows(appSettings.timezone, list, 'dsa'),
+    getProblemListSummaries(),
+    getAnalyticsProblemProgress(list, 'dsa'),
   ]);
 
+  const rows = attemptRows.filter((row) => row.studyDate <= today);
+  const practiceProblems = analyticsPracticeProblems(problemProgress, rows);
   const weeks = weeklyReviews(rows, today, 12);
-  const solved = cumulativeSolvedByDifficulty(rows, today, 26);
+  const solved = cumulativeSolvedHistory(solvedHistory, today, 26);
   const backlog = overdueBacklogSeries(rows, today, 60);
   const mastery = patternMastery(masteryRows);
 
@@ -42,9 +60,11 @@ export default async function AnalyticsPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight text-white">Analytics</h1>
-        <p className="text-sm text-muted">Derived entirely from your attempt log · {today}</p>
+        <p className="text-sm text-muted">Coding problem progress and attempt history · {listName} · {today}</p>
       </div>
 
+      <div className="max-w-sm"><ProblemListSelector value={list} options={listOptions} /></div>
+      <AnalyticsPracticeBreakdown key={list} problems={practiceProblems} today={today} />
       {rows.length === 0 && (
         <Card>
           <p className="text-sm text-muted">
@@ -55,12 +75,14 @@ export default async function AnalyticsPage() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card className="lg:col-span-2">
-          <CardTitle>Solved over time</CardTitle>
+          <CardTitle>Independently solved over time</CardTitle>
+          <p className="mb-3 text-xs text-muted">First independent solve per problem · through today</p>
           <SolvedChart points={solved} />
         </Card>
 
         <Card>
-          <CardTitle>Reviews per week</CardTitle>
+          <CardTitle>Attempts per week</CardTitle>
+          <p className="mb-3 text-xs text-muted">All logged coding attempts, including first attempts and repeat reviews.</p>
           <ReviewsChart weeks={weeks} />
         </Card>
 
@@ -86,7 +108,7 @@ export default async function AnalyticsPage() {
             </div>
             <div className="ml-auto text-right text-xs text-muted">
               <div className="text-base font-medium text-white">{total}</div>
-              of {summary.totalProblems} solved
+              of {summary.totalProblems} independently solved
             </div>
           </div>
           <div className="mt-4 flex h-3 overflow-hidden rounded-full bg-white/5">
@@ -103,9 +125,9 @@ export default async function AnalyticsPage() {
         </Card>
 
         <Card>
-          <CardTitle>Per-topic completion</CardTitle>
+          <CardTitle>Per-topic independent solves</CardTitle>
           <div className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
-            {topics.map((t) => {
+            {topics.filter((t) => t.total > 0).map((t) => {
               const barPct = t.total > 0 ? (t.solved / t.total) * 100 : 0;
               return (
                 <div key={t.slug}>

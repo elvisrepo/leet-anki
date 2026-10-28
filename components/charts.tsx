@@ -79,7 +79,7 @@ export function SolvedChart({ points }: { points: SolvedPoint[] }) {
 
   return (
     <div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-48 w-full" role="img" aria-label="Cumulative solved problems">
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-48 w-full" role="img" aria-label="Cumulative independently solved problems">
         {grid(max).map((g) => (
           <g key={g.y}>
             <line x1={PAD} x2={W - PAD} y1={g.y} y2={g.y} stroke="#232a39" strokeWidth="1" />
@@ -121,7 +121,7 @@ export function ReviewsChart({ weeks }: { weeks: WeekBucket[] }) {
 
   return (
     <div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-48 w-full" role="img" aria-label="Reviews per week">
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-48 w-full" role="img" aria-label="Attempts per week">
         {grid(max).map((g) => (
           <line key={g.y} x1={PAD} x2={W - PAD} y1={g.y} y2={g.y} stroke="#232a39" strokeWidth="1" />
         ))}

@@ -224,3 +224,21 @@ export includes uploaded image bytes. Remote image links remain remote. Custom
 Anki templates import as rendered Basic questions/answers; interactive templates,
 image occlusion, audio/video attachments and scheduling synchronization are not
 full-fidelity transfers. See [active recall design](docs/system-design/active-recall.md).
+
+## Coding Analytics
+
+Analytics follows the selected NeetCode 150 / Blind 75 list and excludes System
+Design problems. It separates problems practiced from independently solved
+problems. Hints and viewed solutions count as practice; Independent attempts set
+the canonical solved date. Assisted-outcome counts group each problem by its
+strongest logged outcome, without counting repeat attempts as new problems.
+Click a headline count to inspect its searchable problem list, logged attempt
+counts, last practice dates, review due dates, and links back to practice.
+Canonical independent progress stays in the independent group even when detailed
+attempt history was omitted from a restore.
+
+The solved history uses canonical progress dates in the configured timezone,
+including restored progress without attempt logs. Weekly activity counts all
+coding attempts, not only repeat reviews. Charts stop at today; a problem becomes
+overdue the day after its review due date. Historical backlog is reconstructed
+from attempts, so missing imported attempt history cannot be reconstructed.

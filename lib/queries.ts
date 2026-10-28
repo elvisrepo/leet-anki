@@ -9,7 +9,7 @@ import { flushKnowledgeIndex } from './knowledge-index';
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lt, sql, type SQL } from 'drizzle-orm';
 import type { DateStr } from './dates';
 import { computeCalendarMonth, type CalendarDayAttempt, type CalendarPayload } from './calendar';
-import type { AnalyticsRow, PatternMasteryRow } from './analytics';
+import type { AnalyticsRow, PatternMasteryRow, SolvedHistoryRow, AnalyticsProblemProgress } from './analytics';
 import type { ExportAttemptAudio, ExportPayload, ExportProgressRow } from './backup';
 import { sceneHasElements, type DesignReferenceImage, type DesignReview } from './design';
 import { journalPreviewText } from './journal-workspace';
@@ -457,7 +457,7 @@ export async function getTodayQueue(
   };
 }
 
-export async function getAnalyticsRows(): Promise<AnalyticsRow[]> {
+export async function getAnalyticsRows(list?: ProblemListFilter, track?: 'dsa' | 'design'): Promise<AnalyticsRow[]> {
   return db
     .select({
       problemId: attempts.problemId,
@@ -468,10 +468,24 @@ export async function getAnalyticsRows(): Promise<AnalyticsRow[]> {
     })
     .from(attempts)
     .innerJoin(problems, eq(attempts.problemId, problems.id))
+    .where(and(inProblemList(list), track ? eq(problems.track, track) : undefined))
     .orderBy(asc(attempts.problemId), asc(attempts.studyDate), asc(attempts.attemptedAt));
 }
 
-export async function getPatternMasteryRows(): Promise<PatternMasteryRow[]> {
+export async function getAnalyticsProblemProgress(list?: ProblemListFilter, track?: 'dsa' | 'design'): Promise<AnalyticsProblemProgress[]> {
+  return db.select({ id: problems.id, slug: problems.slug, title: problems.title, difficulty: problems.difficulty, status: progress.status, independentlySolved: sql<boolean>`${progress.solvedAt} is not null`, nextReviewDate: progress.nextReviewDate })
+    .from(problems).innerJoin(progress, eq(progress.problemId, problems.id))
+    .where(and(inProblemList(list), track ? eq(problems.track, track) : undefined));
+}
+
+/** Canonical first-independent-solve dates, including restored progress without attempt history. */
+export async function getAnalyticsSolvedRows(timezone: string, list?: ProblemListFilter, track?: 'dsa' | 'design'): Promise<SolvedHistoryRow[]> {
+  return db.select({ problemId: problems.id, difficulty: problems.difficulty, studyDate: sql<DateStr>`to_char(timezone(${timezone}, ${progress.solvedAt}), 'YYYY-MM-DD')` })
+    .from(progress).innerJoin(problems, eq(progress.problemId, problems.id))
+    .where(and(isNotNull(progress.solvedAt), inProblemList(list), track ? eq(problems.track, track) : undefined));
+}
+
+export async function getPatternMasteryRows(list?: ProblemListFilter, track?: 'dsa' | 'design'): Promise<PatternMasteryRow[]> {
   const rows = await db
     .select({
       patternTags: problems.patternTags,
@@ -479,7 +493,8 @@ export async function getPatternMasteryRows(): Promise<PatternMasteryRow[]> {
       successStreak: progress.successStreak,
     })
     .from(problems)
-    .leftJoin(progress, eq(progress.problemId, problems.id));
+    .leftJoin(progress, eq(progress.problemId, problems.id))
+    .where(and(inProblemList(list), track ? eq(problems.track, track) : undefined));
 
   return rows.map((r) => ({
     patternTags: r.patternTags,
@@ -926,7 +941,8 @@ export interface DashboardSummary {
   bestStreak: number;
 }
 
-export async function getDashboardSummary(today: DateStr, list?: ProblemListFilter): Promise<DashboardSummary> {
+export async function getDashboardSummary(today: DateStr, list?: ProblemListFilter, track?: 'dsa' | 'design'): Promise<DashboardSummary> {
+  const scope = and(inProblemList(list), track ? eq(problems.track, track) : undefined);
   const [diffCounts] = await db
     .select({
       easy: sql<number>`count(case when ${problems.difficulty} = 'easy' and ${progress.solvedAt} is not null then 1 end)::int`,
@@ -939,7 +955,7 @@ export async function getDashboardSummary(today: DateStr, list?: ProblemListFilt
     })
     .from(problems)
     .leftJoin(progress, eq(progress.problemId, problems.id))
-    .where(inProblemList(list));
+    .where(scope);
 
   const [statusCounts] = await db
     .select({
@@ -949,7 +965,7 @@ export async function getDashboardSummary(today: DateStr, list?: ProblemListFilt
       dueToday: sql<number>`count(case when ${progress.nextReviewDate} <= ${today}::date then 1 end)::int`,
       overdue: sql<number>`count(case when ${progress.nextReviewDate} < ${today}::date then 1 end)::int`,
     })
-    .from(progress);
+    .from(problems).leftJoin(progress, eq(progress.problemId, problems.id)).where(scope);
 
   const dateRows = await db.selectDistinct({ d: attempts.studyDate }).from(attempts);
   const streaks = computeStreaks(

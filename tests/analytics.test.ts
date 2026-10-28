@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   cumulativeSolvedByDifficulty,
+  cumulativeSolvedHistory,
+  practiceOutcomeCounts,
+  analyticsPracticeProblems,
   mondayOf,
   overdueBacklogSeries,
   patternMastery,
@@ -55,7 +58,7 @@ describe('weeklyReviews', () => {
       row(4, '2026-09-01', 'solution'), // outside window
     ];
     const weeks = weeklyReviews(rows, today, 4);
-    expect(weeks.map((w) => w.count)).toEqual([0, 1, 0, 3]);
+    expect(weeks.map((w) => w.count)).toEqual([0, 1, 0, 2]);
   });
 });
 
@@ -69,7 +72,7 @@ describe('cumulativeSolvedByDifficulty', () => {
       row(1, '2026-10-16', 'independent', 'easy'), // repeat — not double-counted
     ];
     const points = cumulativeSolvedByDifficulty(rows, today, 2);
-    expect(points.at(-1)).toEqual({ date: '2026-10-18', easy: 1, medium: 0, hard: 0, total: 1 });
+    expect(points.at(-1)).toEqual({ date: '2026-10-16', easy: 1, medium: 0, hard: 0, total: 1 });
   });
 
   it('splits by difficulty and grows cumulatively', () => {
@@ -80,7 +83,7 @@ describe('cumulativeSolvedByDifficulty', () => {
     ];
     const points = cumulativeSolvedByDifficulty(rows, today, 3);
     expect(points.map((p) => p.total)).toEqual([1, 2, 3]);
-    expect(points.at(-1)).toEqual({ date: '2026-10-18', easy: 2, medium: 0, hard: 1, total: 3 });
+    expect(points.at(-1)).toEqual({ date: '2026-10-16', easy: 2, medium: 0, hard: 1, total: 3 });
   });
 
   it('is all zeroes with no data', () => {
@@ -100,7 +103,8 @@ describe('overdueBacklogSeries', () => {
     const series = overdueBacklogSeries(rows, today, 10);
     const at = (d: string) => series.find((p) => p.date === d)?.count;
     expect(at('2026-10-10')).toBe(0);
-    expect(at('2026-10-11')).toBe(1);
+    expect(at('2026-10-11')).toBe(0);
+    expect(at('2026-10-12')).toBe(1);
     expect(at('2026-10-13')).toBe(1);
     expect(at('2026-10-14')).toBe(0);
     expect(at('2026-10-16')).toBe(0);
@@ -109,15 +113,16 @@ describe('overdueBacklogSeries', () => {
   it('never clears when a problem is left hanging', () => {
     const rows = [row(1, '2026-10-10', 'solution')]; // due 10-11, never cleared
     const series = overdueBacklogSeries(rows, today, 10);
-    expect(series.find((p) => p.date === '2026-10-11')?.count).toBe(1);
+    expect(series.find((p) => p.date === '2026-10-11')?.count).toBe(0);
     expect(series.at(-1)?.count).toBe(1);
   });
 
   it('counts multiple problems independently', () => {
     const rows = [row(1, '2026-10-10', 'fail'), row(2, '2026-10-11', 'fail')]; // due 10-11, 10-12
     const series = overdueBacklogSeries(rows, today, 10);
-    expect(series.find((p) => p.date === '2026-10-11')?.count).toBe(1);
-    expect(series.find((p) => p.date === '2026-10-12')?.count).toBe(2);
+    expect(series.find((p) => p.date === '2026-10-11')?.count).toBe(0);
+    expect(series.find((p) => p.date === '2026-10-12')?.count).toBe(1);
+    expect(series.find((p) => p.date === '2026-10-13')?.count).toBe(2);
     expect(series.at(-1)?.count).toBe(2);
   });
 
@@ -183,5 +188,36 @@ describe('patternMastery', () => {
       row(['mid'], 'solved', 3),
     ]);
     expect(result.map((r) => r.tag)).toEqual(['high', 'mid', 'low']);
+  });
+});
+
+describe('analytics metric definitions', () => {
+  it('separates unique practiced problems from independent solves and assisted outcomes', () => {
+    expect(practiceOutcomeCounts([row(1,'2026-10-20','independent'),row(1,'2026-10-21','independent'),row(2,'2026-10-21','solution'),row(3,'2026-10-21','hints')])).toEqual({practiced:3,independent:1,hints:1,solution:1,fail:0});
+    expect(practiceOutcomeCounts([row(2,'2026-10-20','solution'),row(2,'2026-10-21','hints'),row(2,'2026-10-22','fail')])).toMatchObject({practiced:1,hints:1,solution:0,fail:0});
+  });
+  it('uses canonical solve dates even when restored progress has no attempts, and ends today', () => {
+    const points=cumulativeSolvedHistory([{problemId:1,studyDate:'2025-01-01',difficulty:'easy'},{problemId:2,studyDate:'2026-10-15',difficulty:'hard'},{problemId:3,studyDate:'2026-10-17',difficulty:'easy'}],'2026-10-16',2);
+    expect(points.at(-1)).toEqual({date:'2026-10-16',easy:1,medium:0,hard:1,total:2});
+  });
+  it('does not call a problem overdue when it is due today or cleared on its due date', () => {
+    expect(overdueBacklogSeries([row(1,'2026-10-15','fail')],'2026-10-16',2).at(-1)?.count).toBe(0);
+    expect(overdueBacklogSeries([row(1,'2026-10-14','fail'),row(1,'2026-10-15','independent')],'2026-10-16',3).every(p=>p.count===0)).toBe(true);
+  });
+});
+
+describe('analytics problem drill-down', () => {
+  it('uses one row per practiced problem and keeps restored independent progress in its group', () => {
+    const base = { difficulty: 'easy' as const, status: 'attempted' as const, nextReviewDate: null };
+    const problems = analyticsPracticeProblems([
+      { ...base, id: 1, slug: 'one', title: 'One', independentlySolved: true },
+      { ...base, id: 2, slug: 'two', title: 'Two', independentlySolved: false },
+      { ...base, id: 3, slug: 'three', title: 'Three', independentlySolved: true },
+      { ...base, id: 4, slug: 'four', title: 'Four', independentlySolved: false, status: 'not_started' },
+    ], [row(1, '2026-10-12', 'solution'), row(1, '2026-10-15', 'independent'), row(2, '2026-10-16', 'hints'), row(2, '2026-10-17', 'fail')]);
+    expect(problems.map((problem) => problem.id)).toEqual([2, 1, 3]);
+    expect(problems.filter((problem) => problem.bestOutcome === 'independent')).toHaveLength(2);
+    expect(problems[0]).toMatchObject({ bestOutcome: 'hints', lastStudyDate: '2026-10-17', loggedAttempts: 2 });
+    expect(problems[2]).toMatchObject({ bestOutcome: 'independent', lastStudyDate: null, loggedAttempts: 0 });
   });
 });
