@@ -225,6 +225,27 @@
       "when": 1793136239752,
       "tag": "0031_learning_mistakes",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1793137441566,
+      "tag": "0032_recall_cards",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1793138844300,
+      "tag": "0033_recall_decks",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1793176049854,
+      "tag": "0034_numerous_flatman",
+      "breakpoints": true
     }
   ]
 }

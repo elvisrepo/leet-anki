@@ -13,6 +13,9 @@ import { Markdown, type MarkdownStorage } from 'tiptap-markdown';
 import { cn } from '@/lib/cn';
 import { wikiSuggestion } from '@/lib/wiki-suggestion';
 import { useKnowledge, notifyKnowledgeChanged } from './knowledge-context';
+import { uploadJournalAsset } from '@/app/actions';
+import dynamic from 'next/dynamic';
+const RecallContent = dynamic(() => import('./recall/content').then((m) => m.RecallContent));
 import { KnowledgeMarkdown } from './knowledge-markdown';
 
 const PLACEHOLDER = 'Write what you did, what you learned, what to revisit…';
@@ -80,7 +83,9 @@ function ToolbarButton({
   );
 }
 
-function Toolbar({ editor }: { editor: Editor }) {
+function Toolbar({ editor, recallTools = false }: { editor: Editor; recallTools?: boolean }) {
+  const [uploading, setUploading] = useState(false), [imageError, setImageError] = useState('');
+  const imageInput = useRef<HTMLInputElement>(null);
   const state = useEditorState({
     editor,
     selector: ({ editor }) => ({
@@ -166,6 +171,24 @@ function Toolbar({ editor }: { editor: Editor }) {
         onClick={() => editor.chain().focus().toggleCode().run()}
       />
       <ToolbarButton active={state.link} label="Link" title="Link" onClick={setLink} />
+      {recallTools && <>
+        <ToolbarButton label="Code block" title="Code block" onClick={() => editor.chain().focus().toggleCodeBlock().run()} />
+        <ToolbarButton label="Cloze" title="Hide selected text (cloze)" onClick={() => {
+          const { from, to } = editor.state.selection;
+          const text = editor.state.doc.textBetween(from, to, ' ');
+          const number = Math.max(0, ...[...markdownOf(editor).matchAll(/\{\{c(\d+)::/g)].map((m) => Number(m[1]))) + 1;
+          editor.chain().focus().insertContent({ type: 'text', text: `{{c${Math.min(number, 99)}::${text || 'answer'}}}` }).run();
+        }} />
+        <ToolbarButton label="Math" title="Insert LaTeX formula" onClick={() => { const text = prompt('LaTeX formula (without dollar signs)', 'O(n \\log n)'); if (text) editor.chain().focus().insertContent({ type: 'text', text: `$${text}$` }).run(); }} />
+        <ToolbarButton label={uploading ? 'Uploading…' : 'Image'} title="Upload card image (up to 5 MB)" onClick={() => { if (!uploading) imageInput.current?.click(); }} />
+        <input ref={imageInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" className="hidden" aria-label="Upload card image" onChange={async (event) => {
+          const file = event.target.files?.[0]; event.target.value = ''; if (!file || uploading) return;
+          setUploading(true); setImageError('');
+          try { const data = new FormData(); data.set('file', file); const result = await uploadJournalAsset(data); if (result.ok) editor.chain().focus().setImage({ src: `/api/assets/${result.assetId}`, alt: file.name }).run(); else setImageError(result.error); }
+          catch { setImageError('Image upload failed. Try again.'); } finally { setUploading(false); }
+        }} />
+        {imageError && <span role="alert" className="text-rose-300">{imageError}</span>}
+      </>}
       <ToolbarButton
         label="Clear"
         title="Clear formatting"
@@ -179,10 +202,14 @@ export function JournalRichText({
   value,
   onChange,
   autoFocus = false,
+  recallTools = false,
+  label = 'Text block',
 }: {
   value: string;
   onChange: (value: string) => void;
   autoFocus?: boolean;
+  recallTools?: boolean;
+  label?: string;
 }) {
   const router = useRouter();
   const [linkError, setLinkError] = useState('');
@@ -210,7 +237,7 @@ export function JournalRichText({
       },
       attributes: {
         class: 'journal-prose',
-        'aria-label': 'Text block',
+        'aria-label': label,
         spellcheck: 'true',
       },
     },
@@ -234,18 +261,18 @@ export function JournalRichText({
     <div data-testid="journal-rich-text" className="overflow-hidden rounded-lg border border-panel-border bg-[#0b0d12] focus-within:border-accent">
       <div className="flex flex-wrap items-center gap-1 border-b border-panel-border px-2 py-1 text-[11px]">
         {(['write', 'markdown', 'preview'] as const).map((item) => <button key={item} type="button" aria-pressed={mode === item} onClick={() => switchMode(item)} className={cn('cursor-pointer rounded px-2 py-1 capitalize', mode === item ? 'bg-accent/15 text-accent' : 'text-muted hover:text-white')}>{item}</button>)}
-        <span className="ml-auto text-muted">[[link a note]]</span>
+        <span className="ml-auto text-muted">{recallTools ? 'Markdown · $math$ · {{c1::cloze}}' : '[[link a note]]'}</span>
       </div>
       {linkError && <p role="alert" className="px-3 py-2 text-xs text-rose-300">{linkError}</p>}
       <div hidden={mode !== 'write'}>
-        {editor ? <Toolbar editor={editor} /> : <div className="h-[31px] border-b border-panel-border bg-[#12141a]" />}
+        {editor ? <Toolbar editor={editor} recallTools={recallTools} /> : <div className="h-[31px] border-b border-panel-border bg-[#12141a]" />}
         <EditorContent editor={editor} />
       </div>
       {mode === 'markdown' && <div className="grid min-w-0 grid-cols-1 divide-y divide-panel-border xl:grid-cols-2 xl:divide-x xl:divide-y-0">
         <textarea aria-label="Markdown source" value={value} spellCheck={false} onChange={(event) => onChange(event.target.value)} className="min-h-52 w-full min-w-0 resize-y bg-transparent p-3 font-mono text-sm leading-relaxed text-slate-200 outline-none" />
-        <div aria-label="Markdown live preview" className="journal-prose min-w-0 overflow-x-auto p-3"><KnowledgeMarkdown>{value}</KnowledgeMarkdown></div>
+        <div aria-label="Markdown live preview" className="journal-prose min-w-0 overflow-x-auto p-3">{recallTools ? <RecallContent value={value} format="markdown" /> : <KnowledgeMarkdown>{value}</KnowledgeMarkdown>}</div>
       </div>}
-      {mode === 'preview' && <div className="journal-prose overflow-x-auto p-3"><KnowledgeMarkdown>{value}</KnowledgeMarkdown></div>}
+      {mode === 'preview' && <div className="journal-prose overflow-x-auto p-3">{recallTools ? <RecallContent value={value} format="markdown" /> : <KnowledgeMarkdown>{value}</KnowledgeMarkdown>}</div>}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { exportRecall, restoreRecall } from './recall-storage';
 import { exportMistakes, restoreMistakes } from './mistake-storage';
 import { exportBehavioral, restoreBehavioral } from './behavioral/backup-storage';
 import { exportStudy, prepareStudyRestore, restoreStudy, type StudyPdfSources } from './study-backup-storage';
@@ -613,6 +614,7 @@ export async function getExportPayload(options?: { includeStudyPdfs: boolean }):
   };
 
   return {
+    recall: await exportRecall(),
     mistakes: await exportMistakes(attemptRows.map((row) => row.id)),
     behavioral: await exportBehavioral(),
     study: await exportStudy(options?.includeStudyPdfs ?? true),
@@ -826,7 +828,7 @@ export async function applyImportPayload(payload: ExportPayload, studyPdfSources
     let removedStudyFiles: string[] = [];
     let journalCount = 0;
     let solutionCount = 0;
-    if (payload.journalEntries !== undefined || payload.solutionNotes !== undefined || payload.knowledgeNotes !== undefined || payload.study !== undefined) {
+    if (payload.journalEntries !== undefined || payload.solutionNotes !== undefined || payload.knowledgeNotes !== undefined || payload.study !== undefined || payload.recall !== undefined) {
       if (payload.journalEntries !== undefined) await tx.delete(journalEntries);
       if (payload.solutionNotes !== undefined) await tx.delete(problemSolutionNotes);
       if (payload.knowledgeNotes !== undefined) await tx.delete(knowledgeNotes);
@@ -874,6 +876,7 @@ export async function applyImportPayload(payload: ExportPayload, studyPdfSources
     }
     if (payload.mistakes !== undefined) await restoreMistakes(tx, payload.mistakes, idBySlug, restoredAttemptIds);
     if (staged) removedStudyFiles = await restoreStudy(tx, staged, assetIdMap);
+    if (payload.recall !== undefined) await restoreRecall(tx, payload.recall, assetIdMap);
     if (payload.behavioral) removedFiles.push(...await restoreBehavioral(tx, payload.behavioral, assetIdMap));
     if (payload.knowledgeFolders !== undefined) {
       await tx.delete(knowledgeFolders);

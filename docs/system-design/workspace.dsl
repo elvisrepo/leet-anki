@@ -37,7 +37,7 @@ workspace "LeetAnki" "C4 architecture of the coding practice, spaced repetition,
                 pages = component "Server-rendered pages" "Loads dashboard, problems, solve/design workspaces, review sessions, journal, analytics, and settings data." "React Server Components"
                 actions = component "Study and journal actions" "Validates mutations, logs attempts transactionally, updates progress, saves drafts/boards/notes/journal, and revalidates affected pages." "Next.js Server Actions"
                 api = component "HTTP route handlers" "Queue/calendar JSON, recording upload and byte-range replay, journal assets, export, backup download, and reminder trigger." "Next.js Route Handlers"
-                rules = component "Study rules and rollups" "Outcome ladders or SM-2 scheduling; date/timezone handling, topic completion, streaks, calendar, and analytics calculations." "Pure TypeScript functions"
+                rules = component "Study rules and rollups" "Outcome ladders or SM-2 scheduling for problems; independent ts-fsrs recall-card scheduling; date/timezone handling, topic completion, streaks, calendar, and analytics calculations." "Pure TypeScript functions"
                 persistence = component "Data access and transactions" "Drizzle queries, mutations, and transactions over canonical problem IDs. Membership joins scope lists without duplicating progress. Notes, journals, solutions, and problems share a derived document catalog and reference graph." "Drizzle ORM, postgres-js"
                 content = component "Problem content adapter" "Fetches LeetCode statements and starter snippets, sanitizes HTML, and caches them in PostgreSQL." "GraphQL over HTTPS, sanitize-html"
                 recordingFiles = component "Recording file service" "Streams bounded uploads to disk, resolves recording paths, serves replay files, and removes discarded recordings." "Node.js filesystem and streams"
@@ -75,6 +75,7 @@ workspace "LeetAnki" "C4 architecture of the coding practice, spaced repetition,
                     "Migrations" "drizzle/"
                     "Progress identity" "progress.problem_id is the primary key; lists share the same problem and progress rows."
                     "Behavioral preparation" "behavioral_stories registers normal Notes documents; behavioral_questions and behavioral_story_questions connect prompts and stories; behavioral_attempts preserves question, story snapshots, recording metadata, and manual self-reviews."
+                    "Active recall" "recall_cards stores source-linked Markdown/plain cards, independent reversed/cloze variants, decks/tags, text-import identities, FSRS state, due times, and optimistic versions; image bytes reuse journal_assets; recall_reviews stores idempotent ratings and before/after schedules. Portable backups include both."
                     "Study organization" "study_resources includes topic roots and material topic_id/order/completion; study_units reuses block notes and drafts for the shared topic notebook; source chapters retain progress, annotations, and earlier-note recovery. Materials retain stable IDs when moved."
                     "AI insights storage" "attempt_insights and attempt_insight_artifacts: durable jobs, frozen input snapshots, bounded PNG bytes, review versions/results, and usage. No credentials."
                 }

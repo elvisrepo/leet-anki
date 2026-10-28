@@ -1,3 +1,5 @@
+import { recallAssetReferences } from './recall-assets';
+import { recallBackupSchema, type RecallBackup } from './recall';
 import { mistakeBackupRow, type MistakeBackup } from './mistakes';
 import { z } from 'zod';
 import { validateBehavioralBackup, type BehavioralBackup } from './behavioral/backup';
@@ -99,6 +101,7 @@ export interface ExportJournalAssetRow {
 }
 
 export interface ExportPayload {
+  recall?: RecallBackup;
   mistakes?: MistakeBackup[];
   behavioral?: BehavioralBackup;
   study?: StudyBackup;
@@ -117,6 +120,7 @@ export interface ExportPayload {
 }
 
 export interface ImportSummary {
+  recallCards?: number;
   mistakes?: number;
   studyResources?: number;
   studyUnits?: number;
@@ -416,6 +420,14 @@ export function validateExport(input: unknown, options?: { studyPdfSizes: Record
     }
   }
 
+  if (input.recall !== undefined) {
+    const parsedRecall = recallBackupSchema.safeParse(input.recall);
+    if (!parsedRecall.success) push('recall contains invalid cards, schedules, or review references');
+    else for (const card of parsedRecall.data.cards) if (card.presentation.format === 'markdown') for (const ref of recallAssetReferences(card.question + '\n' + card.answer)) {
+      if (!isRecord(input.journalAssets) || !isRecord(input.journalAssets[String(ref.id)])) push(`recall card ${card.id} references missing image asset ${ref.id}`);
+    }
+  }
+
   if (input.mistakes !== undefined) {
     const parsed = z.array(mistakeBackupRow).max(20000).safeParse(input.mistakes);
     if (!parsed.success) push('mistakes contains invalid learning points');
@@ -450,6 +462,7 @@ export function parseAndValidate(raw: string): ValidationResult {
 
 export function summarize(payload: ExportPayload): ImportSummary {
   return {
+    recallCards: payload.recall?.cards.length,
     mistakes: payload.mistakes?.length,
     studyResources: payload.study?.resources.length,
     studyUnits: payload.study?.units.length,

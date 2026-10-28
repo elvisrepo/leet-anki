@@ -418,3 +418,26 @@ export const learningMistakes = pgTable('learning_mistakes', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   resolvedAt: timestamp('resolved_at', { withTimezone: true }),
 }, (table) => [index('learning_mistakes_problem_idx').on(table.problemId), index('learning_mistakes_attempt_idx').on(table.attemptId), index('learning_mistakes_open_idx').on(table.resolvedAt)]);
+
+export const recallCards = pgTable('recall_cards', {
+  presentation: jsonb('presentation').$type<import('../recall-presentation').RecallPresentation>().notNull().default({ format: 'plain', cloze: null }),
+  deck: text('deck').notNull().default('General'), tags: text('tags').array().notNull().default([]),
+  sourceUrl: text('source_url'), importKey: text('import_key').unique(),
+  id: text('id').primaryKey(), question: text('question').notNull(), answer: text('answer').notNull(),
+  noteId: text('note_id').references(() => knowledgeNotes.id, { onDelete: 'set null' }),
+  studyUnitId: text('study_unit_id').references(() => studyUnits.id, { onDelete: 'set null' }),
+  annotationId: text('annotation_id').references(() => studyAnnotations.id, { onDelete: 'set null' }),
+  blockId: text('block_id'), page: integer('page'), seconds: integer('seconds'), videoId: text('video_id'),
+  sourceTitle: text('source_title').notNull(),
+  schedule: jsonb('schedule').$type<import('../recall').RecallSchedule>().notNull(),
+  dueAt: timestamp('due_at', { withTimezone: true }).notNull(),
+  suspended: boolean('suspended').notNull().default(false), version: integer('version').notNull().default(0),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('recall_cards_deck_idx').on(t.deck), index('recall_cards_due_idx').on(t.suspended, t.dueAt), index('recall_cards_note_idx').on(t.noteId), index('recall_cards_unit_idx').on(t.studyUnitId)]);
+export const recallReviews = pgTable('recall_reviews', {
+  id: text('id').primaryKey(), cardId: text('card_id').notNull().references(() => recallCards.id, { onDelete: 'cascade' }),
+  rating: text('rating').$type<import('../recall').RecallRating>().notNull(), previousVersion: integer('previous_version').notNull(),
+  before: jsonb('before').$type<import('../recall').RecallSchedule>().notNull(), after: jsonb('after').$type<import('../recall').RecallSchedule>().notNull(),
+  reviewedAt: timestamp('reviewed_at', { withTimezone: true }).notNull(),
+}, (t) => [index('recall_reviews_card_idx').on(t.cardId, t.reviewedAt)]);

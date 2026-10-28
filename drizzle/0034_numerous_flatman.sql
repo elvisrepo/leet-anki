@@ -1,0 +1,1 @@
+ALTER TABLE "recall_cards" ADD COLUMN "presentation" jsonb DEFAULT '{"format":"plain","cloze":null}'::jsonb NOT NULL;
