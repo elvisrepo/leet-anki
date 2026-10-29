@@ -2,15 +2,20 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { localAppUrl } from '../desktop/policy.mjs';
+import { readFile, access } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { matchesHost, validBuild, PRODUCTION_URL } from '../desktop/launch-config.mjs';
 const require = createRequire(import.meta.url);
-const appUrl = localAppUrl(process.env.LEETANKI_DESKTOP_URL);
-const url = new URL(appUrl);
+process.chdir(fileURLToPath(new URL('..', import.meta.url)));
 const production = process.argv.includes('--production');
+const appUrl = localAppUrl(process.env.LEETANKI_DESKTOP_URL ?? (production ? PRODUCTION_URL : undefined));
+const url = new URL(appUrl);
+let build;
 let server, desktop, stopping = false;
 async function identify() {
   try {
     const response = await fetch(`${appUrl}/api/desktop/health`, { signal: AbortSignal.timeout(5000), redirect: 'error' });
-    return response.ok && (await response.json()).app === 'leetanki-desktop-host';
+    return response.ok && matchesHost(await response.json(), build);
   } catch { return false; }
 }
 function stop(code = 0) {
@@ -21,6 +26,13 @@ function stop(code = 0) {
 }
 process.on('SIGINT', () => stop()); process.on('SIGTERM', () => stop());
 try {
+  if (production) {
+    try {
+      ({ build } = JSON.parse(await readFile('.desktop-builds/current.json', 'utf8')));
+      if (!validBuild(build)) throw new Error('Invalid release identifier');
+      await access(`.desktop-builds/${build}/BUILD_ID`);
+    } catch { throw new Error('No complete desktop production release. Run npm run desktop:build first.'); }
+  }
   if (!await identify()) {
     // Reuse a running server only when it identifies as this app. Never kill another service.
     const { createConnection } = await import('node:net');
@@ -30,10 +42,10 @@ try {
       socket.once('connect', () => { socket.destroy(); resolve(true); });
       socket.once('error', () => { socket.destroy(); resolve(false); }); socket.once('timeout', () => { socket.destroy(); resolve(false); });
     });
-    if (occupied) throw new Error(`${appUrl} is occupied or still compiling. Start this app there, wait for it to be ready, then run desktop again.`);
+    if (occupied) throw new Error(`${appUrl} is occupied, compiling, or running a different release. Close the previous desktop instance and try again. No existing service was stopped.`);
     if (url.protocol !== 'http:') throw new Error('Start your HTTPS app server separately before launching desktop.');
     console.log('Starting the local workspace server and its workers…');
-    server = spawn(process.execPath, ['scripts/run-app.mjs', production ? 'start' : 'dev', '--hostname', url.hostname.replace(/^\[|\]$/g, ''), '--port', url.port || '80'], { stdio: 'inherit' });
+    server = spawn(process.execPath, ['scripts/run-app.mjs', production ? 'start' : 'dev', '--hostname', url.hostname.replace(/^\[|\]$/g, ''), '--port', url.port || '80'], { stdio: 'inherit', env: { ...process.env, ...(build ? { LEETANKI_DESKTOP_BUILD: build } : {}) } });
     let exited = false;
     server.once('exit', () => { exited = true; if (desktop && !stopping) stop(1); });
     server.once('error', () => { exited = true; });

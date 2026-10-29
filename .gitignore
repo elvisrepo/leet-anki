@@ -15,6 +15,7 @@
 
 # next.js
 /.next/
+/.desktop-builds/
 /out/
 
 # production

@@ -253,3 +253,12 @@ including restored progress without attempt logs. Weekly activity counts all
 coding attempts, not only repeat reviews. Charts stop at today; a problem becomes
 overdue the day after its review due date. Historical backlog is reconstructed
 from attempts, so missing imported attempt history cannot be reconstructed.
+
+## Daily desktop launch (Linux)
+
+Run `npm run desktop:install` once, then open **LeetAnki** from your application
+menu or desktop shortcut. It uses a production build on localhost:3210, avoiding
+development compilation during normal use. PostgreSQL must already be running.
+After code changes, run `npm run desktop:build`, close LeetAnki and reopen it.
+See [desktop daily-use setup](docs/system-design/desktop-daily-use.md) for logs,
+updates, and the distinction between saved data and browser-local drafts.

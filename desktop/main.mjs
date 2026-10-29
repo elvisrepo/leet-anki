@@ -12,6 +12,7 @@ const captureUrl = pathToFileURL(path.join(here, 'capture.html')).href;
 if (process.env.LEETANKI_DESKTOP_PROFILE) app.setPath('userData', path.resolve(process.env.LEETANKI_DESKTOP_PROFILE));
 else app.setPath('userData', path.join(app.getPath('appData'), 'LeetAnki Desktop'));
 app.setName('LeetAnki Desktop');
+if (process.platform === 'linux') app.setDesktopName('leetanki.desktop');
 const captureSmoke = process.argv.includes('--capture-smoke-test');
 const smoke = captureSmoke || process.argv.includes('--smoke-test');
 if (smoke && !process.env.LEETANKI_DESKTOP_PROFILE) throw new Error('Smoke tests require a disposable desktop profile.');
@@ -266,6 +267,7 @@ async function createWindow() {
   appSession = session.fromPartition('persist:leetanki-app'); browserSession = session.fromPartition('persist:leetanki-browser');
   configureSession(appSession); configureSession(browserSession);
   win = new BrowserWindow({ width: 1600, height: 1000, minWidth: 900, minHeight: 600, title: 'LeetAnki Desktop', backgroundColor: '#0b0d12', show: !smoke,
+    icon: path.join(here, 'assets/leetanki.png'),
     webPreferences: { ...securePreferences, preload: path.join(here, 'preload.cjs') } });
   win.setMenuBarVisibility(false);
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -349,7 +351,9 @@ async function captureSmokeTest() {
 }
 async function smokeTest() {
   const assert = (condition, message) => { if (!condition) throw new Error(message); };
-  const context = await appView.webContents.executeJavaScript(`({ title: document.title, node: typeof process, bridge: typeof window.desktop, width: innerWidth })`);
+  const context = await appView.webContents.executeJavaScript(`({ title: document.title, node: typeof process, bridge: typeof window.desktop, width: innerWidth,
+    display: getComputedStyle(document.body).display, background: getComputedStyle(document.body).backgroundColor })`);
+  assert(context.display === 'flex' && context.background === 'rgb(11, 13, 18)', 'The workspace theme and Tailwind layout styles must load.');
   assert(context.node === 'undefined' && context.bridge === 'undefined', 'App renderer must not have Node or desktop IPC.');
   const tab = tabs.get(active);
   await tab.loaded;

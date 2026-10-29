@@ -9,7 +9,7 @@ describe('desktop host identification', () => {
     vi.stubEnv('APP_PASSCODE', 'private-app');
     expect(proxy(new NextRequest('http://localhost/api/desktop/health')).status).toBe(200);
     const response = GET();
-    expect(await response.json()).toEqual({ app: 'leetanki-desktop-host' });
+    expect(await response.json()).toEqual({ app: 'leetanki-desktop-host', mode: process.env.NODE_ENV, build: null });
     expect(response.headers.get('cache-control')).toBe('no-store');
     for (const path of ['/notes', '/settings', '/api/export', '/api/desktop/health/private']) expect(proxy(new NextRequest(`http://localhost${path}`)).status).toBe(307);
   });
