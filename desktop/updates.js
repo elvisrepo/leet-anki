@@ -1,10 +1,43 @@
 const $ = (id) => document.getElementById(id);
 let loading = false, repeat = false;
+let initializedView = false, healthBusy = false, healthLoaded = false;
+function showHealth(visible) {
+  $('health-panel').hidden = !visible; $('updates-panel').hidden = visible; $('updates-footer').hidden = visible;
+  $('health-tab').setAttribute('aria-pressed', String(visible)); $('updates-tab').setAttribute('aria-pressed', String(!visible));
+  if (visible && !healthLoaded) void checkHealth();
+}
+async function checkHealth() {
+  if (healthBusy) return;
+  healthBusy = true; $('health-check').disabled = true; $('health-check').textContent = 'Checking…'; $('health-message').textContent = '';
+  try {
+    const report = await window.maintenance.health();
+    const checks = [['Database', report.database], ['AI review worker', report.workers.ai], ['Daily-journal worker', report.workers.journal], ...report.storage.map((item) => [item.label, item]), ['Production build', report.build]];
+    $('health-results').replaceChildren();
+    for (const [label, check] of checks) {
+      const row = document.createElement('div'), title = document.createElement('h3'), badge = document.createElement('span');
+      row.className = 'health-row'; title.textContent = label;
+      badge.className = `health-badge ${check.status}`; badge.textContent = ({ ok: 'Healthy', warning: 'Attention', error: 'Problem', unknown: 'Unknown' })[check.status]; title.append(badge); row.append(title);
+      const describe = (text) => { const p = document.createElement('p'); p.textContent = text; row.append(p); };
+      describe(check.message);
+      if (check.lastSuccessAt) describe(`Last successful check: ${new Date(check.lastSuccessAt).toLocaleString()}`);
+      if (check.freeBytes !== null && check.freeBytes !== undefined) describe(`${(check.freeBytes / 1024 ** 3).toFixed(1)} GB free of ${(check.totalBytes / 1024 ** 3).toFixed(1)} GB`);
+      if (check.path) describe(check.path);
+      if (label === 'Production build') { describe(`Running: ${check.running || 'Development'}`); describe(`Selected: ${check.selected || 'None'}`); }
+      $('health-results').append(row);
+    }
+    $('health-time').textContent = `Checked ${new Date(report.checkedAt).toLocaleTimeString()}. Shared folders may use the same disk. Gemini connectivity is not tested.`;
+    healthLoaded = true;
+  } catch (error) { $('health-message').textContent = error.message; }
+  finally { healthBusy = false; $('health-check').disabled = false; $('health-check').textContent = 'Check again'; }
+}
 async function refresh() {
   if (loading) { repeat = true; return; }
   loading = true;
   try {
     const state = await window.maintenance.state();
+    $('open-log').disabled = !state.logAvailable; $('log-note').hidden = state.logAvailable;
+    $('open-log').title = state.logAvailable ? 'Open the local desktop launch log' : 'Launch from the desktop icon to capture a diagnostic log';
+    if (!initializedView) { initializedView = true; showHealth(state.focusHealth); }
     $('versions').replaceChildren();
     for (const [label, value] of [['App version', state.appVersion], ['Electron', state.electron], ['Chromium', state.chromium], ['Desktop Node', state.node], ['Platform', state.platform], ['Running build', state.runningBuild || 'Development / untracked host']]) {
       const term = document.createElement('dt'), description = document.createElement('dd');
@@ -34,5 +67,9 @@ $('build').addEventListener('click', () => run('build'));
 $('rollback').addEventListener('click', () => run('rollback'));
 $('cancel').addEventListener('click', () => run('cancel'));
 $('refresh').addEventListener('click', refresh);
-window.maintenance.onChange(refresh);
+window.maintenance.onChange((state) => { if (typeof state?.focusHealth === 'boolean') showHealth(state.focusHealth); void refresh(); });
+$('health-tab').addEventListener('click', () => showHealth(true));
+$('updates-tab').addEventListener('click', () => showHealth(false));
+$('health-check').addEventListener('click', checkHealth);
+$('open-log').addEventListener('click', async () => { try { await window.maintenance.run('open-log'); } catch (error) { $('health-message').textContent = error.message; } });
 void refresh();

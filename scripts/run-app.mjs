@@ -1,13 +1,22 @@
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { runtimeStatus } from '../desktop/runtime-status.mjs';
 const require = createRequire(import.meta.url);
 const mode = process.argv[2] === 'start' ? 'start' : 'dev';
+const health = runtimeStatus(process.cwd());
+const env = { ...process.env, LEETANKI_RUNTIME_STATUS_FILE: health.file, NODE_ENV: mode === 'start' ? 'production' : 'development' };
 // Supervise the long-lived processes; none is a detached background promise.
 const children = [
-  spawn(process.execPath, [require.resolve('next/dist/bin/next'), mode, ...process.argv.slice(3)], { stdio: 'inherit' }),
-  spawn(process.execPath, ['--import', 'tsx', 'scripts/ai-insights-worker.ts'], { stdio: 'inherit', env: { ...process.env, NODE_ENV: mode === 'start' ? 'production' : 'development' } }),
-  spawn(process.execPath, ['--import', 'tsx', 'scripts/daily-journal-worker.ts'], { stdio: 'inherit', env: { ...process.env, NODE_ENV: mode === 'start' ? 'production' : 'development' } }),
+  spawn(process.execPath, [require.resolve('next/dist/bin/next'), mode, ...process.argv.slice(3)], { stdio: 'inherit', env }),
+  spawn(process.execPath, ['--import', 'tsx', 'scripts/ai-insights-worker.ts'], { stdio: ['inherit', 'inherit', 'inherit', 'ipc'], env }),
+  spawn(process.execPath, ['--import', 'tsx', 'scripts/daily-journal-worker.ts'], { stdio: ['inherit', 'inherit', 'inherit', 'ipc'], env }),
 ];
+for (const [index, name] of [[1, 'ai'], [2, 'journal']]) {
+  children[index].on('message', (value) => health.message(name, value));
+  children[index].on('exit', () => health.exited(name));
+  children[index].on('error', () => health.exited(name));
+}
+process.on('exit', () => health.close());
 let stopping = false;
 const stop = (code = 0) => {
   if (stopping) return;

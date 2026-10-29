@@ -1,6 +1,7 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
+import { SettingsHealth } from './settings-health';
 const subscribe = () => () => {};
 const browserAgent = () => navigator.userAgent;
 
@@ -10,6 +11,7 @@ export function SettingsDesktop({ version, build }: { version: string; build: st
   const chromium = /Chrome\/([\d.]+)/.exec(agent)?.[1];
   return <div className="space-y-6" data-testid="settings-desktop">
     <div><h2 className="text-xl font-semibold text-white">Desktop app</h2><p className="mt-1.5 text-sm text-muted">Versions, local updates, and recovery.</p></div>
+    <SettingsHealth desktop={Boolean(electron)} />
     <div className="rounded-xl border border-panel-border bg-panel p-5 sm:p-6">
       <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[140px_minmax(0,1fr)]">
         <dt className="text-muted">App version</dt><dd>{version}</dd>

@@ -32,7 +32,7 @@ export function SettingsWorkspace({ study, insights, backups, desktop }: { study
         </nav>
         <p className="mt-7 hidden px-3.5 text-xs leading-relaxed text-muted lg:block">Your settings apply across problem lists.</p>
       </aside>
-      <div className="min-w-0">{SECTIONS.map((section) => <section key={section.id} id={`settings-${section.id}`} aria-label={section.title} hidden={section.id !== current} className="min-w-0">{panels[section.id]}</section>)}</div>
+      <div className="min-w-0">{SECTIONS.map((section) => <section key={section.id} id={`settings-${section.id}`} aria-label={section.title} hidden={section.id !== current} className="min-w-0">{section.id === 'desktop' && section.id !== current ? null : panels[section.id]}</section>)}</div>
     </div>
   </div>;
 }

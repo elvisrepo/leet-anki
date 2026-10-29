@@ -31,7 +31,7 @@ Cancellation supervises the build child and waits for it to stop. If cancellatio
 
 The Next.js app and external browser pages still have no Node integration or privileged update bridge. A local app link (`leetanki-desktop://updates`) can only request that Electron open its native window. It cannot supply shell commands or start a build. External websites cannot invoke this desktop action.
 
-Only the bundled `updates.html` gets `updates-preload.cjs`. The main process checks the exact sender, top frame, and file URL for every update IPC call. It accepts only build, rollback, and cancel actions. The Node executable comes from the existing trusted launcher, and child-process arguments are fixed. No shell command text comes from a page. Build output is rendered as plain text and capped at 30 KB in memory.
+Only the bundled `updates.html` gets `updates-preload.cjs`. The main process checks the exact sender, top frame, and file URL for every update IPC call. It accepts only fixed build, rollback, cancel and open-log actions. A separate guarded diagnostic call reads the authenticated local health endpoint; see [desktop health checks](desktop-health.md). The Node executable comes from the existing trusted launcher, and child-process arguments are fixed. No shell command text comes from a page. Build output is rendered as plain text and capped at 30 KB in memory.
 
 ## Scope and limits
 

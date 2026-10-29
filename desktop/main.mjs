@@ -1,7 +1,7 @@
 import { app, BrowserWindow, WebContentsView, session, ipcMain, shell, dialog, desktopCapturer, Menu, screen } from 'electron';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
-import { readFile, writeFile } from 'node:fs/promises';
+import { access, readFile, writeFile } from 'node:fs/promises';
 import { addressUrl, localAppUrl, webUrl, workspaceLayout, MAX_TABS, DEFAULT_BROWSER_URL, networkFailure, canCaptureDisplay } from './policy.mjs';
 import { appLocation, fitWindow } from './workspace-state.mjs';
 import { workspaceStore } from './workspace-store.mjs';
@@ -13,6 +13,7 @@ const shellUrl = pathToFileURL(path.join(here, 'shell.html')).href;
 const captureUrl = pathToFileURL(path.join(here, 'capture.html')).href;
 const updatesUrl = pathToFileURL(path.join(here, 'updates.html')).href;
 const updatesLink = 'leetanki-desktop://updates';
+const healthLink = 'leetanki-desktop://health';
 // Dedicated profile: never use an installed Chrome profile or expose Node to web pages.
 if (process.env.LEETANKI_DESKTOP_PROFILE) app.setPath('userData', path.resolve(process.env.LEETANKI_DESKTOP_PROFILE));
 else app.setPath('userData', path.join(app.getPath('appData'), 'LeetAnki Desktop'));
@@ -32,12 +33,13 @@ let appPath = '/', maximized = false, restoring = true;
 const tabs = new Map();
 const preferencesFile = path.join(app.getPath('userData'), 'workspace.json');
 const preferences = workspaceStore(preferencesFile);
-let updatesWindow;
+let updatesWindow, healthRequested = false;
 const updater = desktopUpdates({ root: path.dirname(here), node: process.env.LEETANKI_DESKTOP_NODE,
   onChange: () => { if (updatesWindow && !updatesWindow.isDestroyed()) updatesWindow.webContents.send('desktop:updates-changed'); } });
 
-function openUpdates() {
-  if (updatesWindow && !updatesWindow.isDestroyed()) { updatesWindow.show(); updatesWindow.focus(); return; }
+function openUpdates(showHealth = false) {
+  healthRequested = showHealth === true;
+  if (updatesWindow && !updatesWindow.isDestroyed()) { updatesWindow.webContents.send('desktop:updates-changed', { focusHealth: healthRequested }); updatesWindow.show(); updatesWindow.focus(); return; }
   updatesWindow = new BrowserWindow({ parent: win, width: 800, height: 850, minWidth: 520, minHeight: 500,
     title: 'Desktop updates · LeetAnki', backgroundColor: '#0b0d12', autoHideMenuBar: true,
     webPreferences: { ...securePreferences, preload: path.join(here, 'updates-preload.cjs') } });
@@ -51,12 +53,32 @@ ipcMain.handle('desktop:updates-state', async (event) => {
   if (!trusted(event, updatesWindow?.webContents, updatesUrl)) throw new Error('Untrusted desktop update request.');
   const releases = await updater.releases();
   const pkg = JSON.parse(await readFile(path.join(here, '../package.json'), 'utf8'));
+  const logAvailable = Boolean(process.env.LEETANKI_DESKTOP_LOG && await access(process.env.LEETANKI_DESKTOP_LOG).then(() => true, () => false));
   return { ...updater.state(), ...releases, appVersion: pkg.version, electron: process.versions.electron,
     chromium: process.versions.chrome, node: process.versions.node, platform: `${process.platform} ${process.arch}`,
-    runningBuild: process.env.LEETANKI_DESKTOP_RUNNING_BUILD || null };
+    runningBuild: process.env.LEETANKI_DESKTOP_RUNNING_BUILD || null, logAvailable, focusHealth: healthRequested };
+});
+ipcMain.handle('desktop:diagnostics', async (event) => {
+  if (!trusted(event, updatesWindow?.webContents, updatesUrl)) throw new Error('Untrusted diagnostic request.');
+  try {
+    const response = await appSession.fetch(`${appOrigin}/api/desktop/diagnostics`, { credentials: 'include', redirect: 'manual', signal: AbortSignal.timeout(8000) });
+    if (response.status >= 300 && response.status < 400) throw new Error('Sign in to the workspace first, then check health again.');
+    if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) throw new Error('Health checks are unavailable. Reopen the latest app build, then try again.');
+    return await response.json();
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith('Sign in')) throw error;
+    throw new Error('Cannot load health checks from the local server. Reopen the latest app build and check its diagnostic log.');
+  }
 });
 ipcMain.handle('desktop:updates-run', async (event, action) => {
   if (!trusted(event, updatesWindow?.webContents, updatesUrl)) throw new Error('Untrusted desktop update request.');
+  if (action === 'open-log') {
+    const file = process.env.LEETANKI_DESKTOP_LOG;
+    if (!file) throw new Error('This terminal launch has no file log. Launch from the desktop icon to capture diagnostic logs.');
+    const error = await shell.openPath(file);
+    if (error) throw new Error('The diagnostic log could not be opened. Check the log file permissions.');
+    return { ok: true };
+  }
   if (action === 'cancel') { await updater.cancel(); return updater.state(); }
   return updater.run(action);
 });
@@ -115,7 +137,7 @@ function external(url) { const safe = webUrl(url); if (safe) void shell.openExte
 function isApp(url) { try { return new URL(url).origin === appOrigin; } catch { return false; } }
 function attachNavigation(contents, local = false) {
   const protect = (event, url) => {
-    if (local && url === updatesLink) { event.preventDefault(); openUpdates(); return; }
+    if (local && [updatesLink, healthLink].includes(url)) { event.preventDefault(); openUpdates(url === healthLink); return; }
     if (local && isApp(url)) return;
     if (!webUrl(url)) { event.preventDefault(); return; }
     if (local) { event.preventDefault(); newTab(url); }
@@ -123,7 +145,7 @@ function attachNavigation(contents, local = false) {
   contents.on('will-navigate', protect);
   contents.on('will-redirect', protect);
   contents.setWindowOpenHandler(({ url }) => {
-    if (local && url === updatesLink) { openUpdates(); return { action: 'deny' }; }
+    if (local && [updatesLink, healthLink].includes(url)) { openUpdates(url === healthLink); return { action: 'deny' }; }
     if (local && webUrl(url)) { newTab(url); return { action: 'deny' }; }
     if (url !== 'about:blank' && !webUrl(url)) return { action: 'deny' };
     // Keep native popup semantics for sign-in flows and the Google editor's blank-window handoff.
@@ -552,6 +574,17 @@ async function smokeTest() {
   assert(updatesWindow && updatesWindow.webContents.getURL() === updatesUrl, 'The trusted native updates window must open from Settings.');
   const updateInfo = await updatesWindow.webContents.executeJavaScript(`window.maintenance.state()`);
   assert(updateInfo.electron === process.versions.electron && updateInfo.chromium === process.versions.chrome && !updateInfo.busy, 'Desktop versions and release state must load.');
+  if (process.env.LEETANKI_DESKTOP_LOG) assert(updateInfo.logAvailable, 'The desktop launcher diagnostic log must be available.');
+  const health = await updatesWindow.webContents.executeJavaScript(`window.maintenance.health()`);
+  assert(health.database.status === 'ok', 'The diagnostic database probe must succeed.');
+  assert(health.workers.journal.status === 'ok', 'The daily-journal worker must report a completed check.');
+  assert(['ok', 'warning'].includes(health.workers.ai.status), 'The AI worker must be running or explicitly disabled.');
+  assert(health.storage.length === 2 && health.storage.every((row) => row.freeBytes > 0), 'Configured recording/PDF storage must report free disk space.');
+  assert(health.build.running === process.env.LEETANKI_DESKTOP_RUNNING_BUILD && health.build.status === 'ok', 'The diagnostic must compare the actual running and selected build.');
+  await updatesWindow.webContents.executeJavaScript(`document.getElementById('health-tab').click()`);
+  const healthDeadline = Date.now() + 10000;
+  while (Date.now() < healthDeadline && !await updatesWindow.webContents.executeJavaScript(`document.querySelectorAll('.health-row').length === 6`)) await new Promise(resolve => setTimeout(resolve, 50));
+  assert(await updatesWindow.webContents.executeJavaScript(`document.querySelectorAll('.health-row').length === 6 && !document.getElementById('health-panel').hidden`), 'The native health panel must render all checks.');
   const rejected = await updatesWindow.webContents.executeJavaScript(`window.maintenance.run('invalid-action').then(() => false, () => true)`);
   assert(rejected, 'Update commands must reject unknown actions.');
   assert(await appView.webContents.executeJavaScript(`typeof window.maintenance === 'undefined'`), 'App pages must not have the privileged update bridge.');
