@@ -7,14 +7,15 @@ const SECTIONS = [
   { id: 'study', title: 'Study', subtitle: 'Daily goals & review rhythm', path: <><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4a2 2 0 0 0-2-2H6.5A2.5 2.5 0 0 0 4 4.5v15Z" /><path d="M20 17v5H6.5a2.5 2.5 0 0 1 0-5" /></> },
   { id: 'ai-insights', title: 'AI insights', subtitle: 'Connection & usage', path: <><path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5L12 3Z" /><path d="m20 2 .6 1.4L22 4l-1.4.6L20 6l-.6-1.4L18 4l1.4-.6L20 2Z" /></> },
   { id: 'backups', title: 'Backups & data', subtitle: 'Export, import & recovery', path: <><path d="M12 3v12m-4-4 4 4 4-4M5 15v5h14v-5" /><path d="M5 7V4h3M19 7V4h-3" /></> },
+  { id: 'desktop', title: 'Desktop app', subtitle: 'Versions & updates', path: <><rect x="3" y="4" width="18" height="13" rx="2" /><path d="M8 21h8m-4-4v4" /></> },
 ] as const;
 function subscribe(listener: () => void) { window.addEventListener('hashchange', listener); return () => window.removeEventListener('hashchange', listener); }
 function snapshot() { return window.location.hash.slice(1); }
 
-export function SettingsWorkspace({ study, insights, backups }: { study: ReactNode; insights: ReactNode; backups: ReactNode }) {
+export function SettingsWorkspace({ study, insights, backups, desktop }: { study: ReactNode; insights: ReactNode; backups: ReactNode; desktop: ReactNode }) {
   const hash = useSyncExternalStore(subscribe, snapshot, () => 'study');
   const current = SECTIONS.find((item) => item.id === hash)?.id || 'study';
-  const panels = { study, 'ai-insights': insights, backups };
+  const panels = { study, 'ai-insights': insights, backups, desktop };
   return <div className="mx-auto max-w-6xl" data-testid="settings-workspace">
     <header className="mb-7 flex items-start justify-between gap-4">
       <div><p className="mb-1 text-[11px] font-medium tracking-[0.18em] text-accent uppercase">Your workspace</p><h1 className="text-3xl font-semibold tracking-tight text-white">Settings</h1><p className="mt-2 text-sm text-muted">Set your study rhythm. Keep your work safe.</p></div>

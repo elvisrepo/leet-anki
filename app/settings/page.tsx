@@ -4,6 +4,8 @@ import { MarkdownExportSettings } from '@/components/markdown-export';
 import { SettingsForm } from '@/components/settings-form';
 import { SettingsWorkspace } from '@/components/settings-workspace';
 import { SettingsInsights } from '@/components/settings-insights';
+import { SettingsDesktop } from '@/components/settings-desktop';
+import packageInfo from '@/package.json';
 import { listBackups } from '@/lib/db-backup';
 import { getSettings } from '@/lib/queries';
 import { insightsAvailability } from '@/lib/ai-insights/queries';
@@ -20,6 +22,7 @@ export default async function SettingsPage() {
     <SettingsWorkspace
       study={<SettingsForm key={JSON.stringify(initial)} initial={initial} timezones={Intl.supportedValuesOf('timeZone')} />}
       insights={<SettingsInsights status={insights} />}
+      desktop={<SettingsDesktop version={packageInfo.version} build={process.env.LEETANKI_DESKTOP_BUILD || null} />}
       backups={
         <div className="space-y-6">
           <div>

@@ -1,34 +1,55 @@
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { mkdir, writeFile, rename } from 'node:fs/promises';
+import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { releaseStore, runtimeKey } from '../desktop/releases.mjs';
 const root = fileURLToPath(new URL('..', import.meta.url));
 process.chdir(root);
 const require = createRequire(import.meta.url);
-const build = `release-${Date.now()}-${randomBytes(4).toString('hex')}`;
-function run(args, env = process.env) {
+const rollback = process.argv.includes('--rollback');
+let active, interrupted = false;
+function stop() { interrupted = true; active?.kill('SIGTERM'); }
+process.on('SIGINT', stop); process.on('SIGTERM', stop);
+function run(executable, args, env = process.env) {
+  if (interrupted) throw new Error('Update cancelled. The selected release has not changed.');
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, args, { stdio: 'inherit', env });
-    const stop = () => child.kill('SIGTERM');
-    process.once('SIGINT', stop); process.once('SIGTERM', stop);
+    const child = spawn(executable, args, { stdio: 'inherit', env }); active = child;
     child.once('error', reject);
     child.once('exit', (code) => {
-      process.removeListener('SIGINT', stop); process.removeListener('SIGTERM', stop);
-      if (code === 0) resolve();
-      else reject(new Error(`Build command failed (${code ?? 'interrupted'}). The installed release has not changed.`));
+      active = undefined;
+      if (code === 0 && !interrupted) resolve();
+      else reject(new Error(code === 75 ? 'Another desktop build or rollback is already running.' : 'Update did not finish. The selected release has not changed.'));
     });
   });
 }
 try {
-  for (const script of ['prepare-python-language', 'prepare-pdf-reader', 'prepare-excalidraw']) await run([`scripts/${script}.mjs`]);
   await mkdir('.desktop-builds', { recursive: true });
-  await writeFile('.desktop-builds/tsconfig.json', JSON.stringify({ extends: '../tsconfig.json', include: ['../next-env.d.ts', '../**/*.ts', '../**/*.tsx', '../**/*.mts'], exclude: ['../node_modules', '../.next', '../.desktop-builds'] }, null, 2));
-  // Turbopack currently panics when tracing the Anki venv's system-Python symlink.
-  // Webpack builds the same production app without changing the dev bundler.
-  await run([require.resolve('next/dist/bin/next'), 'build', '--webpack'], { ...process.env, LEETANKI_DESKTOP_BUILD: build });
-  const temporary = `.desktop-builds/current-${build}.json`;
-  await writeFile(temporary, JSON.stringify({ build, createdAt: new Date().toISOString() }) + '\n');
-  await rename(temporary, '.desktop-builds/current.json');
-  console.log(`Desktop production release ready: ${build}. Close and reopen LeetAnki to use it.`);
+  if (!process.argv.includes('--locked')) {
+    if (process.platform !== 'linux') throw new Error('Desktop build/update locking currently supports Linux.');
+    // flock releases the lock even after a crash. --no-fork forwards signals to Node.
+    await run('flock', ['--exclusive', '--nonblock', '--conflict-exit-code', '75', '--no-fork', '.desktop-builds/update.lock', process.execPath, fileURLToPath(import.meta.url), '--locked', ...(rollback ? ['--rollback'] : [])]);
+  } else {
+    const store = releaseStore('.desktop-builds');
+    const key = await runtimeKey(root);
+    if (rollback) {
+      const selected = await store.rollback(key);
+      console.log(`Previous release selected: ${selected.build}. Close and reopen LeetAnki to use it.`);
+    } else {
+      const build = `release-${Date.now()}-${randomBytes(4).toString('hex')}`;
+      console.log('Preparing local editor, PDF and drawing assets…');
+      for (const script of ['prepare-python-language', 'prepare-pdf-reader', 'prepare-excalidraw']) await run(process.execPath, [`scripts/${script}.mjs`]);
+      await writeFile('.desktop-builds/tsconfig.json', JSON.stringify({ extends: '../tsconfig.json', include: ['../next-env.d.ts', '../**/*.ts', '../**/*.tsx', '../**/*.mts'], exclude: ['../node_modules', '../.next', '../.desktop-builds'] }, null, 2));
+      console.log('Building the production app…');
+      // Turbopack currently panics tracing the Anki venv's system-Python symlink.
+      await run(process.execPath, [require.resolve('next/dist/bin/next'), 'build', '--webpack'], { ...process.env, LEETANKI_DESKTOP_BUILD: build });
+      if (interrupted) throw new Error('Update cancelled. The selected release has not changed.');
+      if (await runtimeKey(root) !== key) throw new Error('Dependencies changed during the build. Build again after dependency changes finish.');
+      const pkg = JSON.parse(await readFile('package.json', 'utf8'));
+      let revision = null;
+      try { revision = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { /* Git is optional. */ }
+      await store.promote({ build, appVersion: pkg.version, revision, runtimeKey: key, createdAt: new Date().toISOString() });
+      console.log(`Desktop production release ready: ${build}. Close and reopen LeetAnki to use it.`);
+    }
+  }
 } catch (error) { console.error(error.message); process.exitCode = 1; }

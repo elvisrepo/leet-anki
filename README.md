@@ -259,6 +259,6 @@ from attempts, so missing imported attempt history cannot be reconstructed.
 Run `npm run desktop:install` once, then open **LeetAnki** from your application
 menu or desktop shortcut. It uses a production build on localhost:3210, avoiding
 development compilation during normal use. PostgreSQL must already be running.
-After code changes, run `npm run desktop:build`, close LeetAnki and reopen it.
+After code changes, use **Settings → Desktop app → Open desktop updates → Build update**, or run `npm run desktop:build`, then close LeetAnki and reopen it. The update window also lets you select the previous web app build; `npm run desktop:rollback` is the terminal fallback.
 See [desktop daily-use setup](docs/system-design/desktop-daily-use.md) for logs,
 updates, and the distinction between saved data and browser-local drafts.

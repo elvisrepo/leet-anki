@@ -54,3 +54,4 @@ window.addEventListener('pointerup', endDrag); window.addEventListener('pointerc
 ui.divider.onkeydown = (event) => { if (['ArrowLeft', 'ArrowRight'].includes(event.key)) { event.preventDefault(); void command('resize', { ratio: current.ratio + (event.key === 'ArrowLeft' ? 0.025 : -0.025) }); } };
 window.desktop.onState(render);
 window.desktop.state().then(render).catch(() => { ui.status.textContent = 'Could not connect to desktop controls.'; });
+ui.updates.addEventListener('click', () => void command('updates'));

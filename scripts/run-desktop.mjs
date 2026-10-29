@@ -58,7 +58,8 @@ try {
   } else console.log(`Using your running workspace at ${appUrl}.`);
   if (!stopping) {
     const executable = require('electron');
-    const env = { ...process.env, LEETANKI_DESKTOP_URL: appUrl };
+    const env = { ...process.env, LEETANKI_DESKTOP_URL: appUrl, LEETANKI_DESKTOP_NODE: process.execPath,
+      LEETANKI_DESKTOP_RUNNING_BUILD: build || '' };
     delete env.ELECTRON_RUN_AS_NODE;
     desktop = spawn(executable, ['desktop/main.mjs', ...process.argv.slice(2).filter((arg) => ['--smoke-test', '--capture-smoke-test', '--workspace-smoke-write', '--workspace-smoke-read'].includes(arg))], { stdio: 'inherit', env });
     desktop.once('error', (error) => { console.error(`Desktop could not launch: ${error.message}`); stop(1); });

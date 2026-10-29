@@ -1,14 +1,18 @@
 import { app, BrowserWindow, WebContentsView, session, ipcMain, shell, dialog, desktopCapturer, Menu, screen } from 'electron';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
+import { readFile, writeFile } from 'node:fs/promises';
 import { addressUrl, localAppUrl, webUrl, workspaceLayout, MAX_TABS, DEFAULT_BROWSER_URL, networkFailure, canCaptureDisplay } from './policy.mjs';
 import { appLocation, fitWindow } from './workspace-state.mjs';
 import { workspaceStore } from './workspace-store.mjs';
+import { desktopUpdates } from './updates.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const appOrigin = localAppUrl(process.env.LEETANKI_DESKTOP_URL);
 const shellUrl = pathToFileURL(path.join(here, 'shell.html')).href;
 const captureUrl = pathToFileURL(path.join(here, 'capture.html')).href;
+const updatesUrl = pathToFileURL(path.join(here, 'updates.html')).href;
+const updatesLink = 'leetanki-desktop://updates';
 // Dedicated profile: never use an installed Chrome profile or expose Node to web pages.
 if (process.env.LEETANKI_DESKTOP_PROFILE) app.setPath('userData', path.resolve(process.env.LEETANKI_DESKTOP_PROFILE));
 else app.setPath('userData', path.join(app.getPath('appData'), 'LeetAnki Desktop'));
@@ -28,6 +32,34 @@ let appPath = '/', maximized = false, restoring = true;
 const tabs = new Map();
 const preferencesFile = path.join(app.getPath('userData'), 'workspace.json');
 const preferences = workspaceStore(preferencesFile);
+let updatesWindow;
+const updater = desktopUpdates({ root: path.dirname(here), node: process.env.LEETANKI_DESKTOP_NODE,
+  onChange: () => { if (updatesWindow && !updatesWindow.isDestroyed()) updatesWindow.webContents.send('desktop:updates-changed'); } });
+
+function openUpdates() {
+  if (updatesWindow && !updatesWindow.isDestroyed()) { updatesWindow.show(); updatesWindow.focus(); return; }
+  updatesWindow = new BrowserWindow({ parent: win, width: 800, height: 850, minWidth: 520, minHeight: 500,
+    title: 'Desktop updates · LeetAnki', backgroundColor: '#0b0d12', autoHideMenuBar: true,
+    webPreferences: { ...securePreferences, preload: path.join(here, 'updates-preload.cjs') } });
+  updatesWindow.setMenu(null);
+  updatesWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  updatesWindow.webContents.on('will-navigate', (event) => event.preventDefault());
+  updatesWindow.on('closed', () => { updatesWindow = null; });
+  void updatesWindow.loadFile(path.join(here, 'updates.html'));
+}
+ipcMain.handle('desktop:updates-state', async (event) => {
+  if (!trusted(event, updatesWindow?.webContents, updatesUrl)) throw new Error('Untrusted desktop update request.');
+  const releases = await updater.releases();
+  const pkg = JSON.parse(await readFile(path.join(here, '../package.json'), 'utf8'));
+  return { ...updater.state(), ...releases, appVersion: pkg.version, electron: process.versions.electron,
+    chromium: process.versions.chrome, node: process.versions.node, platform: `${process.platform} ${process.arch}`,
+    runningBuild: process.env.LEETANKI_DESKTOP_RUNNING_BUILD || null };
+});
+ipcMain.handle('desktop:updates-run', async (event, action) => {
+  if (!trusted(event, updatesWindow?.webContents, updatesUrl)) throw new Error('Untrusted desktop update request.');
+  if (action === 'cancel') { await updater.cancel(); return updater.state(); }
+  return updater.run(action);
+});
 
 function trusted(event, contents, url) {
   return contents && !contents.isDestroyed() && event.sender === contents
@@ -83,6 +115,7 @@ function external(url) { const safe = webUrl(url); if (safe) void shell.openExte
 function isApp(url) { try { return new URL(url).origin === appOrigin; } catch { return false; } }
 function attachNavigation(contents, local = false) {
   const protect = (event, url) => {
+    if (local && url === updatesLink) { event.preventDefault(); openUpdates(); return; }
     if (local && isApp(url)) return;
     if (!webUrl(url)) { event.preventDefault(); return; }
     if (local) { event.preventDefault(); newTab(url); }
@@ -90,6 +123,7 @@ function attachNavigation(contents, local = false) {
   contents.on('will-navigate', protect);
   contents.on('will-redirect', protect);
   contents.setWindowOpenHandler(({ url }) => {
+    if (local && url === updatesLink) { openUpdates(); return { action: 'deny' }; }
     if (local && webUrl(url)) { newTab(url); return { action: 'deny' }; }
     if (url !== 'about:blank' && !webUrl(url)) return { action: 'deny' };
     // Keep native popup semantics for sign-in flows and the Google editor's blank-window handoff.
@@ -237,6 +271,7 @@ ipcMain.handle('desktop:command', (event, command) => {
   if (!command || typeof command !== 'object') return { error: 'Invalid command.' };
   const tab = tabs.get(active), contents = tab?.view.webContents;
   switch (command.type) {
+    case 'updates': openUpdates(); break;
     case 'toggle': visible = !visible; if (visible && !tabs.size) newTab(); layout(); remember(); break;
     case 'chatgpt': {
       const existing = [...tabs.values()].find((item) => { try { return new URL(item.url).hostname === 'chatgpt.com'; } catch { return false; } });
@@ -307,17 +342,26 @@ async function createWindow() {
   appView.webContents.once('destroyed', () => { closing = true; clearTimeout(configTimer); void savePreferences().finally(() => { if (!win.isDestroyed()) win.close(); }); });
   win.on('close', (event) => {
     if (closing) return;
+    if (updater.state().busy) {
+      event.preventDefault();
+      const answer = dialog.showMessageBoxSync(win, { type: 'question', message: 'An update is still running.',
+        detail: 'Keep the workspace open, or cancel the update before closing.', buttons: ['Keep open', 'Cancel update and close'], defaultId: 0, cancelId: 0 });
+      if (answer === 1) void updater.cancel().then(() => win.close());
+      return;
+    }
     // Existing recording/draft beforeunload handlers decide whether it is safe to close.
     event.preventDefault();
     appView.webContents.close({ waitForBeforeUnload: true });
   });
   win.on('closed', () => {
+    if (updatesWindow && !updatesWindow.isDestroyed()) updatesWindow.close();
     clearTimeout(configTimer); clearTimeout(dragTimer); clearTimeout(resizeTimer);
     for (const tab of tabs.values()) if (!tab.view.webContents.isDestroyed()) tab.view.webContents.close();
     tabs.clear(); if (picker) picker.window.close(); app.quit();
   });
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: 'Workspace', submenu: [
+      { label: 'Desktop updates & recovery', click: openUpdates },
       { label: 'Toggle browser pane', accelerator: 'CommandOrControl+Shift+B', click: () => { visible = !visible; if (visible && !tabs.size) newTab(); layout(); remember(); } },
       { label: 'Website address', accelerator: 'CommandOrControl+L', click: () => { visible = true; if (!tabs.size) newTab(); layout(); remember(); publish({ focusAddress: true }); win.webContents.focus(); } },
       { label: 'Reload workspace', accelerator: 'CommandOrControl+Shift+R', click: () => appView.webContents.reload() },
@@ -492,6 +536,28 @@ async function smokeTest() {
     worker.postMessage({ id: 1, code: 'print(2 + 3)' });
   })`);
   assert(python.ok && python.output === '5', `Python execution failed: ${python.error || python.output}`);
+  await appView.webContents.loadURL(`${appOrigin}/settings#desktop`);
+  const opened = await appView.webContents.executeJavaScript(`(async () => {
+    const deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      const link = document.querySelector('a[href="leetanki-desktop://updates"]');
+      if (link) { link.click(); return true; }
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    return false;
+  })()`);
+  assert(opened, 'Settings must provide a desktop updates entry.');
+  const updatesDeadline = Date.now() + 10000;
+  while (Date.now() < updatesDeadline && (!updatesWindow || updatesWindow.webContents.isLoading() || updatesWindow.webContents.getURL() !== updatesUrl)) await new Promise(resolve => setTimeout(resolve, 50));
+  assert(updatesWindow && updatesWindow.webContents.getURL() === updatesUrl, 'The trusted native updates window must open from Settings.');
+  const updateInfo = await updatesWindow.webContents.executeJavaScript(`window.maintenance.state()`);
+  assert(updateInfo.electron === process.versions.electron && updateInfo.chromium === process.versions.chrome && !updateInfo.busy, 'Desktop versions and release state must load.');
+  const rejected = await updatesWindow.webContents.executeJavaScript(`window.maintenance.run('invalid-action').then(() => false, () => true)`);
+  assert(rejected, 'Update commands must reject unknown actions.');
+  assert(await appView.webContents.executeJavaScript(`typeof window.maintenance === 'undefined'`), 'App pages must not have the privileged update bridge.');
+  assert(await tab.view.webContents.executeJavaScript(`typeof window.maintenance === 'undefined'`), 'External pages must not have the privileged update bridge.');
+  await writeFile('/tmp/leetanki-desktop-updates-smoke.png', (await updatesWindow.webContents.capturePage()).toPNG());
+  updatesWindow.close();
   console.log(`DESKTOP_SMOKE_OK ${JSON.stringify({ app: context.title, appIsolated: true, browserIsolated: true, separateSessions: true, paneResize: true, dividerDrag: true, webWorker: true, editors, python: true, browserPage: remote.title, networkFailures: tab.failures, routes })}`);
   closing = true; appView.webContents.close(); win.close();
 }

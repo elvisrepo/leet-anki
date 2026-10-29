@@ -37,7 +37,7 @@ The first launch and new tabs open Google; later launches restore the saved brow
 
 ## Data and security boundaries
 
-`desktop/main.mjs` owns the native views. Only bundled local controls have preloads: the shell exposes narrow commands, and the capture chooser exposes source selection. IPC validates the exact sender WebContents, top frame, and local file URL. External websites and the local Next.js renderer receive no Node integration, preload or desktop IPC API; sandboxing, context isolation and web security stay enabled.
+`desktop/main.mjs` owns the native views. Only bundled local controls have preloads: the shell exposes narrow commands, the capture chooser exposes source selection, and the native updates window exposes fixed maintenance actions. The app’s `leetanki-desktop://updates` link only opens that native window; it does not grant update privileges to the web page. IPC validates the exact sender WebContents, top frame, and local file URL. External websites and the local Next.js renderer receive no Node integration, preload or desktop IPC API; sandboxing, context isolation and web security stay enabled.
 
 App pages use `persist:leetanki-app`; external websites use `persist:leetanki-browser`. These are separate Electron sessions, and neither uses an installed Chrome profile. Native sign-in popups share the external session when their URL is known; `about:blank` windows inherit their opener's session as required by Chromium. Both remain sandboxed and have no preload. Protocol navigation/address/open-in-default-browser actions only accept HTTP(S), and credential-bearing URLs are rejected.
 

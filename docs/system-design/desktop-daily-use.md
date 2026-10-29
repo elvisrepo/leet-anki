@@ -45,3 +45,7 @@ Implementation lives in `desktop/workspace-state.mjs`, `desktop/workspace-store.
 ## Verification
 
 The production build uses Next's supported Webpack option because Turbopack currently fails while tracing the Anki environment's system-Python symlink. Tailwind uses its official PostCSS plugin for this build; development retains its existing Turbopack loader. Native smoke checks verify that the production theme/layout styles load, Notes/Study/Cards/Solve render, Monaco and Excalidraw mount, Python executes, renderer isolation holds, pane dragging works, and the terminal-free launcher writes its log and exits cleanly. Desktop entry validation and launcher/server-identity tests cover menu registration and safe reuse.
+
+## Updates and rollback from the app
+
+Use **Settings → Desktop app → Open desktop updates**, or the native shell's **Updates** button. **Build update** builds local source and retains the previous production build. **Use previous release** selects that retained build. Reopen LeetAnki to use either selection. `npm run desktop:rollback` is the terminal fallback. See [desktop updates and recovery](desktop-updates.md) for compatibility checks and the limits of web-build rollback.
