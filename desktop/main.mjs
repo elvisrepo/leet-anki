@@ -1,8 +1,9 @@
-import { app, BrowserWindow, WebContentsView, session, ipcMain, shell, dialog, desktopCapturer, Menu } from 'electron';
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { app, BrowserWindow, WebContentsView, session, ipcMain, shell, dialog, desktopCapturer, Menu, screen } from 'electron';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { addressUrl, localAppUrl, webUrl, workspaceLayout, MAX_TABS, DEFAULT_BROWSER_URL, networkFailure, canCaptureDisplay } from './policy.mjs';
+import { appLocation, fitWindow } from './workspace-state.mjs';
+import { workspaceStore } from './workspace-store.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const appOrigin = localAppUrl(process.env.LEETANKI_DESKTOP_URL);
@@ -14,7 +15,8 @@ else app.setPath('userData', path.join(app.getPath('appData'), 'LeetAnki Desktop
 app.setName('LeetAnki Desktop');
 if (process.platform === 'linux') app.setDesktopName('leetanki.desktop');
 const captureSmoke = process.argv.includes('--capture-smoke-test');
-const smoke = captureSmoke || process.argv.includes('--smoke-test');
+const workspacePhase = process.argv.includes('--workspace-smoke-write') ? 'write' : process.argv.includes('--workspace-smoke-read') ? 'read' : null;
+const smoke = captureSmoke || process.argv.includes('--smoke-test') || Boolean(workspacePhase);
 if (smoke && !process.env.LEETANKI_DESKTOP_PROFILE) throw new Error('Smoke tests require a disposable desktop profile.');
 if (!app.requestSingleInstanceLock()) app.exit(0);
 app.on('second-instance', () => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
@@ -22,8 +24,10 @@ const securePreferences = { nodeIntegration: false, contextIsolation: true, sand
 let win, appView, browserSession, appSession, picker = null;
 let visible = true, ratio = 0.42, active = null, sequence = 0, dragging = false, closing = false;
 let notice = '', configTimer, dragTimer, resizeTimer;
+let appPath = '/', maximized = false, restoring = true;
 const tabs = new Map();
 const preferencesFile = path.join(app.getPath('userData'), 'workspace.json');
+const preferences = workspaceStore(preferencesFile);
 
 function trusted(event, contents, url) {
   return contents && !contents.isDestroyed() && event.sender === contents
@@ -64,12 +68,16 @@ function beginDrag() {
   layout(); armDragTimeout();
 }
 function remember() {
+  if (restoring || closing) return;
   clearTimeout(configTimer);
   configTimer = setTimeout(() => { void savePreferences(); }, 250);
 }
 async function savePreferences() {
-  try { await mkdir(path.dirname(preferencesFile), { recursive: true }); await writeFile(preferencesFile, JSON.stringify({ visible, ratio }), { mode: 0o600 }); }
-  catch { notice = 'Pane preferences could not be saved.'; publish(); }
+  if (!win || win.isDestroyed()) return;
+  const ordered = [...tabs.values()];
+  try { await preferences.save({ visible, ratio, appPath, maximized, bounds: win.getNormalBounds(),
+    tabs: ordered.map((tab) => tab.url), activeTab: ordered.findIndex((tab) => tab.id === active) }); }
+  catch { notice = 'Workspace could not be saved. Check available disk space and folder permissions.'; publish(); }
 }
 function external(url) { const safe = webUrl(url); if (safe) void shell.openExternal(safe).catch(() => { notice = 'Could not open your default browser.'; publish(); }); }
 function isApp(url) { try { return new URL(url).origin === appOrigin; } catch { return false; } }
@@ -110,7 +118,7 @@ function newTab(url = DEFAULT_BROWSER_URL) {
   attachNavigation(view.webContents);
   trackPaneDrag(view.webContents, () => view.getBounds().x);
   view.webContents.on('page-title-updated', (_event, title) => { tab.title = title; publish(); });
-  const navigated = () => { tab.url = view.webContents.getURL() || safe; publish(); };
+  const navigated = () => { tab.url = webUrl(view.webContents.getURL()) || tab.url; publish(); remember(); };
   view.webContents.on('did-navigate', navigated); view.webContents.on('did-navigate-in-page', navigated);
   view.webContents.on('did-start-loading', () => { tab.error = ''; layout(); });
   view.webContents.on('did-stop-loading', navigated);
@@ -235,12 +243,12 @@ ipcMain.handle('desktop:command', (event, command) => {
       if (existing) { active = existing.id; visible = true; layout(); remember(); } else newTab('https://chatgpt.com/'); break;
     }
     case 'new': newTab(); break;
-    case 'activate': if (tabs.has(command.id)) { active = command.id; layout(); } break;
+    case 'activate': if (tabs.has(command.id)) { active = command.id; layout(); remember(); } break;
     case 'close': closeTab(command.id); break;
     case 'navigate': {
       const url = addressUrl(command.url);
       if (!url) return { error: 'Enter an HTTP or HTTPS website address.' };
-      if (!contents) newTab(url); else { tab.url = url; tab.error = ''; void contents.loadURL(url).catch(() => {}); publish(); }
+      if (!contents) newTab(url); else { tab.url = url; tab.error = ''; void contents.loadURL(url).catch(() => {}); publish(); remember(); }
       break;
     }
     case 'back': if (contents?.navigationHistory.canGoBack()) contents.navigationHistory.goBack(); break;
@@ -262,11 +270,14 @@ ipcMain.handle('desktop:command', (event, command) => {
 });
 
 async function createWindow() {
-  try { const saved = JSON.parse(await readFile(preferencesFile, 'utf8')); visible = saved.visible !== false; if (typeof saved.ratio === 'number' && Number.isFinite(saved.ratio)) ratio = Math.max(0.25, Math.min(0.65, saved.ratio)); } catch { /* First launch. */ }
-  if (smoke) visible = true;
+  const saved = await preferences.read();
+  visible = saved.visible; ratio = saved.ratio; appPath = saved.appPath; maximized = saved.maximized;
+  if (smoke && !workspacePhase) visible = true;
   appSession = session.fromPartition('persist:leetanki-app'); browserSession = session.fromPartition('persist:leetanki-browser');
   configureSession(appSession); configureSession(browserSession);
-  win = new BrowserWindow({ width: 1600, height: 1000, minWidth: 900, minHeight: 600, title: 'LeetAnki Desktop', backgroundColor: '#0b0d12', show: !smoke,
+  const primary = screen.getPrimaryDisplay();
+  const areas = [primary, ...screen.getAllDisplays().filter((display) => display.id !== primary.id)].map((display) => display.workArea);
+  win = new BrowserWindow({ ...fitWindow(saved.bounds, areas), title: 'LeetAnki Desktop', backgroundColor: '#0b0d12', show: !smoke,
     icon: path.join(here, 'assets/leetanki.png'),
     webPreferences: { ...securePreferences, preload: path.join(here, 'preload.cjs') } });
   win.setMenuBarVisibility(false);
@@ -278,12 +289,22 @@ async function createWindow() {
   trackPaneDrag(win.webContents, () => 0);
   appView.webContents.on('did-fail-load', (_event, code, _desc, _url, mainFrame) => { if (mainFrame && code !== -3) { notice = 'Workspace unavailable. Check that the local app server is running.'; publish(); } });
   appView.webContents.on('did-finish-load', () => publish());
-  win.on('resize', layout);
+  const rememberAppPage = () => {
+    const current = appLocation(appView.webContents.getURL(), appOrigin);
+    if (current) { appPath = current; remember(); }
+  };
+  appView.webContents.on('did-navigate', rememberAppPage);
+  appView.webContents.on('did-navigate-in-page', (_event, _url, mainFrame) => { if (mainFrame) rememberAppPage(); });
+  win.on('resize', () => { layout(); remember(); });
+  win.on('move', remember);
+  win.on('maximize', () => { maximized = true; remember(); });
+  win.on('unmaximize', () => { maximized = false; remember(); });
+  if (maximized) win.maximize();
   appView.webContents.on('will-prevent-unload', (event) => {
     const response = dialog.showMessageBoxSync(win, { type: 'warning', message: 'Leave the workspace?', detail: 'A recording or unsaved work may still be active.', buttons: ['Keep working', 'Leave workspace'], defaultId: 0, cancelId: 0 });
     if (response === 1) event.preventDefault();
   });
-  appView.webContents.once('destroyed', () => { closing = true; void savePreferences().finally(() => { if (!win.isDestroyed()) win.close(); }); });
+  appView.webContents.once('destroyed', () => { closing = true; clearTimeout(configTimer); void savePreferences().finally(() => { if (!win.isDestroyed()) win.close(); }); });
   win.on('close', (event) => {
     if (closing) return;
     // Existing recording/draft beforeunload handlers decide whether it is safe to close.
@@ -298,7 +319,7 @@ async function createWindow() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: 'Workspace', submenu: [
       { label: 'Toggle browser pane', accelerator: 'CommandOrControl+Shift+B', click: () => { visible = !visible; if (visible && !tabs.size) newTab(); layout(); remember(); } },
-      { label: 'Website address', accelerator: 'CommandOrControl+L', click: () => { visible = true; if (!tabs.size) newTab(); layout(); publish({ focusAddress: true }); win.webContents.focus(); } },
+      { label: 'Website address', accelerator: 'CommandOrControl+L', click: () => { visible = true; if (!tabs.size) newTab(); layout(); remember(); publish({ focusAddress: true }); win.webContents.focus(); } },
       { label: 'Reload workspace', accelerator: 'CommandOrControl+Shift+R', click: () => appView.webContents.reload() },
       { type: 'separator' }, { role: 'quit' },
     ] }, { role: 'editMenu' }, { role: 'viewMenu' },
@@ -306,11 +327,63 @@ async function createWindow() {
   win.on('blur', finishDrag);
   win.webContents.on('render-process-gone', finishDrag);
   await win.loadFile(path.join(here, 'shell.html'));
-  if (visible) newTab(smoke ? webUrl(process.env.LEETANKI_DESKTOP_SMOKE_URL) || `${appOrigin}/api/desktop/health` : DEFAULT_BROWSER_URL);
+  if (smoke && !workspacePhase) newTab(webUrl(process.env.LEETANKI_DESKTOP_SMOKE_URL) || `${appOrigin}/api/desktop/health`);
+  else {
+    const restored = saved.tabs.map((url) => newTab(url));
+    active = restored[saved.activeTab]?.id ?? restored[0]?.id ?? null;
+    visible = saved.visible;
+  }
   layout();
-  await appView.webContents.loadURL(appOrigin);
+  await appView.webContents.loadURL(`${appOrigin}${smoke && !workspacePhase ? '/' : appPath}`);
+  restoring = false;
+  remember();
   if (captureSmoke) await captureSmokeTest();
+  else if (workspacePhase) await workspaceSmokeTest(saved);
   else if (smoke) await smokeTest();
+}
+/** Two real launches with the same disposable profile; no user documents edited. */
+async function workspaceSmokeTest(saved) {
+  const assert = (condition, message) => { if (!condition) throw new Error(message); };
+  const waitFor = async (condition) => {
+    const deadline = Date.now() + 5000;
+    while (!condition() && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
+    assert(condition(), 'Window/navigation state did not settle.');
+  };
+  const expectedPath = '/study';
+  const first = `${appOrigin}/api/desktop/health?restore-tab=first`;
+  const second = `${appOrigin}/api/desktop/health?restore-tab=second`;
+  if (workspacePhase === 'write') {
+    win.show(); win.unmaximize(); win.setSize(1180, 780);
+    await waitFor(() => !win.isMaximized() && win.getNormalBounds().width === 1180);
+    await appView.webContents.loadURL(`${appOrigin}/notes`);
+    await appView.webContents.executeJavaScript(`new Promise(resolve => setTimeout(resolve, 600))`);
+    await appView.webContents.executeJavaScript(`window.__workspaceCheck = true; document.querySelector('a[href="/study"]').click()`);
+    await waitFor(() => appPath === expectedPath);
+    assert(await appView.webContents.executeJavaScript(`window.__workspaceCheck === true`), 'App page change must exercise client-side navigation.');
+    for (const id of [...tabs.keys()]) closeTab(id);
+    const a = newTab(first), b = newTab(second), removed = newTab(`${appOrigin}/api/desktop/health?closed=1`);
+    closeTab(removed.id);
+    await Promise.all([a.loaded, b.loaded]);
+    await win.webContents.executeJavaScript(`window.desktop.command({ type: 'activate', id: ${a.id} })`);
+    await win.webContents.executeJavaScript(`window.desktop.command({ type: 'resize', ratio: 0.57 })`);
+    await win.webContents.executeJavaScript(`window.desktop.command({ type: 'toggle' })`);
+    win.maximize(); await waitFor(() => win.isMaximized() && maximized);
+    await savePreferences();
+  } else {
+    win.show(); await waitFor(() => win.isMaximized());
+    assert(saved.appPath === expectedPath && appView.webContents.getURL() === `${appOrigin}${expectedPath}`, `Last app page and SPA location must restore (saved=${saved.appPath}, loaded=${appView.webContents.getURL()}).`);
+    assert(!visible && ratio === 0.57, 'Hidden pane and width must restore.');
+    assert(saved.maximized && maximized && win.isMaximized(), 'Maximized window must restore.');
+    assert(saved.bounds.width === 1180 && saved.bounds.height === 780, 'Normal window size must survive maximizing.');
+    assert(JSON.stringify([...tabs.values()].map((tab) => tab.url)) === JSON.stringify([first, second]), 'Browser tab order and closed tabs must restore.');
+    assert(tabs.get(active)?.url === first, 'Selected browser tab must restore.');
+    await Promise.all([...tabs.values()].map((tab) => tab.loaded));
+    assert(!visible && ratio === 0.57, 'Background tab loads must retain pane state.');
+    win.unmaximize();
+    await waitFor(() => !win.isMaximized() && win.getBounds().width === 1180 && win.getBounds().height === 780);
+  }
+  console.log(`DESKTOP_WORKSPACE_${workspacePhase.toUpperCase()}_OK`);
+  win.close();
 }
 /** End-to-end permission/capture/encode/replay check. No file, upload, microphone or system screen. */
 async function captureSmokeTest() {

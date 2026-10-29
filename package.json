@@ -32,7 +32,8 @@
     "desktop:start": "node scripts/run-desktop.mjs --production",
     "predesktop:start": "npm run prepare:python-language && npm run prepare:pdf-reader && npm run prepare:excalidraw",
     "desktop:build": "node scripts/build-desktop.mjs",
-    "desktop:install": "node scripts/install-desktop.mjs"
+    "desktop:install": "node scripts/install-desktop.mjs",
+    "test:desktop-workspace": "node scripts/test-desktop-workspace.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",

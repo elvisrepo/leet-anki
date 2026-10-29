@@ -60,7 +60,7 @@ try {
     const executable = require('electron');
     const env = { ...process.env, LEETANKI_DESKTOP_URL: appUrl };
     delete env.ELECTRON_RUN_AS_NODE;
-    desktop = spawn(executable, ['desktop/main.mjs', ...process.argv.slice(2).filter((arg) => ['--smoke-test', '--capture-smoke-test'].includes(arg))], { stdio: 'inherit', env });
+    desktop = spawn(executable, ['desktop/main.mjs', ...process.argv.slice(2).filter((arg) => ['--smoke-test', '--capture-smoke-test', '--workspace-smoke-write', '--workspace-smoke-read'].includes(arg))], { stdio: 'inherit', env });
     desktop.once('error', (error) => { console.error(`Desktop could not launch: ${error.message}`); stop(1); });
     desktop.once('exit', (code) => stop(code ?? 0));
   }

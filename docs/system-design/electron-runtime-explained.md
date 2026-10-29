@@ -52,7 +52,7 @@ The desktop prototype is an additional host for the existing UI. It does not cop
 | PDF directory | Original uploaded book/material PDF bytes; default `media/study/`, overridable with `STUDY_PDF_DIR` | [study-storage.ts](../../lib/study-storage.ts) |
 | Recording directory | Replay media; default `media/attempt-recordings/`, overridable with `ATTEMPT_RECORDING_DIR` | [recording-storage.ts](../../lib/recording-storage.ts) |
 | Database dump directory | Database backups; default `backups/`; replay files need their own backup | [db-backup.ts](../../lib/db-backup.ts) |
-| Electron profile | Chromium cookies/cache/site storage plus `workspace.json` pane preferences; normally `~/.config/LeetAnki Desktop` on Linux | [main.mjs](../../desktop/main.mjs) |
+| Electron profile | Chromium cookies/cache/site storage plus `workspace.json` window/page/tab/pane restoration state; normally `~/.config/LeetAnki Desktop` on Linux | [main.mjs](../../desktop/main.mjs) |
 
 The Next.js server, AI worker and daily-journal worker are separate children of [run-app.mjs](../../scripts/run-app.mjs). PostgreSQL is a separately running service; the desktop launcher does not start it or apply migrations.
 

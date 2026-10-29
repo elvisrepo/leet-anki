@@ -34,7 +34,13 @@ GUI launches write diagnostics to `$XDG_STATE_HOME/leetanki/desktop.log`, or `~/
 - `scripts/launch-desktop.mjs`: terminal-free launch, logs, native failure handling.
 - `desktop/startup-error.mjs`: local native error dialog; no remote content or renderer bridge.
 
-Window/page/tab restoration and automated Electron updates are separate future improvements. The existing pane ratio and visibility preferences continue to work.
+## Workspace restoration
+
+Reopening LeetAnki restores normal window size/position, maximized state, the last app page, browser tab URLs/order/selection, and browser-pane width/visibility. The main process saves this in the profile's `workspace.json`; it is separate from your database, notes and recordings. App locations are relative paths, so the saved page can also work when changing local ports. Browser tab history, separate login popups and in-progress recordings are not restored. Recording and timer controls still require an explicit start.
+
+State is saved after navigation and layout changes, with a short debounce, then flushed on normal close. Writes are serialized and replace the previous file atomically. Invalid or oversized files use defaults; existing pane-only files migrate automatically. Only supported app pages and HTTP(S) browser tabs are restored. Window bounds are fitted to current monitors; the desktop compositor may control exact positioning, especially on Wayland.
+
+Implementation lives in `desktop/workspace-state.mjs`, `desktop/workspace-store.mjs` and the Electron main process. `npm run test:desktop-workspace` tests two real launches with a disposable profile and an existing production build. It checks real client-side page navigation, two ordered tabs with the first selected, a closed tab, a hidden pane, resized window bounds and maximization. It edits no user documents. Automated Electron updates remain a separate future improvement.
 
 ## Verification
 
