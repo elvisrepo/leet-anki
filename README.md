@@ -28,6 +28,20 @@ The pane supports tabs, address entry, back/forward, reload, resizing, hide/show
 
 See [desktop implementation and compatibility](docs/system-design/desktop-browser.md) for startup, profiles, security boundaries, recording behavior and verification.
 
+## Quick Capture
+
+In the desktop top bar, click **+ Capture**, or press **Ctrl/⌘+Shift+Space** while
+LeetAnki is running. The floating window accepts text, links, and one pasted or
+uploaded image (up to 5 MB). Choose **Notes · Inbox** to create a note in the Inbox
+folder, or a **Study** topic to append blocks to its shared notebook. Save with
+**Ctrl/⌘+Enter**; Open saved capture brings it into the main workspace. Closing or
+pressing Escape hides the window. Its unsaved draft, including the image, stays
+locally in the desktop profile; saved captures use the normal database and backups.
+If the global shortcut is unavailable, the top-bar button still works. The web
+version can also open `/capture` in a separate browser tab.
+
+See [Quick Capture design](docs/system-design/quick-capture.md) for storage and behavior.
+
 ## Continue work on Today
 
 Today shows a compact **Continue where you left off** row with at most three links:

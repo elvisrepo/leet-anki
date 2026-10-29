@@ -8,6 +8,7 @@ async function command(type, extra = {}) {
 }
 function render(state) {
   current = state;
+  ui['quick-capture'].title = state.captureShortcut ? 'Quick capture · Ctrl/⌘+Shift+Space (works outside the app)' : 'Quick capture (global shortcut unavailable; use this button)';
   dragging = state.dragging;
   if (!dragging && dragPointer !== null) {
     if (ui.divider.hasPointerCapture(dragPointer)) ui.divider.releasePointerCapture(dragPointer);
@@ -55,3 +56,4 @@ ui.divider.onkeydown = (event) => { if (['ArrowLeft', 'ArrowRight'].includes(eve
 window.desktop.onState(render);
 window.desktop.state().then(render).catch(() => { ui.status.textContent = 'Could not connect to desktop controls.'; });
 ui.updates.addEventListener('click', () => void command('updates'));
+ui['quick-capture'].addEventListener('click', () => void command('capture'));

@@ -75,6 +75,7 @@ function isActive(pathname: string, href: string) {
 
 export function Nav({ gateOn }: { gateOn: boolean }) {
   const pathname = usePathname();
+  if (pathname === '/capture') return null;
   return (
     <header className="border-b border-panel-border bg-[#0e1117]">
       <nav aria-label="Primary" className="flex w-full items-center gap-4 px-4 py-3 text-sm md:px-6">
@@ -138,6 +139,7 @@ export function TabBar() {
     document.body.style.overflow = 'hidden';
     return () => { document.body.style.overflow = previous; };
   }, [open]);
+  if (pathname === '/capture') return null;
   return (
     <nav
       className="fixed inset-x-0 bottom-0 z-40 border-t border-panel-border bg-[#0e1117]/95 backdrop-blur md:hidden"

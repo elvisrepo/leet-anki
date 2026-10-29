@@ -7,6 +7,7 @@ import { appLocation, fitWindow } from './workspace-state.mjs';
 import { workspaceStore } from './workspace-store.mjs';
 import { desktopUpdates } from './updates.mjs';
 import { desktopProfile } from './profile.mjs';
+import { quickCapture } from './quick-capture.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const appOrigin = localAppUrl(process.env.LEETANKI_DESKTOP_URL);
@@ -18,6 +19,7 @@ const healthLink = 'leetanki-desktop://health';
 // Dedicated profile: never use an installed Chrome profile or expose Node to web pages.
 app.setPath('userData', desktopProfile());
 app.setName('LeetAnki Desktop');
+app.commandLine.appendSwitch('enable-features', 'GlobalShortcutsPortal');
 if (process.platform === 'linux') app.setDesktopName('leetanki.desktop');
 const captureSmoke = process.argv.includes('--capture-smoke-test');
 const workspacePhase = process.argv.includes('--workspace-smoke-write') ? 'write' : process.argv.includes('--workspace-smoke-read') ? 'read' : null;
@@ -33,7 +35,7 @@ let appPath = '/', maximized = false, restoring = true;
 const tabs = new Map();
 const preferencesFile = path.join(app.getPath('userData'), 'workspace.json');
 const preferences = workspaceStore(preferencesFile);
-let updatesWindow, healthRequested = false;
+let updatesWindow, captures, healthRequested = false;
 const updater = desktopUpdates({ root: path.dirname(here), node: process.env.LEETANKI_DESKTOP_NODE,
   onChange: () => { if (updatesWindow && !updatesWindow.isDestroyed()) updatesWindow.webContents.send('desktop:updates-changed'); } });
 
@@ -90,7 +92,7 @@ function trusted(event, contents, url) {
 function snapshot() {
   const [width, height] = win.getContentSize();
   return {
-    visible, ratio, active, dragging, maxTabs: MAX_TABS, notice,
+    visible, ratio, active, dragging, maxTabs: MAX_TABS, notice, captureShortcut: Boolean(captures?.registered),
     layout: workspaceLayout(width, height, visible, ratio),
     tabs: [...tabs.values()].map((tab) => ({ id: tab.id, title: tab.title, url: tab.url, error: tab.error, failures: tab.failures.length,
       back: tab.view.webContents.navigationHistory.canGoBack(), forward: tab.view.webContents.navigationHistory.canGoForward() })),
@@ -293,6 +295,7 @@ ipcMain.handle('desktop:command', (event, command) => {
   if (!command || typeof command !== 'object') return { error: 'Invalid command.' };
   const tab = tabs.get(active), contents = tab?.view.webContents;
   switch (command.type) {
+    case 'capture': captures?.open(); break;
     case 'updates': openUpdates(); break;
     case 'toggle': visible = !visible; if (visible && !tabs.size) newTab(); layout(); remember(); break;
     case 'chatgpt': {
@@ -376,13 +379,18 @@ async function createWindow() {
     appView.webContents.close({ waitForBeforeUnload: true });
   });
   win.on('closed', () => {
+    captures?.dispose();
     if (updatesWindow && !updatesWindow.isDestroyed()) updatesWindow.close();
     clearTimeout(configTimer); clearTimeout(dragTimer); clearTimeout(resizeTimer);
     for (const tab of tabs.values()) if (!tab.view.webContents.isDestroyed()) tab.view.webContents.close();
     tabs.clear(); if (picker) picker.window.close(); app.quit();
   });
+  captures = quickCapture({ origin: appOrigin, session: appSession, register: !smoke, openSaved: url => {
+    if (win.isMinimized()) win.restore(); win.show(); win.focus(); void appView.webContents.loadURL(url); appView.webContents.focus();
+  } });
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: 'Workspace', submenu: [
+      { label: 'Quick capture (Ctrl/⌘+Shift+Space)', click: () => captures.open() },
       { label: 'Desktop updates & recovery', click: openUpdates },
       { label: 'Toggle browser pane', accelerator: 'CommandOrControl+Shift+B', click: () => { visible = !visible; if (visible && !tabs.size) newTab(); layout(); remember(); } },
       { label: 'Website address', accelerator: 'CommandOrControl+L', click: () => { visible = true; if (!tabs.size) newTab(); layout(); remember(); publish({ focusAddress: true }); win.webContents.focus(); } },
@@ -615,7 +623,8 @@ async function smokeTest() {
   await appView.webContents.executeJavaScript(`[...document.querySelectorAll('button')].find(button => button.textContent === 'Replace data & import').scrollIntoView({ block: 'center' })`);
   await writeFile('/tmp/leetanki-workspace-backup-preview.png', (await appView.webContents.capturePage()).toPNG());
   const search = await (await import('./search-smoke.mjs')).searchSmoke(appView, win);
-  console.log(`DESKTOP_SMOKE_OK ${JSON.stringify({ app: context.title, appIsolated: true, browserIsolated: true, separateSessions: true, paneResize: true, dividerDrag: true, webWorker: true, editors, python: true, browserPage: remote.title, networkFailures: tab.failures, routes, search })}`);
+  const quickCapture = await (await import('./quick-capture-smoke.mjs')).captureSmoke(win, appSession);
+  console.log(`DESKTOP_SMOKE_OK ${JSON.stringify({ app: context.title, appIsolated: true, browserIsolated: true, separateSessions: true, paneResize: true, dividerDrag: true, webWorker: true, editors, python: true, browserPage: remote.title, networkFailures: tab.failures, routes, search, quickCapture })}`);
   closing = true; appView.webContents.close(); win.close();
 }
 app.on('window-all-closed', () => app.quit());
