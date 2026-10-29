@@ -1,13 +1,14 @@
 import { Extension } from '@tiptap/core';
 import Suggestion, { type SuggestionProps } from '@tiptap/suggestion';
 import type { KnowledgeDocument } from './knowledge';
+import { documentLinkCatalogKey, documentLinkDecorations } from './document-link-decorations';
 import { wikiSpacePlugin } from './wiki-space';
 import { wikiSelectionPlugin } from './wiki-selection';
 import { createNote, ensureWikiNote } from '@/app/notes/actions';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
-    wikiSuggestion: { setWikiDocuments: (documents: KnowledgeDocument[]) => ReturnType };
+    wikiSuggestion: { setWikiDocuments: (documents: KnowledgeDocument[], ready?: boolean) => ReturnType };
   }
 }
 
@@ -30,13 +31,14 @@ export function wikiSuggestion(changed: () => void, onError: (message: string) =
     name: 'wikiSuggestion',
     addStorage() { return { documents: [] as KnowledgeDocument[] }; },
     addCommands() {
-      return { setWikiDocuments: (documents: KnowledgeDocument[]) => () => {
+      return { setWikiDocuments: (documents: KnowledgeDocument[], ready = true) => ({ tr }) => {
         this.storage.documents = documents;
+        tr.setMeta(documentLinkCatalogKey, { ids: new Set(documents.map((doc) => doc.id)), ready }).setMeta('addToHistory', false);
         return true;
       } };
     },
     addProseMirrorPlugins() {
-      return [wikiSelectionPlugin(), wikiSpacePlugin(resolveWikiNote, changed, onError), Suggestion<Item>({
+      return [documentLinkDecorations(), wikiSelectionPlugin(), wikiSpacePlugin(resolveWikiNote, changed, onError), Suggestion<Item>({
         editor: this.editor,
         char: '[',
         allowSpaces: true,

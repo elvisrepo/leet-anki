@@ -453,6 +453,16 @@ body {
   text-underline-offset: 2px;
 }
 
+/* Missing targets retain their stable reference for restoration, with plain-text presentation. */
+.journal-prose a:has([data-missing-document-link]),
+.journal-prose [data-missing-document-link] a,
+.journal-prose a[data-missing-document-link] {
+  color: inherit;
+  text-decoration: none;
+  cursor: text;
+  pointer-events: none;
+}
+
 .journal-prose hr {
   margin: 1rem 0;
   border-color: var(--panel-border);

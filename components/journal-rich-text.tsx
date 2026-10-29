@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
@@ -10,6 +10,7 @@ import { TableKit } from '@tiptap/extension-table';
 import TaskItem from '@tiptap/extension-task-item';
 import TaskList from '@tiptap/extension-task-list';
 import { Markdown, type MarkdownStorage } from 'tiptap-markdown';
+import { isMissingDocumentLink, MISSING_DOCUMENT_LABEL } from '@/lib/document-link-state';
 import { cn } from '@/lib/cn';
 import { wikiSuggestion } from '@/lib/wiki-suggestion';
 import { useKnowledge, notifyKnowledgeChanged } from './knowledge-context';
@@ -214,7 +215,11 @@ export function JournalRichText({
   const router = useRouter();
   const [linkError, setLinkError] = useState('');
   const [mode, setMode] = useState<'write' | 'markdown' | 'preview'>('write');
-  const { documents } = useKnowledge();
+  const { documents, cursor: knowledgeCursor } = useKnowledge();
+  const availableIds = useMemo(() => new Set(documents.map((doc) => doc.id)), [documents]);
+  const catalogReady = Boolean(knowledgeCursor);
+  const linkCatalog = useRef({ ids: availableIds, ready: catalogReady });
+  useEffect(() => { linkCatalog.current = { ids: availableIds, ready: catalogReady }; }, [availableIds, catalogReady]);
   const onChangeRef = useRef(onChange);
   useEffect(() => {
     onChangeRef.current = onChange;
@@ -232,6 +237,7 @@ export function JournalRichText({
         const href = anchor?.getAttribute('href');
         if (!href || !/^\/(notes|journal|problems)\//.test(href)) return false;
         event.preventDefault();
+        if (isMissingDocumentLink(href, linkCatalog.current.ids, linkCatalog.current.ready)) { setLinkError(MISSING_DOCUMENT_LABEL); return true; }
         router.push(href);
         return true;
       },
@@ -249,8 +255,8 @@ export function JournalRichText({
   }, [editor, autoFocus]);
 
   useEffect(() => {
-    editor?.commands.setWikiDocuments(documents);
-  }, [editor, documents]);
+    editor?.commands.setWikiDocuments(documents, catalogReady);
+  }, [editor, documents, catalogReady]);
 
   const switchMode = (next: typeof mode) => {
     if (mode !== 'write' && next === 'write') editor?.commands.setContent(value, { emitUpdate: false });

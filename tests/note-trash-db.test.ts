@@ -9,6 +9,7 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('Notes Trash in an isolated 
     const { createJournalAsset, deleteOrphanJournalAssets, getJournalAsset, getExportPayload, applyImportPayload } = await import('../lib/queries');
     const { validateExport } = await import('../lib/backup');
     const { eq, sql } = await import('drizzle-orm');
+    const { isMissingDocumentLink } = await import('../lib/document-link-state');
     const id = crypto.randomUUID(), sourceId = crypto.randomUUID(); let assetId: number | undefined;
     try {
       assetId = await createJournalAsset('image/png', Buffer.from([1, 2, 3]));
@@ -25,6 +26,7 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('Notes Trash in an isolated 
       expect(await getTrashedNotes()).toEqual(expect.arrayContaining([expect.objectContaining({ id, title: base.title, folder: base.folder, tags: base.tags, blockCount: 1 })]));
       let snapshot = await getKnowledgeSnapshot();
       expect(snapshot.documents.some((doc) => doc.id === `note:${id}`)).toBe(false);
+      expect(isMissingDocumentLink(`/notes/${id}`, new Set(snapshot.documents.map((doc) => doc.id)), true)).toBe(true);
       expect(snapshot.documents.find((doc) => doc.id === `note:${sourceId}`)?.outgoing).not.toContain(`note:${id}`);
       expect(await saveNote({ ...base, title: 'Stale resurrection' })).toMatchObject({ ok: false, conflict: true });
       await deleteOrphanJournalAssets(); expect(await getJournalAsset(assetId)).not.toBeNull();
@@ -43,6 +45,7 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('Notes Trash in an isolated 
       expect(await saveNote(base)).toMatchObject({ ok: false, conflict: true });
       snapshot = await getKnowledgeSnapshot();
       expect(snapshot.documents.find((doc) => doc.id === `note:${sourceId}`)?.outgoing).toContain(`note:${id}`);
+      expect(isMissingDocumentLink(`/notes/${id}`, new Set(snapshot.documents.map((doc) => doc.id)), true)).toBe(false);
       expect(await permanentlyDeleteNote(id)).toMatchObject({ ok: false });
       expect((await deleteNote(id, restored.version)).ok).toBe(true);
       expect((await permanentlyDeleteNote(id)).ok).toBe(true);

@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import type { KnowledgeDocument } from '@/lib/knowledge';
 import { applyKnowledgeDelta, parseKnowledgeCursor, type KnowledgeDelta } from '@/lib/knowledge-index-model';
 
+const CHANGE_KEY = 'leetanki:knowledge-changed';
 const Context = createContext<{ documents: KnowledgeDocument[]; cursor: string; loading: boolean; error: boolean; refresh: () => Promise<void>; ensure: (seed?: KnowledgeDelta) => void } | null>(null);
 export function KnowledgeProvider({ children }: { children: React.ReactNode }) {
   const [documents, setDocuments] = useState<KnowledgeDocument[]>([]);
@@ -39,8 +40,18 @@ export function KnowledgeProvider({ children }: { children: React.ReactNode }) {
   }, [apply]);
   useEffect(() => {
     const change = () => { if (requested.current) void refresh(); };
+    const visible = () => { if (document.visibilityState === 'visible') change(); };
+    const storage = (event: StorageEvent) => { if (event.key === CHANGE_KEY) change(); };
     window.addEventListener('knowledge-changed', change);
-    return () => window.removeEventListener('knowledge-changed', change);
+    window.addEventListener('focus', change);
+    window.addEventListener('storage', storage);
+    document.addEventListener('visibilitychange', visible);
+    return () => {
+      window.removeEventListener('knowledge-changed', change);
+      window.removeEventListener('focus', change);
+      window.removeEventListener('storage', storage);
+      document.removeEventListener('visibilitychange', visible);
+    };
   }, [refresh]);
   const ensure = useCallback((seed?: KnowledgeDelta) => {
     if (seed) { requested.current = true; apply(seed); }
@@ -55,4 +66,7 @@ export function useKnowledge(seed?: KnowledgeDelta) {
   useEffect(() => { ensure(seed); }, [ensure, seed]);
   return value;
 }
-export function notifyKnowledgeChanged() { window.dispatchEvent(new Event('knowledge-changed')); }
+export function notifyKnowledgeChanged() {
+  window.dispatchEvent(new Event('knowledge-changed'));
+  try { localStorage.setItem(CHANGE_KEY, crypto.randomUUID()); } catch { /* Same-window updates still work without storage. */ }
+}
