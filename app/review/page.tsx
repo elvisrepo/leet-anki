@@ -43,29 +43,33 @@ export default async function ReviewPage({
   }));
 
   return (
-    <div className="space-y-4">
+    <div className="mx-auto max-w-6xl space-y-6">
       <PracticeNav active="review" />
-      <RecallReview />
-      <MistakeReviewQueue />
-      <div className="flex justify-end">
-        {random ? (
-          <Link href="/review" className="text-xs text-muted hover:text-slate-200">
-            ← Back to the due queue
-          </Link>
-        ) : (
-          <Link
-            href="/review?mode=random"
-            className="text-xs text-muted hover:text-slate-200"
-            title="Practice random already-seen problems, due dates ignored"
-          >
-            Random review ({RANDOM_COUNT}) →
-          </Link>
-        )}
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold text-white">Problem review</h1>
+          <p className="mt-1 text-sm text-muted">Practice a problem, then rate how you solved it to schedule your next review.</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {random ? (
+            <Link href="/review" className="rounded-lg border border-panel-border px-3 py-2 text-sm text-muted hover:border-accent hover:text-white">
+              ← Back to the due queue
+            </Link>
+          ) : (
+            <Link
+              href="/review?mode=random"
+              className="rounded-lg border border-panel-border px-3 py-2 text-sm text-muted hover:border-accent hover:text-white"
+              title="Practice random already-seen problems, due dates ignored"
+            >
+              Random practice →
+            </Link>
+          )}
+        </div>
       </div>
 
       {items.length === 0 ? (
         <div className="space-y-4">
-          <h1 className="text-xl font-semibold text-white">Review session</h1>
+          <h2 className="text-xl font-semibold text-white">Review session</h2>
           <Card>
             <EmptyState>
               {random
@@ -95,6 +99,11 @@ export default async function ReviewPage({
       ) : (
         <ReviewSession items={items} mode={random ? 'random' : 'due'} />
       )}
+      <section aria-label="More review tools" className="space-y-3 border-t border-panel-border pt-5">
+        <h2 className="text-xs font-medium uppercase tracking-wide text-muted">More ways to review</h2>
+        <RecallReview />
+        <MistakeReviewQueue />
+      </section>
     </div>
   );
 }

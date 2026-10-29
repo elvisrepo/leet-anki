@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { fetchAttemptScene } from '@/app/actions';
 import { DifficultyBadge } from '@/components/badges';
@@ -29,6 +29,8 @@ import type { Difficulty } from '@/lib/db/schema';
 
 const LEFT_STORAGE_KEY = 'leetanki:design-left-rail';
 const RIGHT_STORAGE_KEY = 'leetanki:design-right-rail';
+const LEFT_VISIBLE_KEY = 'leetanki:design-left-visible';
+const RIGHT_VISIBLE_KEY = 'leetanki:design-right-visible';
 const DEFAULT_LEFT = 0.24;
 const DEFAULT_RIGHT = 0.26;
 const MIN_RAIL = 0.16;
@@ -41,6 +43,21 @@ type Dragging = 'left' | 'right' | null;
 function subscribeToStorage(callback: () => void) {
   window.addEventListener('storage', callback);
   return () => window.removeEventListener('storage', callback);
+}
+
+function readPreference(key: string): string | null {
+  try { return window.localStorage.getItem(key); } catch { return null; }
+}
+
+function usePaneVisibility(key: string) {
+  const stored = useSyncExternalStore(subscribeToStorage, () => readPreference(key), () => null);
+  const [override, setOverride] = useState<boolean | null>(null);
+  const visible = override ?? stored !== '0';
+  const toggle = () => {
+    const next = !visible; setOverride(next);
+    try { window.localStorage.setItem(key, next ? '1' : '0'); } catch { /* Keep toggling usable without storage. */ }
+  };
+  return [visible, toggle] as const;
 }
 
 function parseRatio(raw: string | null, fallback: number): number {
@@ -73,6 +90,9 @@ export function DesignWorkspace({
   followUps: string[];
   attempts: DesignAttemptSummary[];
 }) {
+  const leftPaneId = useId(), rightPaneId = useId();
+  const [leftVisible, toggleLeftVisible] = usePaneVisibility(LEFT_VISIBLE_KEY);
+  const [rightVisible, toggleRightVisible] = usePaneVisibility(RIGHT_VISIBLE_KEY);
   const [leftTextSize, changeLeftTextSize] = usePaneTextSize('leetanki:design-left-text-size');
   const [rightTextSize, changeRightTextSize] = usePaneTextSize('leetanki:design-right-text-size');
   const latestReview = attempts.find((attempt) => attempt.designReview)?.designReview ?? null;
@@ -159,11 +179,11 @@ export function DesignWorkspace({
     const rect = splitRef.current.getBoundingClientRect();
     if (rect.width === 0) return;
     if (dragging === 'left') {
-      const max = Math.min(MAX_RAIL, 1 - rightRatio - MIN_CENTER);
+      const max = Math.min(MAX_RAIL, 1 - (rightVisible ? rightRatio : 0) - MIN_CENTER);
       const next = Math.min(max, Math.max(MIN_RAIL, (event.clientX - rect.left) / rect.width));
       setDraggedLeft(next);
     } else {
-      const max = Math.min(MAX_RAIL, 1 - leftRatio - MIN_CENTER);
+      const max = Math.min(MAX_RAIL, 1 - (leftVisible ? leftRatio : 0) - MIN_CENTER);
       const next = Math.min(max, Math.max(MIN_RAIL, (rect.right - event.clientX) / rect.width));
       setDraggedRight(next);
     }
@@ -287,6 +307,8 @@ export function DesignWorkspace({
         <span className="text-xs text-muted">{topicName}</span>
 
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          <button type="button" aria-controls={leftPaneId} aria-expanded={leftVisible} onClick={toggleLeftVisible} className="hidden cursor-pointer items-center rounded-lg border border-panel-border px-2.5 py-1.5 text-xs text-muted transition-colors hover:border-accent/60 hover:text-accent lg:inline-flex">{leftVisible ? 'Hide left pane' : 'Show left pane'}</button>
+          <button type="button" aria-controls={rightPaneId} aria-expanded={rightVisible} onClick={toggleRightVisible} className="hidden cursor-pointer items-center rounded-lg border border-panel-border px-2.5 py-1.5 text-xs text-muted transition-colors hover:border-accent/60 hover:text-accent lg:inline-flex">{rightVisible ? 'Hide right pane' : 'Show right pane'}</button>
           <AttemptHistoryMenu
             attempts={historyAttempts}
             kind="scene"
@@ -367,12 +389,14 @@ export function DesignWorkspace({
 
       <div ref={splitRef} className="flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row">
         <section
+          id={leftPaneId}
           aria-label="Problem and framework"
           style={{ width: `${leftRatio * 100}%` }}
           className={cn(
             'flex min-h-0 flex-col overflow-hidden rounded-xl border border-panel-border bg-panel max-lg:w-full!',
             mobileView !== 'problem' && mobileView !== 'framework' && 'max-lg:hidden',
             'lg:mr-3 lg:min-w-[225px] lg:shrink-0',
+            !leftVisible && 'lg:hidden',
           )}
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-panel-border px-2 py-1.5">
@@ -431,7 +455,8 @@ export function DesignWorkspace({
           onPointerMove={onDividerPointerMove}
           onPointerUp={onDividerPointerUp}
           className={cn(
-            'hidden w-1.5 shrink-0 cursor-col-resize touch-none rounded-full transition-colors lg:block',
+            'hidden w-1.5 shrink-0 cursor-col-resize touch-none rounded-full transition-colors',
+            leftVisible && 'lg:block',
             dragging === 'left' ? 'bg-accent/70' : 'bg-panel-border hover:bg-accent/40',
           )}
         />
@@ -464,18 +489,21 @@ export function DesignWorkspace({
           onPointerMove={onDividerPointerMove}
           onPointerUp={onDividerPointerUp}
           className={cn(
-            'hidden w-1.5 shrink-0 cursor-col-resize touch-none rounded-full transition-colors lg:mx-3 lg:block',
+            'hidden w-1.5 shrink-0 cursor-col-resize touch-none rounded-full transition-colors lg:mx-3',
+            rightVisible && 'lg:block',
             dragging === 'right' ? 'bg-accent/70' : 'bg-panel-border hover:bg-accent/40',
           )}
         />
 
         <section
+          id={rightPaneId}
           aria-label="Review"
           style={{ width: `${rightRatio * 100}%` }}
           className={cn(
             'flex min-h-0 flex-col overflow-hidden rounded-xl border border-panel-border bg-panel max-lg:w-full!',
             mobileView !== 'review' && 'max-lg:hidden',
             'lg:min-w-[250px] lg:shrink-0',
+            !rightVisible && 'lg:hidden',
           )}
         >
           <DesignReviewPane
