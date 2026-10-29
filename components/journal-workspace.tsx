@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { prepareDailyJournal } from '@/app/journal/actions';
 import { JournalCalendar } from './journal-browser';
 import { NewEntryButton } from './new-entry-button';
 import { useKnowledge } from './knowledge-context';
@@ -15,9 +16,38 @@ import { cn } from '@/lib/cn';
 
 function subscribeDesktop(callback: () => void) { const media = matchMedia('(min-width: 1024px)'); media.addEventListener('change', callback); return () => media.removeEventListener('change', callback); }
 
-export function JournalWorkspace({ initialEntries, initialKnowledge, today, children }: {
+export function JournalWorkspace({ initialEntries, initialKnowledge, today: initialToday, children }: {
   initialEntries: JournalEntryListItem[]; initialKnowledge: KnowledgeDelta; today: string; children: React.ReactNode;
 }) {
+  const [today, setToday] = useState(initialToday);
+  const [preparedEntries, setPreparedEntries] = useState<JournalEntryListItem[]>([]);
+  const [dailyError, setDailyError] = useState('');
+  useEffect(() => {
+    let alive = true, running = false;
+    const prepare = async () => {
+      if (running) return;
+      running = true;
+      try {
+        const result = await prepareDailyJournal();
+        if (!alive) return;
+        if (result.ok) {
+          setToday(result.today);
+          if (result.entry) {
+            const entry = result.entry;
+            setPreparedEntries((before) => [...before.filter((row) => row.id !== entry.id), entry]);
+          }
+          setDailyError('');
+        }
+        else setDailyError(result.error);
+      } catch { if (alive) setDailyError('Could not prepare today’s journal. It will be checked again shortly.'); }
+      finally { running = false; }
+    };
+    const onVisible = () => { if (document.visibilityState === 'visible') void prepare(); };
+    void prepare();
+    const timer = setInterval(onVisible, 60_000);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { alive = false; clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); };
+  }, []);
   const router = useRouter(), pathname = usePathname(), params = useSearchParams();
   const desktop = useSyncExternalStore(subscribeDesktop, () => matchMedia('(min-width: 1024px)').matches, () => false);
   const preferences = useJournalPreferences();
@@ -34,7 +64,13 @@ export function JournalWorkspace({ initialEntries, initialKnowledge, today, chil
     window.addEventListener('journal-entry-changed', change);
     return () => window.removeEventListener('journal-entry-changed', change);
   }, []);
-  const entries = useMemo(() => initialEntries.filter((entry) => !changes.get(entry.id)?.removed).map((entry) => ({ ...entry, ...changes.get(entry.id)?.patch })), [initialEntries, changes]);
+  const entries = useMemo(() => {
+    const all = new Map(initialEntries.map((entry) => [entry.id, entry]));
+    for (const entry of preparedEntries) if (!all.has(entry.id)) all.set(entry.id, entry);
+    return [...all.values()].filter((entry) => !changes.get(entry.id)?.removed)
+      .map((entry) => ({ ...entry, ...changes.get(entry.id)?.patch }))
+      .sort((a, b) => b.entryDate.localeCompare(a.entryDate) || b.id - a.id);
+  }, [initialEntries, preparedEntries, changes]);
   useEffect(() => {
     if (activeId && activeId !== preferences.selectedId) update({ selectedId: activeId });
     else if (!activeId && pathname === '/journal' && params.get('browse') !== '1' && preferences.selectedId && entries.some((entry) => entry.id === preferences.selectedId)) router.replace(`/journal/${preferences.selectedId}`, { scroll: false });
@@ -43,11 +79,13 @@ export function JournalWorkspace({ initialEntries, initialKnowledge, today, chil
   const groups = new Map<string, JournalEntryListItem[]>();
   for (const entry of visible) groups.set(entry.entryDate, [...(groups.get(entry.entryDate) ?? []), entry]);
   const tags = [...new Set(entries.flatMap((entry) => entry.tags))].sort();
+  const todayEntry = entries.filter((entry) => entry.entryDate === today).sort((a, b) => a.id - b.id)[0];
   const activeHidden = activeId && !visible.some((entry) => entry.id === activeId);
   const scopeLabels = { all: 'All entries', today: 'Today', pinned: 'Pinned' };
   if (pathname === '/journal/trash') return <>{children}</>;
   return <div className="mx-auto max-w-[1920px] space-y-4 lg:flex lg:h-[calc(100dvh-8rem)] lg:min-h-0 lg:flex-col lg:gap-4 lg:space-y-0" data-testid="journal-workspace">
-    <header className="flex shrink-0 flex-wrap items-center justify-between gap-3"><div><h1 className="text-xl font-semibold text-white">Journal</h1><p className="mt-1 text-xs text-muted">Reflect, connect, and return to what you learned.</p></div><div className="flex flex-wrap items-center gap-2"><Link href="/journal/trash" className="rounded-lg border border-panel-border px-3 py-2 text-xs text-muted hover:text-accent">Trash</Link><NewEntryButton today={today} /></div></header>
+    <header className="flex shrink-0 flex-wrap items-center justify-between gap-3"><div><h1 className="text-xl font-semibold text-white">Journal</h1><p className="mt-1 text-xs text-muted">Your daily writing space. One entry is prepared automatically each day.</p></div><div className="flex flex-wrap items-center gap-2">{todayEntry && <Link href={`/journal/${todayEntry.id}`} className="rounded-lg border border-accent/40 bg-accent/10 px-3 py-2 text-xs text-accent hover:bg-accent/20">Today’s journal →</Link>}<Link href="/journal/trash" className="rounded-lg border border-panel-border px-3 py-2 text-xs text-muted hover:text-accent">Trash</Link><NewEntryButton today={today} /></div></header>
+    {dailyError && <p role="status" className="text-xs text-amber-300">{dailyError}</p>}
     <div className="grid min-w-0 items-start gap-4 lg:min-h-0 lg:flex-1 lg:items-stretch lg:grid-cols-[180px_260px_minmax(0,1fr)] xl:grid-cols-[200px_280px_minmax(0,1fr)]">
       <aside aria-label="Journal filters" className={cn('min-w-0 rounded-xl border border-panel-border bg-panel p-3 lg:h-full lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain', activeId && 'max-lg:hidden')}>
         <details open={desktop} className="space-y-4"><summary className="cursor-pointer text-xs font-medium text-muted lg:pointer-events-none lg:list-none">Browse journal</summary>

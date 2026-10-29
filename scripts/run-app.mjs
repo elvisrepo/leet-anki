@@ -2,10 +2,11 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const mode = process.argv[2] === 'start' ? 'start' : 'dev';
-// Supervise both long-lived processes; neither is a detached background promise.
+// Supervise the long-lived processes; none is a detached background promise.
 const children = [
   spawn(process.execPath, [require.resolve('next/dist/bin/next'), mode, ...process.argv.slice(3)], { stdio: 'inherit' }),
   spawn(process.execPath, ['--import', 'tsx', 'scripts/ai-insights-worker.ts'], { stdio: 'inherit', env: { ...process.env, NODE_ENV: mode === 'start' ? 'production' : 'development' } }),
+  spawn(process.execPath, ['--import', 'tsx', 'scripts/daily-journal-worker.ts'], { stdio: 'inherit', env: { ...process.env, NODE_ENV: mode === 'start' ? 'production' : 'development' } }),
 ];
 let stopping = false;
 const stop = (code = 0) => {
@@ -20,3 +21,6 @@ children[0].on('exit', (code) => stop(code ?? 0));
 children[0].on('error', () => stop(1));
 children[1].on('error', () => console.error('AI insights worker did not start; the web app is still available.'));
 children[1].on('exit', (code) => { if (!stopping && code) console.error('AI insights worker exited; run npm run insights:worker after fixing configuration.'); });
+
+children[2].on('error', () => console.error('Daily journal worker did not start; the web app is still available.'));
+children[2].on('exit', (code) => { if (!stopping && code) console.error('Daily journal worker exited; run npm run journal:daily after fixing configuration.'); });

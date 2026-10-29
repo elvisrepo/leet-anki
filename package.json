@@ -6,6 +6,7 @@
     "dev": "node scripts/run-app.mjs dev",
     "build": "next build",
     "start": "node scripts/run-app.mjs start",
+    "journal:daily": "tsx scripts/daily-journal-worker.ts",
     "insights:worker": "tsx scripts/ai-insights-worker.ts",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",

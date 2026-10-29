@@ -1298,7 +1298,7 @@ export interface JournalEntryListItem {
 }
 
 /** Select lightweight summaries; drawing files and image bytes never leave PostgreSQL here. */
-export async function listJournalEntries(): Promise<JournalEntryListItem[]> {
+export async function listJournalEntries(id?: number): Promise<JournalEntryListItem[]> {
   const rows = await db.select({
     id: journalEntries.id, entryDate: journalEntries.entryDate, title: journalEntries.title,
     tags: journalEntries.tags, pinned: journalEntries.pinned, updatedAt: journalEntries.updatedAt,
@@ -1308,7 +1308,7 @@ export async function listJournalEntries(): Promise<JournalEntryListItem[]> {
     text: sql<string | null>`(select left(regexp_replace(b->>'text', '[[:space:]]+', ' ', 'g'), 1024)
       from jsonb_array_elements(${journalEntries.blocks}) b
       where b->>'type' = 'text' and length(trim(b->>'text')) > 0 limit 1)`,
-  }).from(journalEntries).where(isNull(journalEntries.deletedAt)).orderBy(desc(journalEntries.entryDate), desc(journalEntries.id));
+  }).from(journalEntries).where(and(isNull(journalEntries.deletedAt), id === undefined ? undefined : eq(journalEntries.id, id))).orderBy(desc(journalEntries.entryDate), desc(journalEntries.id));
   const labels: Record<string, string> = { board: 'Drawing', image: 'Image', embed: 'Embedded video', code: 'Code snippet', problem: 'Linked problem' };
   return rows.map(({ text, firstType, firstTitle, ...row }) => ({ ...row,
     preview: text ? journalPreviewText(text) : firstTitle?.trim() || labels[firstType ?? ''] || '',

@@ -12,3 +12,14 @@ export async function organizeEntry(id: number, input: { tags?: string[]; pinned
     return { ok: true, ...patch };
   } catch { return { ok: false, error: 'Could not update this entry. Try again.' }; }
 }
+
+/** Also used when Journal is opened without the supervised background worker. */
+export async function prepareDailyJournal() {
+  try {
+    const { ensureDailyJournal } = await import('@/lib/daily-journal');
+    const { listJournalEntries } = await import('@/lib/queries');
+    const result = await ensureDailyJournal();
+    const entry = result.id ? (await listJournalEntries(result.id))[0] ?? null : null;
+    return { ok: true as const, today: result.today, entry };
+  } catch { return { ok: false as const, error: 'Could not prepare today’s journal. Try again.' }; }
+}
