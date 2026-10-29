@@ -1,0 +1,422 @@
+import { app, BrowserWindow, WebContentsView, session, ipcMain, shell, dialog, desktopCapturer, Menu } from 'electron';
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import path from 'node:path';
+import { addressUrl, localAppUrl, webUrl, workspaceLayout, MAX_TABS, DEFAULT_BROWSER_URL, networkFailure, canCaptureDisplay } from './policy.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const appOrigin = localAppUrl(process.env.LEETANKI_DESKTOP_URL);
+const shellUrl = pathToFileURL(path.join(here, 'shell.html')).href;
+const captureUrl = pathToFileURL(path.join(here, 'capture.html')).href;
+// Dedicated profile: never use an installed Chrome profile or expose Node to web pages.
+if (process.env.LEETANKI_DESKTOP_PROFILE) app.setPath('userData', path.resolve(process.env.LEETANKI_DESKTOP_PROFILE));
+else app.setPath('userData', path.join(app.getPath('appData'), 'LeetAnki Desktop'));
+app.setName('LeetAnki Desktop');
+const captureSmoke = process.argv.includes('--capture-smoke-test');
+const smoke = captureSmoke || process.argv.includes('--smoke-test');
+if (smoke && !process.env.LEETANKI_DESKTOP_PROFILE) throw new Error('Smoke tests require a disposable desktop profile.');
+if (!app.requestSingleInstanceLock()) app.exit(0);
+app.on('second-instance', () => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
+const securePreferences = { nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true, allowRunningInsecureContent: false };
+let win, appView, browserSession, appSession, picker = null;
+let visible = true, ratio = 0.42, active = null, sequence = 0, dragging = false, closing = false;
+let notice = '', configTimer, dragTimer, resizeTimer;
+const tabs = new Map();
+const preferencesFile = path.join(app.getPath('userData'), 'workspace.json');
+
+function trusted(event, contents, url) {
+  return contents && !contents.isDestroyed() && event.sender === contents
+    && event.senderFrame === contents.mainFrame && event.senderFrame.url === url;
+}
+function snapshot() {
+  const [width, height] = win.getContentSize();
+  return {
+    visible, ratio, active, dragging, maxTabs: MAX_TABS, notice,
+    layout: workspaceLayout(width, height, visible, ratio),
+    tabs: [...tabs.values()].map((tab) => ({ id: tab.id, title: tab.title, url: tab.url, error: tab.error, failures: tab.failures.length,
+      back: tab.view.webContents.navigationHistory.canGoBack(), forward: tab.view.webContents.navigationHistory.canGoForward() })),
+  };
+}
+function publish(extra = {}) {
+  if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send('desktop:state-changed', { ...snapshot(), ...extra });
+}
+function layout() {
+  if (!win || win.isDestroyed()) return;
+  const state = snapshot();
+  appView.setBounds(state.layout.app); appView.setVisible(true);
+  for (const tab of tabs.values()) { tab.view.setBounds(state.layout.browser); tab.view.setVisible(visible && tab.id === active && !tab.error); }
+  publish();
+}
+function queueLayout() {
+  if (!resizeTimer) resizeTimer = setTimeout(() => { resizeTimer = null; layout(); }, 16);
+}
+function finishDrag() {
+  if (!dragging) return;
+  dragging = false; clearTimeout(dragTimer); clearTimeout(resizeTimer); resizeTimer = null; layout(); remember();
+}
+function armDragTimeout() {
+  clearTimeout(dragTimer); dragTimer = setTimeout(finishDrag, 5000);
+}
+function beginDrag() {
+  if (!visible) return;
+  dragging = true;
+  layout(); armDragTimeout();
+}
+function remember() {
+  clearTimeout(configTimer);
+  configTimer = setTimeout(() => { void savePreferences(); }, 250);
+}
+async function savePreferences() {
+  try { await mkdir(path.dirname(preferencesFile), { recursive: true }); await writeFile(preferencesFile, JSON.stringify({ visible, ratio }), { mode: 0o600 }); }
+  catch { notice = 'Pane preferences could not be saved.'; publish(); }
+}
+function external(url) { const safe = webUrl(url); if (safe) void shell.openExternal(safe).catch(() => { notice = 'Could not open your default browser.'; publish(); }); }
+function isApp(url) { try { return new URL(url).origin === appOrigin; } catch { return false; } }
+function attachNavigation(contents, local = false) {
+  const protect = (event, url) => {
+    if (local && isApp(url)) return;
+    if (!webUrl(url)) { event.preventDefault(); return; }
+    if (local) { event.preventDefault(); newTab(url); }
+  };
+  contents.on('will-navigate', protect);
+  contents.on('will-redirect', protect);
+  contents.setWindowOpenHandler(({ url }) => {
+    if (local && webUrl(url)) { newTab(url); return { action: 'deny' }; }
+    if (url !== 'about:blank' && !webUrl(url)) return { action: 'deny' };
+    // Keep native popup semantics for sign-in flows and the Google editor's blank-window handoff.
+    // Popups have no preload/desktop bridge, including those opened from about:blank.
+    return { action: 'allow', overrideBrowserWindowOptions: { width: 1000, height: 800, autoHideMenuBar: true,
+      webPreferences: { ...securePreferences, ...(url === 'about:blank' ? {} : { session: browserSession }) } } };
+  });
+  contents.on('did-create-window', (child) => { child.setMenu(null); attachNavigation(child.webContents); });
+  if (!local) contents.on('context-menu', (_event, params) => {
+    const items = [];
+    if (webUrl(params.linkURL)) items.push({ label: 'Open link in browser pane', click: () => newTab(params.linkURL) }, { label: 'Open link in default browser', click: () => external(params.linkURL) }, { type: 'separator' });
+    if (params.isEditable) items.push({ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' });
+    else if (params.selectionText) items.push({ role: 'copy' }, { role: 'selectAll' });
+    if (!items.length) items.push({ label: 'Reload', click: () => contents.reload() }, { label: 'Open in default browser', click: () => external(contents.getURL()) });
+    Menu.buildFromTemplate(items).popup({ window: BrowserWindow.fromWebContents(contents) ?? win });
+  });
+}
+function newTab(url = DEFAULT_BROWSER_URL) {
+  const safe = webUrl(url);
+  if (!safe) return;
+  if (tabs.size >= MAX_TABS) { notice = 'Close a browser tab before opening another (maximum 8).'; publish(); return; }
+  const view = new WebContentsView({ webPreferences: { ...securePreferences, session: browserSession } });
+  const tab = { id: ++sequence, view, title: 'Loading…', url: safe, error: '', failures: [] };
+  tabs.set(tab.id, tab); active = tab.id; visible = true; notice = '';
+  win.contentView.addChildView(view);
+  attachNavigation(view.webContents);
+  trackPaneDrag(view.webContents, () => view.getBounds().x);
+  view.webContents.on('page-title-updated', (_event, title) => { tab.title = title; publish(); });
+  const navigated = () => { tab.url = view.webContents.getURL() || safe; publish(); };
+  view.webContents.on('did-navigate', navigated); view.webContents.on('did-navigate-in-page', navigated);
+  view.webContents.on('did-start-loading', () => { tab.error = ''; layout(); });
+  view.webContents.on('did-stop-loading', navigated);
+  view.webContents.on('did-fail-load', (_event, code, _description, _url, mainFrame) => {
+    if (mainFrame && code !== -3) { tab.error = 'This website could not be loaded in the desktop browser.'; layout(); }
+  });
+  view.webContents.on('render-process-gone', () => { tab.error = 'This browser tab stopped. Reload to try again.'; layout(); });
+  tab.loaded = view.webContents.loadURL(safe).catch(() => {});
+  layout(); remember();
+  return tab;
+}
+function closeTab(id) {
+  const tab = tabs.get(id); if (!tab) return;
+  tabs.delete(id); win.contentView.removeChildView(tab.view); tab.view.webContents.close();
+  if (active === id) active = [...tabs.keys()].at(-1) ?? null;
+  if (!tabs.size) visible = false;
+  layout(); remember();
+}
+function configureSession(ses) {
+  const grants = new Set();
+  const permissionKey = (origin, permission) => `${origin}|${permission}`;
+  const captureAllowed = (contents, requestingUrl, isMainFrame) => canCaptureDisplay({
+    appOrigin, requestingUrl, isMainFrame, sameSession: ses === appSession,
+    sameContents: Boolean(appView && contents === appView.webContents),
+  });
+  ses.setPermissionCheckHandler((contents, permission, origin, details) => {
+    if (!contents || contents.isDestroyed()) return false;
+    if (permission === 'display-capture') return captureAllowed(contents, details.requestingUrl || origin, details.isMainFrame);
+    return grants.has(permissionKey(origin, permission));
+  });
+  ses.setPermissionRequestHandler(async (contents, permission, callback, details) => {
+    if (permission === 'display-capture') { callback(captureAllowed(contents, details.requestingUrl, details.isMainFrame)); return; }
+    if (!['media', 'speaker-selection', 'fullscreen', 'clipboard-sanitized-write'].includes(permission)) { callback(false); return; }
+    const url = webUrl(details.requestingUrl || contents.getURL());
+    if (!url) { callback(false); return; }
+    const origin = new URL(url).origin;
+    const key = permissionKey(origin, permission);
+    if (grants.has(key)) { callback(true); return; }
+    if (permission === 'fullscreen' || permission === 'clipboard-sanitized-write') { callback(true); return; }
+    try {
+      const result = await dialog.showMessageBox(win, { type: 'question', title: 'Website permission',
+        message: `${origin} wants to ${permission === 'media' ? 'use your microphone or camera' : 'select an audio output device'}.`,
+        detail: 'Allow for this desktop session? You can still choose the input in the app’s microphone settings.', buttons: ['Allow', 'Don’t allow'], defaultId: 1, cancelId: 1 });
+      if (result.response === 0 && !contents.isDestroyed()) { grants.add(key); callback(true); } else callback(false);
+    } catch { callback(false); }
+  });
+  ses.setDisplayMediaRequestHandler((request, callback) => {
+    if (ses !== appSession || !request.frame || request.frame !== appView.webContents.mainFrame || !isApp(request.securityOrigin) || !request.userGesture || picker) { callback(null); return; }
+    const selection = captureSmoke ? Promise.resolve(request.frame) : chooseCapture(request);
+    void selection.then((source) => {
+      if (!request.frame || request.frame.isDestroyed()) { callback(null); return; }
+      try { callback(source ? { video: source } : null); } catch { /* A closed recording page cannot receive the stream. */ }
+    }).catch(() => callback(null));
+  });
+  if (ses === browserSession) {
+    const record = (details) => {
+      const failure = networkFailure(details);
+      const tab = [...tabs.values()].find((tab) => tab.view.webContents.id === details.webContentsId);
+      if (!failure || !tab) return;
+      if (!tab.failures.some((row) => row.host === failure.host && row.path === failure.path && row.result === failure.result)) {
+        tab.failures = [...tab.failures.slice(-11), failure]; publish();
+      }
+    };
+    ses.webRequest.onCompleted(record);
+    ses.webRequest.onErrorOccurred(record);
+  }
+  ses.on('will-download', (_event, item) => {
+    item.setSaveDialogOptions({ title: 'Save download', defaultPath: path.join(app.getPath('downloads'), path.basename(item.getFilename())) });
+    notice = `Downloading ${item.getFilename()}`; publish();
+    item.once('done', (_event, state) => { notice = state === 'completed' ? `Saved ${item.getFilename()}` : state === 'cancelled' ? 'Download cancelled.' : 'Download interrupted. Try again.'; publish(); });
+  });
+}
+async function chooseCapture() {
+  // Linux/Wayland may display its own PipeWire portal while enumerating sources.
+  const sources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 360, height: 220 } });
+  if (!sources.length || win.isDestroyed() || picker) return null;
+  return new Promise((resolve) => {
+    const captureWindow = new BrowserWindow({ parent: win, modal: true, width: 840, height: 620, backgroundColor: '#0b0d12', autoHideMenuBar: true,
+      webPreferences: { ...securePreferences, preload: path.join(here, 'capture-preload.cjs') } });
+    picker = { window: captureWindow, sources, resolve };
+    captureWindow.setMenu(null);
+    captureWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    captureWindow.webContents.on('will-navigate', (event) => event.preventDefault());
+    captureWindow.once('closed', () => { if (picker?.window === captureWindow) { picker = null; resolve(null); } });
+    void captureWindow.loadFile(path.join(here, 'capture.html'));
+  });
+}
+ipcMain.handle('desktop:capture-sources', (event) => {
+  if (!picker || !trusted(event, picker.window.webContents, captureUrl)) throw new Error('Untrusted capture request.');
+  return picker.sources.map((source) => ({ id: source.id, name: source.name, thumbnail: source.thumbnail.toDataURL() }));
+});
+ipcMain.on('desktop:capture-choose', (event, id) => {
+  if (!picker || !trusted(event, picker.window.webContents, captureUrl)) return;
+  const pending = picker; picker = null;
+  pending.resolve(typeof id === 'string' ? pending.sources.find((source) => source.id === id) ?? null : null);
+  pending.window.close();
+});
+/** Track native input across existing views; never hand the press to a new renderer. */
+function trackPaneDrag(contents, offsetX) {
+  contents.on('before-mouse-event', (event, input) => {
+    if (!dragging) return;
+    if (input.type === 'mouseUp') { finishDrag(); return; }
+    if (input.type === 'mouseMove' && Number.isFinite(input.x)) {
+      const [width] = win.getContentSize();
+      ratio = Math.max(0.25, Math.min(0.65, (width - input.x - offsetX()) / width));
+      armDragTimeout(); queueLayout(); event.preventDefault();
+    }
+  });
+  contents.on('before-input-event', (event, input) => {
+    if (dragging && input.key === 'Escape') { finishDrag(); event.preventDefault(); }
+  });
+}
+ipcMain.handle('desktop:state', (event) => { if (!trusted(event, win?.webContents, shellUrl)) throw new Error('Untrusted desktop request.'); return snapshot(); });
+ipcMain.handle('desktop:command', (event, command) => {
+  if (!trusted(event, win?.webContents, shellUrl)) throw new Error('Untrusted desktop request.');
+  if (!command || typeof command !== 'object') return { error: 'Invalid command.' };
+  const tab = tabs.get(active), contents = tab?.view.webContents;
+  switch (command.type) {
+    case 'toggle': visible = !visible; if (visible && !tabs.size) newTab(); layout(); remember(); break;
+    case 'chatgpt': {
+      const existing = [...tabs.values()].find((item) => { try { return new URL(item.url).hostname === 'chatgpt.com'; } catch { return false; } });
+      if (existing) { active = existing.id; visible = true; layout(); remember(); } else newTab('https://chatgpt.com/'); break;
+    }
+    case 'new': newTab(); break;
+    case 'activate': if (tabs.has(command.id)) { active = command.id; layout(); } break;
+    case 'close': closeTab(command.id); break;
+    case 'navigate': {
+      const url = addressUrl(command.url);
+      if (!url) return { error: 'Enter an HTTP or HTTPS website address.' };
+      if (!contents) newTab(url); else { tab.url = url; tab.error = ''; void contents.loadURL(url).catch(() => {}); publish(); }
+      break;
+    }
+    case 'back': if (contents?.navigationHistory.canGoBack()) contents.navigationHistory.goBack(); break;
+    case 'forward': if (contents?.navigationHistory.canGoForward()) contents.navigationHistory.goForward(); break;
+    case 'reload': contents?.reload(); break;
+    case 'external': if (tab) external(tab.url); break;
+    case 'connection-info': if (tab) {
+      const report = tab.failures.map((failure) => `${failure.result} · ${failure.host}${failure.path}`).join('\n');
+      void dialog.showMessageBox(win, { type: 'info', title: 'Browser connection info', message: report ? 'Some website requests failed' : 'No failed requests captured in this tab',
+        detail: `${report || 'Try the failed action once, then check this report again.'}\n\nThis report contains no cookies, headers, query strings, or message bodies. A loaded page does not guarantee its chat service will accept requests.`,
+        buttons: ['Close', 'Open browser developer tools'], defaultId: 0, cancelId: 0,
+      }).then((answer) => { if (answer.response === 1 && !contents.isDestroyed()) contents.openDevTools({ mode: 'detach' }); });
+    } break;
+    case 'resize': if (typeof command.ratio === 'number' && Number.isFinite(command.ratio)) { ratio = Math.max(0.25, Math.min(0.65, command.ratio)); if (dragging) { armDragTimeout(); queueLayout(); } else { layout(); remember(); } } break;
+    case 'drag': if (command.active === true) beginDrag(); else finishDrag(); break;
+    default: return { error: 'Unknown desktop action.' };
+  }
+  return { ok: true };
+});
+
+async function createWindow() {
+  try { const saved = JSON.parse(await readFile(preferencesFile, 'utf8')); visible = saved.visible !== false; if (typeof saved.ratio === 'number' && Number.isFinite(saved.ratio)) ratio = Math.max(0.25, Math.min(0.65, saved.ratio)); } catch { /* First launch. */ }
+  if (smoke) visible = true;
+  appSession = session.fromPartition('persist:leetanki-app'); browserSession = session.fromPartition('persist:leetanki-browser');
+  configureSession(appSession); configureSession(browserSession);
+  win = new BrowserWindow({ width: 1600, height: 1000, minWidth: 900, minHeight: 600, title: 'LeetAnki Desktop', backgroundColor: '#0b0d12', show: !smoke,
+    webPreferences: { ...securePreferences, preload: path.join(here, 'preload.cjs') } });
+  win.setMenuBarVisibility(false);
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (event) => event.preventDefault());
+  appView = new WebContentsView({ webPreferences: { ...securePreferences, session: appSession } });
+  win.contentView.addChildView(appView); attachNavigation(appView.webContents, true);
+  trackPaneDrag(appView.webContents, () => appView.getBounds().x);
+  trackPaneDrag(win.webContents, () => 0);
+  appView.webContents.on('did-fail-load', (_event, code, _desc, _url, mainFrame) => { if (mainFrame && code !== -3) { notice = 'Workspace unavailable. Check that the local app server is running.'; publish(); } });
+  appView.webContents.on('did-finish-load', () => publish());
+  win.on('resize', layout);
+  appView.webContents.on('will-prevent-unload', (event) => {
+    const response = dialog.showMessageBoxSync(win, { type: 'warning', message: 'Leave the workspace?', detail: 'A recording or unsaved work may still be active.', buttons: ['Keep working', 'Leave workspace'], defaultId: 0, cancelId: 0 });
+    if (response === 1) event.preventDefault();
+  });
+  appView.webContents.once('destroyed', () => { closing = true; void savePreferences().finally(() => { if (!win.isDestroyed()) win.close(); }); });
+  win.on('close', (event) => {
+    if (closing) return;
+    // Existing recording/draft beforeunload handlers decide whether it is safe to close.
+    event.preventDefault();
+    appView.webContents.close({ waitForBeforeUnload: true });
+  });
+  win.on('closed', () => {
+    clearTimeout(configTimer); clearTimeout(dragTimer); clearTimeout(resizeTimer);
+    for (const tab of tabs.values()) if (!tab.view.webContents.isDestroyed()) tab.view.webContents.close();
+    tabs.clear(); if (picker) picker.window.close(); app.quit();
+  });
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { label: 'Workspace', submenu: [
+      { label: 'Toggle browser pane', accelerator: 'CommandOrControl+Shift+B', click: () => { visible = !visible; if (visible && !tabs.size) newTab(); layout(); remember(); } },
+      { label: 'Website address', accelerator: 'CommandOrControl+L', click: () => { visible = true; if (!tabs.size) newTab(); layout(); publish({ focusAddress: true }); win.webContents.focus(); } },
+      { label: 'Reload workspace', accelerator: 'CommandOrControl+Shift+R', click: () => appView.webContents.reload() },
+      { type: 'separator' }, { role: 'quit' },
+    ] }, { role: 'editMenu' }, { role: 'viewMenu' },
+  ]));
+  win.on('blur', finishDrag);
+  win.webContents.on('render-process-gone', finishDrag);
+  await win.loadFile(path.join(here, 'shell.html'));
+  if (visible) newTab(smoke ? webUrl(process.env.LEETANKI_DESKTOP_SMOKE_URL) || `${appOrigin}/api/desktop/health` : DEFAULT_BROWSER_URL);
+  layout();
+  await appView.webContents.loadURL(appOrigin);
+  if (captureSmoke) await captureSmokeTest();
+  else if (smoke) await smokeTest();
+}
+/** End-to-end permission/capture/encode/replay check. No file, upload, microphone or system screen. */
+async function captureSmokeTest() {
+  win.show();
+  const result = await appView.webContents.executeJavaScript(`(async () => {
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 12 }, audio: false });
+      const chunks = [];
+      const recorder = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp8' });
+      const stopped = new Promise((resolve, reject) => { recorder.onstop = resolve; recorder.onerror = reject; });
+      recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
+      recorder.start(250);
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      recorder.stop(); await stopped;
+      const blob = new Blob(chunks, { type: recorder.mimeType });
+      const video = document.createElement('video'); video.muted = true;
+      const url = URL.createObjectURL(blob); video.src = url;
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('Replay metadata timed out')), 5000);
+        video.onloadedmetadata = () => { clearTimeout(timer); resolve(); };
+        video.onerror = () => { clearTimeout(timer); reject(new Error('Recorded video could not be decoded')); };
+      });
+      const result = { bytes: blob.size, width: video.videoWidth, height: video.videoHeight, type: blob.type };
+      video.removeAttribute('src'); video.load(); URL.revokeObjectURL(url);
+      return result;
+    } finally { stream?.getTracks().forEach((track) => track.stop()); }
+  })()`, true);
+  if (!(result.bytes > 0 && result.width > 0 && result.height > 0)) throw new Error('Captured recording did not contain playable video.');
+  // A remote view at the same loopback origin still uses a separate session: deny it.
+  const remote = tabs.get(active)?.view.webContents;
+  if (remote) {
+    const denied = await remote.executeJavaScript(`navigator.mediaDevices.getDisplayMedia({ video: true }).then(stream => { stream.getTracks().forEach(track => track.stop()); return false; }, () => true)`, true);
+    if (!denied) throw new Error('External browser view unexpectedly received screen capture access.');
+  }
+  console.log(`DESKTOP_CAPTURE_OK ${JSON.stringify({ ...result, externalViewDenied: true, uploaded: false, saved: false })}`);
+  closing = true; appView.webContents.close(); win.close();
+}
+async function smokeTest() {
+  const assert = (condition, message) => { if (!condition) throw new Error(message); };
+  const context = await appView.webContents.executeJavaScript(`({ title: document.title, node: typeof process, bridge: typeof window.desktop, width: innerWidth })`);
+  assert(context.node === 'undefined' && context.bridge === 'undefined', 'App renderer must not have Node or desktop IPC.');
+  const tab = tabs.get(active);
+  await tab.loaded;
+  const remote = await tab.view.webContents.executeJavaScript(`({ title: document.title, node: typeof process, bridge: typeof window.desktop })`);
+  assert(remote.node === 'undefined' && remote.bridge === 'undefined', 'Browser renderer must not have Node or desktop IPC.');
+  assert(appSession !== browserSession, 'App and external browser must have separate sessions.');
+  const shellState = await win.webContents.executeJavaScript(`window.desktop.state()`);
+  assert(shellState.tabs.length === 1 && shellState.visible, 'Shell preload must communicate with the main process.');
+  const invalid = await win.webContents.executeJavaScript(`window.desktop.command({ type: 'navigate', url: 'javascript:alert(1)' })`);
+  assert(!!invalid.error, 'IPC navigation must reject executable URLs.');
+  const before = appView.webContents.id;
+  visible = false; layout(); const fullWidth = appView.getBounds().width;
+  visible = true; ratio = 0.5; layout();
+  assert(appView.webContents.id === before && fullWidth > appView.getBounds().width, 'Layout must resize without remounting the app.');
+  const dragAppId = appView.webContents.id, dragBrowserId = tab.view.webContents.id;
+  // Exercise the real renderer handlers; pressed metadata is intentionally absent.
+  await win.webContents.executeJavaScript(`document.getElementById('divider').dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true }))`);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert(dragging, 'Divider pointer-down must begin dragging.');
+  assert(appView.getVisible() && tab.view.getVisible(), 'Both pages must stay visible during dragging.');
+  for (const x of [850, 950, 1050]) {
+    await win.webContents.executeJavaScript(`document.getElementById('divider').dispatchEvent(new PointerEvent('pointermove', { buttons: 0, clientX: ${x}, bubbles: true }))`);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    assert(dragging, 'Movement without pressed-button metadata must not cancel dragging.');
+    assert(Math.abs(ratio - (win.getContentSize()[0] - x) / win.getContentSize()[0]) < 0.01, 'Drag movement must change the split.');
+  }
+  const browserX = tab.view.getBounds().x + 50;
+  tab.view.webContents.emit('before-mouse-event', { preventDefault() {} }, { type: 'mouseMove', x: 50, y: 100 });
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert(dragging && Math.abs(ratio - (win.getContentSize()[0] - browserX) / win.getContentSize()[0]) < 0.01, 'Dragging must continue across the browser view with its native offset.');
+  tab.view.webContents.emit('before-mouse-event', { preventDefault() {} }, { type: 'mouseUp', button: 'left', x: 50, y: 100, clickCount: 1 });
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert(!dragging && appView.getVisible() && tab.view.getVisible(), 'Mouse release in either pane must finish dragging without hiding pages.');
+  assert(appView.webContents.id === dragAppId && tab.view.webContents.id === dragBrowserId, 'Dragging must retain both page instances.');
+  const blocked = await tab.view.webContents.executeJavaScript(`fetch('file:///etc/passwd').then(()=>false,()=>true)`);
+  assert(blocked, 'Remote content must not read local files.');
+  visible = false; layout();
+  const routes = [];
+  for (const route of ['/notes', '/study', '/cards', '/problems/contains-duplicate/solve']) {
+    await appView.webContents.loadURL(`${appOrigin}${route}`);
+    const result = await appView.webContents.executeJavaScript(`({ path: location.pathname, title: document.title, error: !!document.querySelector('nextjs-error-overlay'), media: typeof navigator.mediaDevices?.getDisplayMedia, recorder: typeof MediaRecorder })`);
+    assert(!result.error && result.path === route, `App route failed: ${route}`);
+    routes.push(result);
+  }
+  const editors = await appView.webContents.executeJavaScript(`(async () => {
+    const deadline = Date.now() + 45000;
+    while (Date.now() < deadline && (!document.querySelector('.monaco-editor') || !document.querySelector('.excalidraw'))) await new Promise(r => setTimeout(r, 250));
+    return { monaco: !!document.querySelector('.monaco-editor'), excalidraw: !!document.querySelector('.excalidraw') };
+  })()`);
+  assert(editors.monaco && editors.excalidraw, 'Monaco and Excalidraw must mount in the Solve workspace.');
+  const worker = await appView.webContents.executeJavaScript(`new Promise((resolve) => {
+    const url = URL.createObjectURL(new Blob(['onmessage = () => postMessage(42)'], { type: 'text/javascript' }));
+    const worker = new Worker(url); const timer = setTimeout(() => { worker.terminate(); URL.revokeObjectURL(url); resolve(false); }, 5000);
+    worker.onmessage = (event) => { clearTimeout(timer); worker.terminate(); URL.revokeObjectURL(url); resolve(event.data === 42); }; worker.postMessage('run');
+  })`);
+  assert(worker, 'Web workers must run inside the app.');
+  const python = await appView.webContents.executeJavaScript(`new Promise((resolve) => {
+    const worker = new Worker('/pyodide-worker.js', { type: 'module' });
+    const finish = (value) => { clearTimeout(timer); worker.terminate(); resolve(value); };
+    const timer = setTimeout(() => finish({ ok: false, error: 'Python runtime timed out' }), 90000);
+    worker.onmessage = (event) => { if (!event.data.phase) finish(event.data); };
+    worker.onerror = () => finish({ ok: false, error: 'Python worker could not load' });
+    worker.postMessage({ id: 1, code: 'print(2 + 3)' });
+  })`);
+  assert(python.ok && python.output === '5', `Python execution failed: ${python.error || python.output}`);
+  console.log(`DESKTOP_SMOKE_OK ${JSON.stringify({ app: context.title, appIsolated: true, browserIsolated: true, separateSessions: true, paneResize: true, dividerDrag: true, webWorker: true, editors, python: true, browserPage: remote.title, networkFailures: tab.failures, routes })}`);
+  closing = true; appView.webContents.close(); win.close();
+}
+app.on('window-all-closed', () => app.quit());
+app.whenReady().then(createWindow).catch((error) => { console.error(`Desktop could not start: ${error.message}`); app.exit(1); });

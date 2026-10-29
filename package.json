@@ -26,7 +26,11 @@
     "postinstall": "npm run prepare:python-language && npm run prepare:pdf-reader && npm run prepare:excalidraw",
     "prepare:excalidraw": "node scripts/prepare-excalidraw.mjs",
     "prepare:pdf-reader": "node scripts/prepare-pdf-reader.mjs",
-    "prepare:anki": "node scripts/prepare-anki.mjs"
+    "prepare:anki": "node scripts/prepare-anki.mjs",
+    "desktop": "node scripts/run-desktop.mjs",
+    "predesktop": "npm run prepare:python-language && npm run prepare:pdf-reader && npm run prepare:excalidraw",
+    "desktop:start": "node scripts/run-desktop.mjs --production",
+    "predesktop:start": "npm run prepare:python-language && npm run prepare:pdf-reader && npm run prepare:excalidraw"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",
@@ -88,6 +92,7 @@
     "@types/sanitize-html": "^2.16.2",
     "@types/turndown": "^5.0.6",
     "drizzle-kit": "^0.31.11",
+    "electron": "45.1.0",
     "esbuild": "^0.28.2",
     "eslint": "^9",
     "eslint-config-next": "16.4.2",

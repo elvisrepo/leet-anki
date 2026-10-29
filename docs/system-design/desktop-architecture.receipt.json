@@ -1,0 +1,13 @@
+{
+  "diagram_type": "architecture",
+  "output": "desktop-architecture.html",
+  "specification_sha256": "043fb9468329c9d3ed229fce5ef043ee17d98072543abf6f0406a228925d2392",
+  "artifact_sha256": "a34c979d1e6bb6a80ae10f8b0fbef70b6b538b24b6bd85bf47e2c76a43d34e8d",
+  "validation": "9/9 showcase, 0 errors, 0 warnings",
+  "browser_evidence": "passed",
+  "visual_review": "passed",
+  "correction_rounds": 1,
+  "visual_review_scope": "Inspected both endpoint sizes and both light/dark themes; readable nodes, unambiguous routes, no clipped edge labels or desktop overflow.",
+  "browser_receipt": "desktop-architecture.visual-check.json",
+  "source_note": "Checked against the current working tree; local source references are in electron-runtime-explained.md. No remote revision is claimed."
+}

@@ -3,7 +3,7 @@ import { hasAppAccess } from '@/lib/app-access';
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  if (pathname === '/login') return NextResponse.next();
+  if (pathname === '/login' || pathname === '/api/desktop/health') return NextResponse.next();
 
   if (hasAppAccess(request)) {
     return NextResponse.next();

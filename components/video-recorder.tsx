@@ -8,6 +8,7 @@ import {
   useState,
   type Ref,
 } from 'react';
+import { RecordingPreview } from '@/components/recording-preview';
 import { MicrophoneTest } from '@/components/microphone-test';
 import { prepareRecordingAudio } from '@/lib/recording-audio';
 import { RecordingClock } from '@/lib/recording-clock';
@@ -705,14 +706,7 @@ export function VideoRecorder({
 
       {phase === 'ready' && previewUrl && (
         <>
-          <video
-            data-testid="video-preview"
-            controls
-            playsInline
-            preload="metadata"
-            src={previewUrl}
-            className="h-10 w-28 max-w-full rounded object-cover"
-          />
+          <RecordingPreview src={previewUrl} durationSeconds={elapsed} />
           <button
             type="button"
             data-testid="video-discard-button"

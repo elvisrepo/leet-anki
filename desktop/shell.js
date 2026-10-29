@@ -1,0 +1,56 @@
+const ui = Object.fromEntries([...document.querySelectorAll('[id]')].map((node) => [node.id, node]));
+let current, dragging = false, dragPointer = null, tabSignature = '';
+async function command(type, extra = {}) {
+  try {
+    const result = await window.desktop.command({ type, ...extra });
+    if (result?.error) ui.status.textContent = result.error;
+  } catch { ui.status.textContent = 'Desktop connection interrupted. Restart the desktop window.'; }
+}
+function render(state) {
+  current = state;
+  dragging = state.dragging;
+  if (!dragging && dragPointer !== null) {
+    if (ui.divider.hasPointerCapture(dragPointer)) ui.divider.releasePointerCapture(dragPointer);
+    dragPointer = null;
+  }
+  ui.toggle.textContent = state.visible ? 'Hide browser' : 'Show browser';
+  ui.toggle.setAttribute('aria-expanded', String(state.visible));
+  ui['browser-tools'].hidden = !state.visible;
+  ui.divider.hidden = !state.visible;
+  ui['browser-tools'].style.width = `${state.layout.browser.width}px`;
+  ui.divider.style.left = `${state.layout.split}px`;
+  ui.divider.setAttribute('aria-valuenow', String(Math.round(state.ratio * 100)));
+  ui.status.textContent = state.notice || 'Your workspace · browser sign-ins are separate from Chrome';
+  const signature = JSON.stringify(state.tabs);
+  if (signature !== tabSignature) {
+  tabSignature = signature;
+  ui.tabs.replaceChildren();
+  for (const tab of state.tabs) {
+    const group = document.createElement('div'); group.className = `tab${tab.id === state.active ? ' active' : ''}`;
+    const select = document.createElement('button'); select.type = 'button'; select.className = 'select'; select.setAttribute('role', 'tab'); select.setAttribute('aria-selected', String(tab.id === state.active)); select.textContent = tab.title || 'New tab'; select.title = tab.title || tab.url; select.onclick = () => void command('activate', { id: tab.id });
+    const close = document.createElement('button'); close.type = 'button'; close.className = 'close'; close.textContent = '×'; close.setAttribute('aria-label', `Close ${tab.title || 'tab'}`); close.onclick = () => void command('close', { id: tab.id });
+    group.append(select, close); ui.tabs.append(group);
+  }
+  }
+  const active = state.tabs.find((tab) => tab.id === state.active);
+  if (document.activeElement !== ui.address) ui.address.value = active?.url || '';
+  ui['connection-info'].textContent = active?.failures ? `ⓘ ${active.failures}` : 'ⓘ';
+  ui.back.disabled = !active?.back; ui.forward.disabled = !active?.forward;
+  ui['new-tab'].disabled = state.tabs.length >= state.maxTabs;
+  ui['browser-error'].hidden = !active?.error;
+  ui['browser-error'].textContent = active?.error ? `${active.error} Try Reload, or open the page in your default browser using ↗.` : '';
+  if (state.focusAddress) { ui.address.focus(); ui.address.select(); }
+}
+ui.toggle.onclick = () => void command('toggle');
+ui.chatgpt.onclick = () => void command('chatgpt');
+ui['new-tab'].onclick = () => void command('new');
+ui.back.onclick = () => void command('back'); ui.forward.onclick = () => void command('forward'); ui.reload.onclick = () => void command('reload'); ui.external.onclick = () => void command('external');
+ui['connection-info'].onclick = () => void command('connection-info');
+ui['address-form'].onsubmit = (event) => { event.preventDefault(); void command('navigate', { url: ui.address.value }); ui.address.blur(); };
+ui.divider.onpointerdown = (event) => { if (event.button !== 0) return; event.preventDefault(); dragging = true; dragPointer = event.pointerId; if (event.isTrusted) ui.divider.setPointerCapture(event.pointerId); void command('drag', { active: true }); };
+ui.divider.onpointermove = (event) => { if (dragging) void command('resize', { ratio: (innerWidth - event.clientX) / innerWidth }); };
+const endDrag = () => { if (!dragging) return; dragging = false; void command('drag', { active: false }); };
+window.addEventListener('pointerup', endDrag); window.addEventListener('pointercancel', endDrag);
+ui.divider.onkeydown = (event) => { if (['ArrowLeft', 'ArrowRight'].includes(event.key)) { event.preventDefault(); void command('resize', { ratio: current.ratio + (event.key === 'ArrowLeft' ? 0.025 : -0.025) }); } };
+window.desktop.onState(render);
+window.desktop.state().then(render).catch(() => { ui.status.textContent = 'Could not connect to desktop controls.'; });

@@ -1,6 +1,10 @@
 # LeetAnki system design
 
-[workspace.dsl](workspace.dsl) is a standalone [Structurizr DSL](https://docs.structurizr.com/dsl/language) model of the application. It includes Gemini solution insights implemented on 2026-10-24.
+[workspace.dsl](workspace.dsl) is a standalone [Structurizr DSL](https://docs.structurizr.com/dsl/language) model of the application. It includes the current Electron runtime, daily-journal worker, local PDF storage and Gemini solution insights (updated 2026-10-29).
+
+[Interactive desktop architecture](desktop-architecture.html) shows the local Electron/server/storage boundaries and external connections. Its [editable JSON source](desktop-architecture.architecture.json) can regenerate the standalone diagram.
+
+[How Electron works and where each piece runs](electron-runtime-explained.md) preserves the explanation from our discussion, the runtime/storage tables, launch/shutdown behavior and current packaging limits. [Desktop implementation](desktop-browser.md) covers sessions, permissions, recording and verification.
 
 [Obsidian-like notes and links](obsidian-like-notes.md) documents the notes implementation, storage, link lifecycle, sidebar, and current performance assessment.
 
@@ -13,18 +17,23 @@
 | View | Scope |
 | --- | --- |
 | `C1-SystemContext` | Learner, maintainer, application, and external integrations |
-| `C2-Containers` | Browser UI, Next.js server, Python workers, PostgreSQL, file stores, and maintenance CLI |
+| `C2-Containers` | Browser UI, Electron desktop, Next.js server, browser/Node.js workers, PostgreSQL, file stores and maintenance CLI |
 | `C3-Browser` | Study sessions, Monaco, language/execution bridges, Excalidraw, recording, journal, and settings |
+| `C3-Desktop` | Native coordinator, app view, external browser pane, local backend and profile boundaries |
 | `C3-Server` | Request gate, pages, Server Actions, HTTP routes, study rules, persistence, content, recordings, backups, and reminders |
 | `C3-AIInsights` | Durable review worker, application rubric/validation, and Gemini adapter |
 | `Runtime-Python` | Browser-local code analysis/execution and separate draft persistence |
 | `Runtime-LogAttempt` | Attempt logging, scheduling, transactional progress updates, and list-aware dashboard refresh |
 | `Runtime-AIInsights` | Explicit submission, frozen input/job persistence, leased worker execution, Gemini review, and saved result polling |
-| `Deployment-Local` | Documented local browser/Node.js processes, Docker PostgreSQL, and host data directories |
+| `Runtime-Desktop` | Desktop initialization, same-server app loading, separate website browsing and local profile persistence |
+| `Deployment-Local` | Local browser/Electron/Node.js processes, Docker PostgreSQL, PDFs, recordings, dumps and profile |
 
-C4 levels 1–3 describe architecture; implementation details remain in the source files below. Browser workers are runtime boundaries delivered with the same application build. The AI worker is a separate Node.js process from the same repository using PostgreSQL for durable jobs, not another HTTP service. The local deployment view includes the worker supervised alongside Next.js.
+C4 levels 1–3 describe architecture; implementation details remain in the source files below. Browser workers are runtime boundaries delivered with the same application build. The AI worker is a separate Node.js process from the same repository using PostgreSQL for durable jobs, not another HTTP service. The local deployment view includes both Node.js workers supervised alongside Next.js and the optional Electron processes.
 
 ## Important boundaries
+
+- Electron hosts the same UI over loopback HTTP(S); Next.js, both background workers and PostgreSQL remain separate processes/services. The browser pane connects directly to external websites and uses a separate session. Desktop is currently launched from the source checkout; it is not an all-in-one installer or a cloud/synchronization layer.
+- The daily-journal worker prepares the current local day while running. It does not backfill missed days or overwrite existing writing.
 
 - Canonical problems have one shared progress record. NeetCode 150 and Blind 75 are memberships over those problems. List selection scopes the roadmap and new recommendations; scheduled reviews, study activity, and streaks remain global.
 - Python Run/Debug and Pyright analysis execute in browser workers. Worker entry scripts are self-hosted; the execution worker downloads Pyodide from jsDelivr. Optional Python Tutor visualization sends code to that external site.
@@ -39,6 +48,8 @@ C4 levels 1–3 describe architecture; implementation details remain in the sour
 
 | Responsibility | Source |
 | --- | --- |
+| Desktop shell and launcher | [desktop/](../../desktop/), [run-desktop.mjs](../../scripts/run-desktop.mjs), [run-app.mjs](../../scripts/run-app.mjs) |
+| Daily journal worker | [daily-journal-worker.ts](../../scripts/daily-journal-worker.ts), [daily-journal.ts](../../lib/daily-journal.ts) |
 | Page rendering and HTTP routes | [app/](../../app/) |
 | Mutations, attempt transactions, login/logout | [app/actions.ts](../../app/actions.ts), [proxy.ts](../../proxy.ts) |
 | Database queries and schema | [lib/queries.ts](../../lib/queries.ts), [lib/db/](../../lib/db/) |
@@ -62,4 +73,7 @@ docker run --rm --network none \
   validate -w /workspace/workspace.dsl
 ```
 
-The file has been parsed and validated with Structurizr v2026.06.28. View identifiers are stable so future model changes can preserve manually adjusted layouts in a Structurizr workspace.
+The updated file has been parsed and validated with the locally installed consolidated Structurizr image. View identifiers are stable so future model changes can preserve manually adjusted layouts in a Structurizr workspace.
+
+
+The desktop overview is generated with the archify skill from its JSON specification. The delivered HTML passes all nine showcase artifact checks with zero errors/warnings; browser containment was checked at 1440×900, 1600×1000, 1920×1080 and 2048×1320. Light/dark endpoint screenshots were inspected. See the [delivery receipt](desktop-architecture.receipt.json) and [browser evidence](desktop-architecture.visual-check.json). Runtime-role colors distinguish frontend, backend, storage and external websites; the dark-panel presentation follows the application's dark-theme direction.

@@ -1,0 +1,282 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "LeetAnki \u00b7 Desktop system design",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "viewBox": [
+      1360,
+      760
+    ],
+    "views": [
+      {
+        "id": "study-path",
+        "label": "Study and save",
+        "focus": [
+          "desktop",
+          "next-server",
+          "study-db",
+          "local-files"
+        ],
+        "note": "Electron hosts the interface. The local server owns persistence and file access."
+      },
+      {
+        "id": "web-browsing",
+        "label": "Browser pane",
+        "focus": [
+          "desktop",
+          "websites",
+          "desktop-profile"
+        ],
+        "note": "Websites connect directly through Chromium, with their own persistent browser session."
+      },
+      {
+        "id": "background",
+        "label": "Background work",
+        "focus": [
+          "workers",
+          "study-db",
+          "gemini"
+        ],
+        "note": "AI reviews and daily journals run in separate Node.js processes alongside Next.js."
+      }
+    ]
+  },
+  "components": [
+    {
+      "id": "websites",
+      "type": "external",
+      "label": "External websites",
+      "sublabel": "Google \u00b7 ChatGPT \u00b7 documentation",
+      "pos": [
+        80,
+        65
+      ],
+      "size": [
+        280,
+        80
+      ]
+    },
+    {
+      "id": "gemini",
+      "type": "external",
+      "label": "Gemini API",
+      "sublabel": "Optional saved-attempt review",
+      "pos": [
+        990,
+        65
+      ],
+      "size": [
+        280,
+        80
+      ]
+    },
+    {
+      "id": "desktop",
+      "type": "frontend",
+      "label": "Electron workspace",
+      "sublabel": "App view + separate browser pane",
+      "tag": "Desktop window",
+      "pos": [
+        80,
+        300
+      ],
+      "size": [
+        280,
+        90
+      ]
+    },
+    {
+      "id": "next-server",
+      "type": "backend",
+      "label": "Next.js server",
+      "sublabel": "Pages \u00b7 Server Actions \u00b7 APIs",
+      "tag": "Local Node.js process",
+      "pos": [
+        535,
+        300
+      ],
+      "size": [
+        280,
+        90
+      ]
+    },
+    {
+      "id": "study-db",
+      "type": "database",
+      "label": "PostgreSQL",
+      "sublabel": "Study data \u00b7 reference index \u00b7 jobs",
+      "tag": "Separate database service",
+      "pos": [
+        990,
+        300
+      ],
+      "size": [
+        280,
+        90
+      ]
+    },
+    {
+      "id": "desktop-profile",
+      "type": "database",
+      "label": "Electron profile",
+      "sublabel": "Cookies \u00b7 site storage \u00b7 preferences",
+      "tag": "OS application-data folder",
+      "pos": [
+        80,
+        580
+      ],
+      "size": [
+        280,
+        90
+      ]
+    },
+    {
+      "id": "workers",
+      "type": "backend",
+      "label": "Background workers",
+      "sublabel": "AI reviews \u00b7 automatic daily journal",
+      "tag": "Two Node.js processes",
+      "pos": [
+        990,
+        580
+      ],
+      "size": [
+        280,
+        90
+      ]
+    },
+    {
+      "id": "local-files",
+      "type": "database",
+      "label": "Local files",
+      "sublabel": "PDFs \u00b7 recordings \u00b7 database dumps",
+      "tag": "Existing project storage",
+      "pos": [
+        535,
+        580
+      ],
+      "size": [
+        280,
+        90
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Your computer \u00b7 separate processes and storage",
+      "wraps": [
+        "desktop",
+        "next-server",
+        "study-db",
+        "desktop-profile",
+        "workers",
+        "local-files"
+      ],
+      "pad": 34
+    }
+  ],
+  "connections": [
+    {
+      "id": "desktop-app-http",
+      "from": "desktop",
+      "to": "next-server",
+      "label": "Loopback HTTP(S)",
+      "variant": "emphasis"
+    },
+    {
+      "id": "server-sql",
+      "from": "next-server",
+      "to": "study-db",
+      "label": "SQL transactions",
+      "variant": "emphasis"
+    },
+    {
+      "id": "desktop-browse",
+      "from": "desktop",
+      "to": "websites",
+      "label": "Browser pane \u00b7 HTTPS",
+      "labelAt": [
+        220,
+        205
+      ]
+    },
+    {
+      "id": "desktop-local-state",
+      "from": "desktop",
+      "to": "desktop-profile",
+      "label": "Browser storage",
+      "labelAt": [
+        220,
+        480
+      ]
+    },
+    {
+      "id": "server-files",
+      "from": "next-server",
+      "to": "local-files",
+      "label": "File streams",
+      "labelAt": [
+        675,
+        480
+      ]
+    },
+    {
+      "id": "worker-sql",
+      "from": "workers",
+      "to": "study-db",
+      "label": "Claim jobs \u00b7 save results"
+    },
+    {
+      "id": "worker-provider",
+      "from": "workers",
+      "to": "gemini",
+      "label": "Review request \u00b7 HTTPS",
+      "variant": "dashed",
+      "fromSide": "right",
+      "toSide": "right",
+      "via": [
+        [
+          1310,
+          625
+        ],
+        [
+          1310,
+          105
+        ]
+      ],
+      "labelAt": [
+        1290,
+        470
+      ]
+    }
+  ],
+  "cards": [
+    {
+      "dot": "violet",
+      "title": "Same application",
+      "items": [
+        "Web and Electron use the same Next.js routes and database.",
+        "Python execution and editor analysis stay in Chromium Web Workers."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Data stays local",
+      "items": [
+        "PostgreSQL and files survive closing the desktop window.",
+        "Website sessions use a separate Electron profile."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Source-based desktop prototype",
+      "items": [
+        "Launcher reuses a running server or starts the existing supervisor.",
+        "No standalone installer, cloud hosting or cross-device sync yet."
+      ]
+    }
+  ]
+}

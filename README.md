@@ -20,6 +20,14 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Optional desktop app and browser pane
+
+Run `npm run desktop` to open the existing app beside a built-in Chromium browser pane (Google by default). It reuses your running local app, or starts the normal development server and its workers if needed. The web version remains available. For production, run `npm run build` followed by `npm run desktop:start`.
+
+The pane supports tabs, address entry, back/forward, reload, resizing, hide/show, and open-in-default-browser. Stopped Solve recordings have a Preview button that opens a full-size player with native controls; closing it preserves the local recording until the attempt is logged or the recording is discarded. Website logins persist in a separate Electron profile; Chrome's sign-ins, preferences and unsaved drafts are not copied. Saved study data still uses the same database and files. Microphone and screen recording have native permission/source dialogs; actual device quality and ChatGPT sign-in still require a desktop check. This is a source-based prototype, not a packaged installer.
+
+See [desktop implementation and compatibility](docs/system-design/desktop-browser.md) for startup, profiles, security boundaries, recording behavior and verification.
+
 ## AI solution insights
 
 - After saving a coding attempt, open **AI insights** in its history, or **Review last attempt** in the solve workspace. Review the saved inputs and explicitly choose to send them to Gemini. Code/comments, the problem statement, sketch image/text, and elapsed time are used; recordings are not sent.

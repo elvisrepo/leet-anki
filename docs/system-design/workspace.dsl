@@ -1,4 +1,4 @@
-// Existing application architecture including Gemini solution insights, implemented on 2026-10-24.
+// Current application architecture, including the Electron desktop runtime (2026-10-29).
 // Browser workers are separate runtime units shipped by the same Next.js build.
 // They are not independently deployed network services.
 workspace "LeetAnki" "C4 architecture of the coding practice, spaced repetition, and system-design study application." {
@@ -12,6 +12,7 @@ workspace "LeetAnki" "C4 architecture of the coding practice, spaced repetition,
         cdn = softwareSystem "jsDelivr" "Delivers the Pyodide JavaScript, WebAssembly runtime, and Python standard library on demand." "External"
         email = softwareSystem "Resend" "Optional email delivery for daily review reminders." "External,Optional"
         cron = softwareSystem "External scheduler" "Optional Vercel Cron or host scheduler. vercel.json configures the reminder endpoint for 16:00 UTC daily." "External,Optional"
+        websites = softwareSystem "External browser websites" "ChatGPT, documentation and other sites opened by the learner in the optional desktop browser pane. Google opens by default. Website sessions are separate from installed Chrome; no API integration is implied." "External"
         gemini = softwareSystem "Google Gemini API" "Optional external multimodal review of saved problem statements, code/comments, sketch images/text, and elapsed time. No audio or recording is sent." "External,Optional"
 
         app = softwareSystem "LeetAnki" "Single-user study workspace with optional shared-passcode protection. Canonical problems and progress are shared across NeetCode 150 and Blind 75." {
@@ -34,7 +35,7 @@ workspace "LeetAnki" "C4 architecture of the coding practice, spaced repetition,
             }
 
             server = container "Next.js application server" "One Node.js application serving pages, Server Actions, HTTP routes, and local worker/static assets. Executes study rules and persistence operations; user Python runs in the browser." "Next.js 16 App Router, Node.js, TypeScript" {
-                gate = component "Request and login gate" "proxy.ts checks the optional APP_PASSCODE cookie; streaming backup import bypasses proxy buffering and checks the same cookie in its route handler. Login/logout Server Actions set or clear it; the reminder endpoint can additionally check CRON_SECRET." "Next.js proxy, cookies"
+                gate = component "Request and login gate" "proxy.ts checks the optional APP_PASSCODE cookie; a constant desktop host-identity endpoint and login page are public; streaming backup import bypasses proxy buffering and checks the same cookie in its route handler. Login/logout Server Actions set or clear it; the reminder endpoint can additionally check CRON_SECRET." "Next.js proxy, cookies"
                 pages = component "Server-rendered pages" "Loads dashboard, problems, solve/design workspaces, review sessions, journal, analytics, and settings data." "React Server Components"
                 actions = component "Study and journal actions" "Validates mutations, logs attempts transactionally, updates progress, saves drafts/boards/notes/journal, and revalidates affected pages." "Next.js Server Actions"
                 api = component "HTTP route handlers" "Queue/calendar JSON, recording upload and byte-range replay, journal assets, export, backup download, and reminder trigger." "Next.js Route Handlers"
@@ -47,6 +48,20 @@ workspace "LeetAnki" "C4 architecture of the coding practice, spaced repetition,
                 reminders = component "Reminder orchestrator" "Reads due/new counts and streaks, checks reminder_log for the study date, builds an email, sends via Resend, and records successful sends." "TypeScript, HTTPS"
                 staticAssets = component "Static asset delivery" "Serves local Monaco/Pyright workers, debugger driver, Pyodide worker entry scripts, and design reference images from public/." "Next.js static files"
                 insightsApi = component "Attempt insights endpoints" "Gated enqueue/status/cancel/delete endpoints. Validates saved-attempt fingerprints and bounded PNG artifacts, freezes inputs, deduplicates requests, and returns saved reviews. No provider call in the page request." "Next.js Route Handlers, TypeScript"
+            }
+
+            desktop = container "Optional desktop workspace" "Source-based launcher hosts the existing local Next.js application beside an independent browser pane. Desktop does not create a new study database or migrate saved data." "Electron, Chromium, Node.js" "Optional" {
+                desktopShell = component "Native view coordinator" "Bundled local controls expose narrow sender-validated IPC for tabs, navigation, split bounds and native dialogs. App and remote renderers have no preload or Node integration. Display capture is allowed only for the local app main frame; Electron 45 display-capture permission is distinct from microphone/camera media." "BrowserWindow, WebContentsView"
+                desktopApp = component "Application view" "Loads the existing loopback app, preserving server routes, workers, assets and storage. Uses its own persistent Electron session." "Sandboxed Chromium"
+                desktopBrowser = component "External browser pane" "Isolated tabs, persistent website sign-ins, HTTP(S)-only navigation, native login popups and an open-in-default-browser fallback. ChatGPT login compatibility must be verified with the actual account." "Sandboxed Chromium"
+            }
+            desktopProfile = container "Desktop browser profile" "Local Chromium cookies, cache and site storage, plus pane visibility and width. Separate from installed Chrome; not part of app backups." "OS application-data directory" "FileStore,Optional"
+
+            dailyJournalWorker = container "Daily journal worker" "Separate supervised Node.js process. Checks the configured local date every minute, reuses an existing journal for the day and creates a blank entry when needed. Preserves Trash and authored content; no missed-day backfill." "Node.js, TypeScript, PostgreSQL advisory locks" "Worker" {
+                properties {
+                    "Source" "scripts/daily-journal-worker.ts; lib/daily-journal.ts"
+                    "Supervisor" "scripts/run-app.mjs starts this alongside Next.js and the AI worker."
+                }
             }
 
             insightsWorker = container "AI insights worker" "Separately started Node.js process from the same repository. Claims durable PostgreSQL jobs, calls Gemini outside transactions, and persists validated results. Survives browser navigation; requires a running worker host." "Node.js, TypeScript" "Worker" {
@@ -82,6 +97,7 @@ workspace "LeetAnki" "C4 architecture of the coding practice, spaced repetition,
                     "AI insights storage" "attempt_insights and attempt_insight_artifacts: durable jobs, frozen input snapshots, bounded PNG bytes, review versions/results, and usage. No credentials."
                 }
             }
+            studyFiles = container "Study PDF files" "Original uploaded PDFs stored outside PostgreSQL. Default media/study; configurable with STUDY_PDF_DIR. Included as binary files in portable ZIP backups." "Local filesystem" "FileStore"
             recordings = container "Recording files" "Current attempt replay videos/audio stored outside PostgreSQL. Default directory is media/attempt-recordings; configurable with ATTEMPT_RECORDING_DIR." "Local filesystem" "FileStore"
             backups = container "Database dump files" "PostgreSQL custom-format dumps in backups/ by default; configurable location and retention. Recording files require a separate copy." "Local filesystem" "FileStore"
             cli = container "Maintenance commands" "Seeding and migrations, backup/restore, reset/simulation, and manual or host-scheduled reminders. Separate CLI processes reuse application modules rather than calling a separate backend service." "Node.js, tsx, Drizzle Kit, Docker CLI" {
@@ -93,6 +109,17 @@ workspace "LeetAnki" "C4 architecture of the coding practice, spaced repetition,
         }
 
         learner -> browser "Studies, solves problems, and reviews progress" "Browser UI"
+        learner -> desktop "Optionally studies with an adjacent browser pane" "Desktop UI"
+        learner -> desktopShell "Uses trusted desktop controls" "Native desktop UI"
+        desktopShell -> desktopProfile "Stores pane preferences; Chromium persists separate website sessions" "Filesystem / Chromium storage"
+        desktopShell -> desktopApp "Positions the application view; mediates media and download dialogs" "Electron main-process API"
+        desktopShell -> desktopBrowser "Coordinates browser tabs and bounds" "Electron main-process API"
+        desktopApp -> server "Loads the same existing application and assets" "Loopback HTTP(S)"
+        desktopApp -> execution "Executes learner Python in app-renderer Web Workers" "Worker messages"
+        desktopApp -> language "Performs editor analysis in an app-renderer Web Worker" "LSP / worker messages"
+        dailyJournalWorker -> database "Reads timezone; serializes daily creation; publishes reference-index changes" "SQL transactions"
+        desktopBrowser -> websites "Browses user-selected websites" "HTTPS"
+        desktop -> desktopProfile "Persists separate app/site sessions and pane preferences" "Filesystem I/O"
         maintainer -> browser "Manages settings and data" "Browser UI"
         maintainer -> cli "Runs maintenance and manual reminders" "Shell"
         cron -> server "Calls the optional reminder endpoint, subject to configured request gates" "HTTP(S)"
@@ -161,6 +188,7 @@ workspace "LeetAnki" "C4 architecture of the coding practice, spaced repetition,
         actions -> content "Refreshes cached problem statements and starter code" "In-process"
         actions -> dataManagement "Validates/applies import or initiates a database backup/restore" "In-process"
         api -> persistence "Reads/writes recording metadata, journal assets, and queue/calendar data" "TypeScript / Drizzle"
+        api -> studyFiles "Stores uploaded PDFs and streams material byte ranges" "Filesystem I/O"
         api -> recordingFiles "Uploads or retrieves replay files" "In-process streams"
         api -> dataManagement "Streams ZIP exports/imports, accepts legacy JSON, or downloads a database dump" "In-process"
         api -> reminders "Runs an optional daily reminder" "In-process"
@@ -172,6 +200,7 @@ workspace "LeetAnki" "C4 architecture of the coding practice, spaced repetition,
         recordingFiles -> recordings "Writes, reads, and deletes replay files" "Filesystem I/O"
         dataManagement -> persistence "Reads exports or imports transactionally; AI backup extension remaps review attempt references and prevents imported pending work from running" "In-process"
         dataManagement -> database "Dumps/restores PostgreSQL through the local Docker CLI" "docker exec; pg_dump / pg_restore"
+        dataManagement -> studyFiles "Includes or restores original PDFs in ZIP backups" "Filesystem I/O"
         dataManagement -> backups "Writes, lists, downloads, and retains database dumps" "Filesystem I/O"
         reminders -> persistence "Reads settings, study queues, streaks, and reminder deduplication state" "In-process"
         reminders -> email "Delivers the optional daily digest" "HTTPS / Resend API"
@@ -179,20 +208,28 @@ workspace "LeetAnki" "C4 architecture of the coding practice, spaced repetition,
 
         deploymentEnvironment "Local development" {
             deploymentNode "Developer workstation" "Documented local setup; no production hosting topology is assumed." "Linux/macOS/Windows host" {
-                deploymentNode "Browser process" "UI and worker execution on the learner's device." "Modern browser" {
+                deploymentNode "Browser process" "Alternative UI host: the ordinary browser runs the same UI and browser workers." "Modern browser" {
                     containerInstance browser
                     containerInstance execution
                     containerInstance language
                 }
-                deploymentNode "Node.js processes" "Next.js development server, supervised AI insights worker, and separately invoked maintenance commands." "Node.js" {
+                deploymentNode "Electron desktop processes" "Optional native shell and sandboxed app/browser renderers. Renderer UI is the same application served by the local Next.js process." "Electron, Chromium" {
+                    containerInstance desktop
+                    containerInstance execution
+                    containerInstance language
+                }
+                deploymentNode "Node.js processes" "Next.js server, supervised AI insights/daily-journal workers, and separately invoked maintenance commands." "Node.js" {
                     containerInstance server
                     containerInstance insightsWorker
+                    containerInstance dailyJournalWorker
                     containerInstance cli
                 }
                 deploymentNode "Local Docker database" "Documented PostgreSQL container leet-anki-db; host port 5433 maps to PostgreSQL." "Docker, PostgreSQL 16" {
                     containerInstance database
                 }
-                deploymentNode "Host data directories" "Recording files and database dumps persisted outside the application database." "Filesystem" {
+                deploymentNode "Host data directories" "Original PDFs, replay files, database dumps and the separate Electron profile." "Filesystem" {
+                    containerInstance studyFiles
+                    containerInstance desktopProfile
                     containerInstance recordings
                     containerInstance backups
                 }
@@ -211,6 +248,10 @@ workspace "LeetAnki" "C4 architecture of the coding practice, spaced repetition,
             autoLayout lr
         }
         component browser "C3-Browser" "Client-side study, editor, canvas, recording, journal, and worker orchestration." {
+            include *
+            autoLayout lr
+        }
+        component desktop "C3-Desktop" "Electron coordinator, isolated app view, external browser pane and their local/remote dependencies." {
             include *
             autoLayout lr
         }
@@ -251,7 +292,16 @@ workspace "LeetAnki" "C4 architecture of the coding practice, spaced repetition,
             server -> database "Reads durable status and validated feedback"
             autoLayout lr
         }
-        deployment app "Local development" "Deployment-Local" "Documented local runtime and stores, including the supervised AI review worker." {
+        dynamic desktop "Runtime-Desktop" "Desktop startup reuses or starts the existing server; browser navigation has a separate network path." {
+            learner -> desktopShell "Launches the desktop; its launcher reuses or starts the local supervisor"
+            desktopShell -> desktopApp "Creates the sandboxed application view"
+            desktopApp -> server "Loads the existing app over loopback HTTP(S)"
+            desktopShell -> desktopBrowser "Creates a separate persistent browser session; opens Google"
+            desktopBrowser -> websites "Navigates directly to user-selected websites over HTTPS"
+            desktopShell -> desktopProfile "Retains browser sessions and pane preferences"
+            autoLayout lr
+        }
+        deployment app "Local development" "Deployment-Local" "Local browser/Electron UI, Next.js and background workers, separate PostgreSQL, and persistent host files." {
             include *
             autoLayout lr
         }
