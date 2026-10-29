@@ -64,29 +64,30 @@ function MistakeForm({ problemId, attemptId, existing, suggestion, onCancel, onS
     <div className="flex gap-2"><button disabled={pending} className={`${button} bg-accent/15 text-accent`} type="submit">{pending ? 'Saving…' : 'Save learning point'}</button><button disabled={pending} className={button} type="button" onClick={onCancel}>Cancel</button></div>
   </form>;
 }
-export function MistakePanel({ problemId, attemptId, review = false, initial }: { problemId?: number; attemptId?: number; review?: boolean; initial?: Mistake[] }) {
+export function MistakePanel({ problemId, attemptId, review = false, initial, initialShowResolved = false, focusId }: { problemId?: number; attemptId?: number; review?: boolean; initial?: Mistake[]; initialShowResolved?: boolean; focusId?: string }) {
   const [rows, setRows] = useState<Mistake[]>(initial ?? []), [loaded, setLoaded] = useState(Boolean(initial));
-  const [error, setError] = useState(''), [showResolved, setShowResolved] = useState(false), [editId, setEditId] = useState<string | null>(null);
+  const [error, setError] = useState(''), [showResolved, setShowResolved] = useState(initialShowResolved), [editId, setEditId] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const sequence = useRef(0);
   useEffect(() => {
     let alive = true;
     const refresh = () => {
       const request = ++sequence.current;
-      void loadMistakes({ problemId, attemptId }).then((items) => { if (alive && request === sequence.current) { setRows(items); setLoaded(true); setError(''); } }).catch(() => { if (alive && request === sequence.current) { setLoaded(true); setError('Could not load learning points.'); } });
+      void loadMistakes({ problemId, attemptId, mistakeId: focusId }).then((items) => { if (alive && request === sequence.current) { setRows(items); setLoaded(true); setError(''); } }).catch(() => { if (alive && request === sequence.current) { setLoaded(true); setError('Could not load learning points.'); } });
     };
     refresh(); window.addEventListener(eventName, refresh);
     return () => { alive = false; window.removeEventListener(eventName, refresh); };
-  }, [problemId, attemptId]);
+  }, [problemId, attemptId, focusId]);
   const open = rows.filter((row) => !row.resolvedAt);
   const visible = showResolved ? rows : open;
   const update = (task: () => Promise<{ ok: boolean; error?: string }>) => start(async () => { setError(''); try { const result = await task(); if (result.ok) changed(); else setError(result.error ?? 'Could not update.'); } catch { setError('Could not update. Try again.'); } });
   return <section aria-label="Mistakes and follow-up practice" className="min-w-0 space-y-3" onKeyDown={(event) => { if ((event.target as Element).closest('input,textarea,select,form')) event.stopPropagation(); }}>
+    {focusId && rows[0] && <p className="text-xs text-accent">Showing selected mistake · <Link href={`/problems/${rows[0].problemSlug}`} className="underline">Show all mistakes for this problem</Link></p>}
     <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold text-white">{review ? 'Mistakes to revisit' : 'Mistakes & follow-up'} <span className="text-xs font-normal text-muted">{open.length} open</span></h3>
       <label className="flex items-center gap-1.5 text-xs text-muted"><input type="checkbox" checked={showResolved} onChange={(event) => setShowResolved(event.target.checked)} />Show resolved</label></div>
     {error && <p role="alert" className="text-xs text-rose-300">{error} <button className="text-accent underline" onClick={changed}>Retry</button></p>}
     {!loaded ? <p className="text-xs text-muted">Loading learning points…</p> : !visible.length && <p className="text-xs text-muted">No {showResolved ? '' : 'open '}learning points. Capture one after an attempt or from AI feedback.</p>}
-    {visible.map((row) => <article key={row.id} className="min-w-0 space-y-2 rounded-lg border border-panel-border p-3">
+    {visible.map((row) => <article key={row.id} data-search-mistake={row.id} className="min-w-0 space-y-2 rounded-lg border border-panel-border p-3">
       {editId === row.id ? <MistakeForm existing={row} problemId={row.problemId} attemptId={row.attemptId} onCancel={() => setEditId(null)} onSaved={() => { setEditId(null); changed(); }} /> : <>
         <div className="flex flex-wrap items-center gap-2 text-[10px] text-muted"><span className="text-accent">{MISTAKE_CATEGORIES[row.category]}</span><Link href={`/problems/${row.problemSlug}`} className="hover:text-accent">{row.problemTitle}</Link>{row.attemptId && <span>Attempt #{row.attemptId}</span>}{row.source === 'ai' && <span>Accepted AI suggestion</span>}{row.resolvedAt && <span className="text-emerald-400">Resolved</span>}</div>
         <p className="whitespace-pre-wrap break-words text-sm text-slate-200">{row.description}</p>

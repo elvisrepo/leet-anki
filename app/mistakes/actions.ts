@@ -8,8 +8,8 @@ import { attempts, knowledgeNotes, learningMistakes, problems } from '@/lib/db/s
 import { mistakeInput, type MistakeInput } from '@/lib/mistakes';
 import { listMistakes } from '@/lib/mistake-storage';
 const idSchema = z.uuid();
-const scopeSchema = z.object({ problemId: z.number().int().positive().optional(), attemptId: z.number().int().positive().optional(), openOnly: z.boolean().optional() });
-export async function loadMistakes(scope: { problemId?: number; attemptId?: number; openOnly?: boolean } = {}) {
+const scopeSchema = z.object({ mistakeId: z.uuid().optional(), problemId: z.number().int().positive().optional(), attemptId: z.number().int().positive().optional(), openOnly: z.boolean().optional() });
+export async function loadMistakes(scope: { mistakeId?: string; problemId?: number; attemptId?: number; openOnly?: boolean } = {}) {
   const parsed = scopeSchema.safeParse(scope); if (!parsed.success) throw new Error('Invalid mistake filter.');
   return listMistakes(parsed.data);
 }

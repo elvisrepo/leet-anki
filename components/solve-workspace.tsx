@@ -162,6 +162,12 @@ export function SolveWorkspace({
   const leftTextStyle = { zoom: leftTextSize / 100 };
   const [collapsed, setCollapsed] = useState(false);
   const [mobileView, setMobileView] = useState<'description' | 'board' | 'code'>('description');
+  useEffect(() => {
+    const code = () => { setCodeOpenOverride(true); setMobileView('code'); };
+    const block = () => { if (new URLSearchParams(location.search).get('tab') === 'solution') { setSolutionOpened(true); setProblemTab('solution'); setCollapsed(false); setMobileView('description'); } };
+    window.addEventListener('global-search-open-code', code); window.addEventListener('global-search-open-block', block);
+    return () => { window.removeEventListener('global-search-open-code', code); window.removeEventListener('global-search-open-block', block); };
+  }, []);
   const [showLog, setShowLog] = useState(false);
   const [clearSignal, setClearSignal] = useState(0);
   const splitRef = useRef<HTMLDivElement | null>(null);

@@ -316,6 +316,7 @@ export const knowledgeDocumentIndex = pgTable('knowledge_document_index', {
   folder: text('folder').notNull().default(''),
   tags: text('tags').array().notNull().default([]),
   searchText: text('search_text').notNull().default(''),
+  searchFragments: jsonb('search_fragments').$type<{ id: string; start: number; length: number }[]>().notNull().default([]),
   normalizedText: text('normalized_text').notNull().default(''),
   references: jsonb('references').$type<DocumentReference[]>().notNull().default([]),
   referenceKeys: text('reference_keys').array().notNull().default([]),
@@ -334,6 +335,7 @@ export const knowledgeIndexDirty = pgTable('knowledge_index_dirty', {
   generation: integer('generation').notNull().default(1),
 });
 export const knowledgeIndexState = pgTable('knowledge_index_state', {
+  searchLocationsVersion: integer('search_locations_version').notNull().default(0),
   id: integer('id').primaryKey(),
   epoch: text('epoch').notNull().default(sql`gen_random_uuid()::text`),
   revision: bigint('revision', { mode: 'bigint' }).notNull().default(sql`0`),

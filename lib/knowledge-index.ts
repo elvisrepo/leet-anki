@@ -1,7 +1,7 @@
 import { and, arrayOverlaps, asc, desc, eq, gt, inArray, isNull, like, or, sql } from 'drizzle-orm';
 import { db } from './db/client';
 import { knowledgeDocumentIndex as catalog, knowledgeIndexDirty as dirty, knowledgeIndexState as state, knowledgeNotes, journalEntries, problemSolutionNotes, problems, studyUnits, studyResources } from './db/schema';
-import { blockSearchText, type KnowledgeDocument, type DocumentKind } from './knowledge';
+import { blockSearchText, blockSearchFragments, type KnowledgeDocument, type DocumentKind } from './knowledge';
 import { documentResolver, extractDocumentReferences, parseKnowledgeCursor, referenceKeys, sortKnowledgeDocuments, type DocumentReference, type KnowledgeDelta } from './knowledge-index-model';
 import type { JournalBlock } from './journal';
 
@@ -42,9 +42,14 @@ export async function flushKnowledgeIndex(): Promise<void> {
   let remaining = true;
   while (remaining) remaining = await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(734201, 1)`);
+    const [versionState] = await tx.select().from(state).where(eq(state.id, 1));
+    if (versionState && versionState.searchLocationsVersion < 1) {
+      await tx.execute(sql`insert into knowledge_index_dirty (document_id, generation) select id, 1 from knowledge_document_index where not deleted on conflict (document_id) do update set generation = knowledge_index_dirty.generation + 1`);
+      await tx.update(state).set({ searchLocationsVersion: 1 }).where(eq(state.id, 1));
+    }
     const queue = await tx.select().from(dirty).limit(500);
     if (!queue.length) return false;
-    const [currentState] = await tx.select().from(state).where(eq(state.id, 1));
+    const currentState = versionState;
     if (!currentState) throw new Error('Knowledge index migration has not been applied.');
     const revision = currentState.revision + BigInt(1);
     const ids = queue.map((item) => item.documentId);
@@ -55,13 +60,13 @@ export async function flushKnowledgeIndex(): Promise<void> {
       const old = previous.get(id), source = sources.get(id);
       if (!source) {
         if (!old || old.deleted) continue;
-        await tx.update(catalog).set({ deleted: true, searchText: '', normalizedText: '', references: [], referenceKeys: [], outgoing: [], unresolved: [], revision }).where(eq(catalog.id, id));
+        await tx.update(catalog).set({ deleted: true, searchText: '', normalizedText: '', searchFragments: [], references: [], referenceKeys: [], outgoing: [], unresolved: [], revision }).where(eq(catalog.id, id));
         identityKeys(old).forEach((key) => changedKeys.add(key));
         changedIds.add(id);
         continue;
       }
       const references = extractDocumentReferences(source.blocks);
-      const next = bodyValues(source.document, references);
+      const next = { ...bodyValues(source.document, references), searchFragments: blockSearchFragments(source.blocks) };
       const same = old && !old.deleted && Object.entries(next).every(([key, value]) => JSON.stringify(old[key as keyof typeof old]) === JSON.stringify(value));
       if (same) continue;
       await tx.insert(catalog).values({ ...next, revision }).onConflictDoUpdate({ target: catalog.id, set: { ...next, revision } });
@@ -118,16 +123,18 @@ export async function searchKnowledge(query: string): Promise<string[]> {
 }
 
 /** Bounded metadata/snippets for the global switcher; never returns document bodies or image bytes. */
-export async function searchKnowledgeResults(query: string): Promise<import('./global-search').GlobalSearchResult[]> {
+export async function searchKnowledgeResults(query: string, kind?: DocumentKind): Promise<import('./global-search').GlobalSearchResult[]> {
   await flushKnowledgeIndex();
   const text = query.trim().toLocaleLowerCase();
   const escaped = text.replace(/[\\%_]/g, '\\$&');
   const rank = sql<number>`case when lower(${catalog.title}) = ${text} then 0 when lower(${catalog.title}) like ${escaped + '%'} then 1 when lower(${catalog.title}) like ${'%' + escaped + '%'} then 2 else 3 end`;
-  const rows = await db.select({ id: catalog.id, title: catalog.title, kind: catalog.kind, href: catalog.href, folder: catalog.folder, tags: catalog.tags,
+  const rows = await db.select({ id: catalog.id, title: catalog.title, kind: catalog.kind, href: catalog.href, folder: catalog.folder, tags: catalog.tags, updatedAt: catalog.sourceUpdatedAt,
+    blockId: text ? sql<string | null>`(select fragment->>'id' from jsonb_array_elements(${catalog.searchFragments}) fragment where strpos(lower(substring(${catalog.searchText} from (fragment->>'start')::int for (fragment->>'length')::int)), ${text}) > 0 limit 1)` : sql<null>`null`,
     snippet: sql<string>`substring(${catalog.searchText} from greatest(1, strpos(lower(${catalog.searchText}), ${text}) - 60) for 200)` })
-    .from(catalog).where(and(eq(catalog.deleted, false), text ? like(catalog.normalizedText, '%' + escaped + '%') : undefined))
+    .from(catalog).where(and(eq(catalog.deleted, false), kind ? eq(catalog.kind, kind) : undefined, text ? like(catalog.normalizedText, '%' + escaped + '%') : undefined))
     .orderBy(...(text ? [rank] : []), desc(catalog.sourceUpdatedAt), asc(catalog.title), asc(catalog.id)).limit(text ? 20 : 8);
-  return rows.map((row) => ({ ...row, kind: row.kind as DocumentKind, snippet: row.snippet.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() }));
+  return rows.map(({ blockId, ...row }) => ({ ...row, href: blockId ? `${row.href}${row.href.includes('?') ? '&' : '?'}focus=${encodeURIComponent(`block:${blockId}`)}` : row.href,
+    kind: row.kind as DocumentKind, snippet: (row.kind === 'problem' ? row.snippet.replace(/<[^>]*>/g, ' ') : row.snippet).replace(/\s+/g, ' ').trim() }));
 }
 
 export async function wikiSourceIds(targets?: string[]): Promise<string[]> {

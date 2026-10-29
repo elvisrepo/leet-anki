@@ -6,7 +6,7 @@ import { studyHref } from './study';
 import { recallBackupSchema } from './recall';
 import type { RecallBackup, RecallCard } from './recall';
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
-export interface RecallScope { noteId?: string; studyResourceId?: string; dueOnly?: boolean; deck?: string; tag?: string; search?: string }
+export interface RecallScope { cardId?: string; noteId?: string; studyResourceId?: string; dueOnly?: boolean; deck?: string; tag?: string; search?: string }
 export function storedRecall(row: typeof recallCards.$inferSelect) {
   const { noteId, studyUnitId, annotationId, blockId, page, seconds, videoId, dueAt, ...rest } = row;
   void dueAt;
@@ -17,7 +17,7 @@ export async function listRecallCards(scope: RecallScope = {}, limit?: number): 
     .from(recallCards).leftJoin(knowledgeNotes, and(eq(knowledgeNotes.id, recallCards.noteId), isNull(knowledgeNotes.deletedAt)))
     .leftJoin(studyUnits, and(eq(studyUnits.id, recallCards.studyUnitId), isNull(studyUnits.deletedAt)))
     .leftJoin(studyResources, and(eq(studyResources.id, studyUnits.resourceId), isNull(studyResources.deletedAt)))
-    .where(and(scope.noteId ? eq(recallCards.noteId, scope.noteId) : undefined,
+    .where(and(scope.cardId ? eq(recallCards.id, scope.cardId) : undefined, scope.noteId ? eq(recallCards.noteId, scope.noteId) : undefined,
       scope.studyResourceId ? or(eq(studyResources.id, scope.studyResourceId), eq(studyResources.topicId, scope.studyResourceId)) : undefined,
       scope.search ? sql`(strpos(lower(${recallCards.question}), lower(${scope.search})) > 0 or strpos(lower(${recallCards.answer}), lower(${scope.search})) > 0)` : undefined,
       scope.deck ? eq(recallCards.deck, scope.deck) : undefined, scope.tag ? sql`${scope.tag} = any(${recallCards.tags})` : undefined,

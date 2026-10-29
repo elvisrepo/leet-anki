@@ -21,11 +21,13 @@ import { formatDurationLabel } from '@/lib/solve-timer';
 export const dynamic = 'force-dynamic';
 
 export default async function ProblemPage({
-  params,
+  params, searchParams,
 }: {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<{ focus?: string }>;
 }) {
   const { slug } = await params;
+  const focus = (await searchParams).focus;
   const [detail, appSettings] = await Promise.all([getProblemDetail(slug), getSettings()]);
   if (!detail) notFound();
 
@@ -132,7 +134,7 @@ export default async function ProblemPage({
             />
           </Card>
 
-          <Card><MistakePanel problemId={detail.id} /></Card>
+          <Card><MistakePanel key={focus || "default"} problemId={detail.id} initialShowResolved={focus?.startsWith("mistake:")} focusId={focus?.startsWith("mistake:") && /^[a-f0-9-]{36}$/i.test(focus.slice(8)) ? focus.slice(8) : undefined} /></Card>
 
           <Card>
             <CardTitle>Attempt history</CardTitle>

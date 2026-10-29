@@ -89,6 +89,18 @@ export function documentLinks(blocks: JournalBlock[], documents: KnowledgeDocume
 export function blockSearchText(blocks: JournalBlock[]): string {
   return blocks.flatMap((block) => [...(block.title ? [block.title] : []), ...(block.type === 'text' ? [block.text] : block.type === 'code' ? [block.code] : [])]).join('\n');
 }
+/** Character offsets into searchText (PostgreSQL counts Unicode code points). */
+export function blockSearchFragments(blocks: JournalBlock[]) {
+  let start = 1;
+  const fragments: { id: string; start: number; length: number }[] = [];
+  for (const block of blocks) {
+    if (!block.title && block.type !== 'text' && block.type !== 'code') continue;
+    const length = [...blockSearchText([block])].length;
+    if (length) fragments.push({ id: block.id, start, length });
+    start += length + 1;
+  }
+  return fragments;
+}
 
 export function normalizeFolder(value: string): string {
   const path = value.trim().replace(/\\/g, '/').split('/').map((part) => part.trim()).filter(Boolean);

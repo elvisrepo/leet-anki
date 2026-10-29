@@ -11,7 +11,7 @@ import { recallContentSchema, recallRating, recallSourceSchema, type RecallSourc
 import { listRecallCards, type RecallScope } from '@/lib/recall-storage';
 import { newRecallSchedule, scheduleRecall } from '@/lib/recall-scheduler';
 const uuid = z.uuid();
-const scopeSchema = z.object({ noteId: z.string().min(1).max(80).optional(), studyResourceId: z.string().min(1).max(80).optional(), dueOnly: z.boolean().optional(), deck: recallDeckName.optional(), tag: z.string().max(50).optional(), search: z.string().max(200).optional() });
+const scopeSchema = z.object({ cardId: z.uuid().optional(), noteId: z.string().min(1).max(80).optional(), studyResourceId: z.string().min(1).max(80).optional(), dueOnly: z.boolean().optional(), deck: recallDeckName.optional(), tag: z.string().max(50).optional(), search: z.string().max(200).optional() });
 export async function loadRecallCards(scope: RecallScope = {}) {
   const rows = await listRecallCards(scopeSchema.parse(scope));
   if (!scope.dueOnly) return rows;

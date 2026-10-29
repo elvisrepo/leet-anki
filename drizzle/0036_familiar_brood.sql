@@ -1,0 +1,1 @@
+ALTER TABLE "knowledge_index_state" ADD COLUMN "search_locations_version" integer DEFAULT 0 NOT NULL;

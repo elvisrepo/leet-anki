@@ -614,7 +614,8 @@ async function smokeTest() {
   assert(await appView.webContents.executeJavaScript(`document.body.textContent.includes('Restore desktop layout, app page and browser tab URLs') && document.body.textContent.includes('Recording files')`), 'Restore preview must show recordings and optional desktop layout before any data is changed.');
   await appView.webContents.executeJavaScript(`[...document.querySelectorAll('button')].find(button => button.textContent === 'Replace data & import').scrollIntoView({ block: 'center' })`);
   await writeFile('/tmp/leetanki-workspace-backup-preview.png', (await appView.webContents.capturePage()).toPNG());
-  console.log(`DESKTOP_SMOKE_OK ${JSON.stringify({ app: context.title, appIsolated: true, browserIsolated: true, separateSessions: true, paneResize: true, dividerDrag: true, webWorker: true, editors, python: true, browserPage: remote.title, networkFailures: tab.failures, routes })}`);
+  const search = await (await import('./search-smoke.mjs')).searchSmoke(appView, win);
+  console.log(`DESKTOP_SMOKE_OK ${JSON.stringify({ app: context.title, appIsolated: true, browserIsolated: true, separateSessions: true, paneResize: true, dividerDrag: true, webWorker: true, editors, python: true, browserPage: remote.title, networkFailures: tab.failures, routes, search })}`);
   closing = true; appView.webContents.close(); win.close();
 }
 app.on('window-all-closed', () => app.quit());
