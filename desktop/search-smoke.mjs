@@ -9,6 +9,9 @@ export async function searchSmoke(appView, win) {
     throw new Error('Search navigation did not settle.');
   };
   await contents.loadURL(origin);
+  const resumeLinks = await contents.executeJavaScript(`Array.from(document.querySelectorAll('[aria-labelledby="continue-work-title"] a')).map(a => ({ href: a.getAttribute('href'), title: a.textContent.trim() }))`);
+  assert(resumeLinks.length <= 3 && resumeLinks.every(item => /^\/(problems|study|notes|journal)\//.test(item.href) && item.title), 'Today must show at most three valid resume links.');
+  await writeFile('/tmp/leetanki-continue-work.png', (await contents.capturePage()).toPNG());
   win.show(); contents.focus();
   await new Promise(resolve => setTimeout(resolve, 300));
   contents.sendInputEvent({ type: 'keyDown', keyCode: 'K', modifiers: ['control'] });
@@ -23,7 +26,7 @@ export async function searchSmoke(appView, win) {
     await contents.executeJavaScript(`document.querySelector('#global-search input').focus()`);
     contents.sendInputEvent({ type: 'keyDown', keyCode: 'ENTER' }); contents.sendInputEvent({ type: 'keyUp', keyCode: 'ENTER' });
     await wait(`location.search.includes('focus=code') && !!document.querySelector('[aria-label="Python editor"] .monaco-editor') && document.querySelector('[aria-label="Python editor"]').getClientRects().length > 0`);
-    assert(await contents.executeJavaScript(`(() => { const pane = document.querySelector('[aria-label="Python editor"]'); return pane === document.activeElement || pane.contains(document.activeElement); })()`), 'Keyboard selection must focus and open a previously hidden coding pane.');
+    await wait(`(() => { const pane = document.querySelector('[aria-label="Python editor"]'); return pane && (pane === document.activeElement || pane.contains(document.activeElement)); })()`);
   }
   const cards = await contents.executeJavaScript(`fetch('/api/knowledge/search?details=1&kind=card').then(r => r.json())`);
   assert(Array.isArray(cards) && cards.every(item => item.kind === 'card'), 'Card filtering must return only recall cards.');
@@ -34,5 +37,5 @@ export async function searchSmoke(appView, win) {
     await wait(`document.activeElement?.dataset.searchCard === ${JSON.stringify(id)}`);
     await writeFile('/tmp/leetanki-unified-search-card.png', (await contents.capturePage()).toPNG());
   }
-  return { keyboard: true, filters: true, hiddenCodePane: Boolean(codes.length), exactCard: Boolean(cards.length) };
+  return { keyboard: true, filters: true, hiddenCodePane: Boolean(codes.length), exactCard: Boolean(cards.length), continueWork: resumeLinks.length };
 }

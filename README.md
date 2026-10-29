@@ -28,6 +28,15 @@ The pane supports tabs, address entry, back/forward, reload, resizing, hide/show
 
 See [desktop implementation and compatibility](docs/system-design/desktop-browser.md) for startup, profiles, security boundaries, recording behavior and verification.
 
+## Continue work on Today
+
+Today shows a compact **Continue where you left off** row with at most three links:
+the most recently saved Practice work or attempt, last opened Study material, and
+most recently edited Note or Journal entry. Study opens the saved chapter and PDF
+page or video timestamp with the existing shared topic notes. Trashed sources and
+empty automatic journal entries are excluded; areas without saved work are omitted.
+This uses existing saved metadata and needs no migration or browsing-history log.
+
 ## AI solution insights
 
 - After saving a coding attempt, open **AI insights** in its history, or **Review last attempt** in the solve workspace. Review the saved inputs and explicitly choose to send them to Gemini. Code/comments, the problem statement, sketch image/text, and elapsed time are used; recordings are not sent.

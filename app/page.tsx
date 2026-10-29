@@ -1,4 +1,6 @@
 import { cookies } from 'next/headers';
+import { ContinueWork } from '@/components/continue-work';
+import { getRecentWork } from '@/lib/recent-work';
 import Link from 'next/link';
 import { ProblemListSelector } from '@/components/problem-list-selector';
 import { LIST_COOKIE, resolveProblemList, PROBLEM_LISTS, type ProblemListSlug } from '@/lib/problem-lists';
@@ -20,16 +22,18 @@ export default async function DashboardPage({ searchParams }: {
   const appSettings = await getSettings();
   const today = todayInTz(appSettings.timezone);
   const { year, month } = monthOf(today);
-  const [summary, roadmap, calendar, listOptions] = await Promise.all([
+  const [summary, roadmap, calendar, listOptions, recentWork] = await Promise.all([
     getDashboardSummary(today, list),
     getRoadmap(today, list),
     getCalendarPayload(today, year, month),
     getProblemListSummaries(),
+    getRecentWork(),
   ]);
 
   return (
     <div>
       <h1 className="sr-only">Practice roadmap</h1>
+      <ContinueWork items={recentWork} />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_360px]">
         <section aria-label={`${listName} roadmap`} className="min-w-0">
           <RoadmapGraph key={list} roadmap={roadmap} list={list} />
