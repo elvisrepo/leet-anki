@@ -11,24 +11,44 @@ import { openStudyPdf } from './study-storage';
 import { MAX_PDF_BYTES } from './study';
 import type { ExportPayload } from './backup';
 import type { StudyPdfSources, StudyPdfStream } from './study-backup-storage';
+import { archiveRecordingPath, type WorkspaceBackup } from './workspace-backup';
+import type { RecordingSources } from './recording-backup-storage';
+export interface WorkspaceArchiveOptions { workspace: WorkspaceBackup; recordingFiles: { id: string; path: string; size: number }[] }
 
 /** Preflight the complete export before returning download headers. */
-export async function createBackupArchive(payload: ExportPayload): Promise<ReadableStream<Uint8Array>> {
-  const manifest = makeBackupManifest(payload);
+async function planArchive(payload: ExportPayload, options?: WorkspaceArchiveOptions) {
+  const manifest = makeBackupManifest(payload, options?.workspace);
   const raw = JSON.stringify(manifest);
   const metadataBytes = Buffer.byteLength(raw);
   if (metadataBytes > MAX_JSON_BACKUP_BYTES) throw new Error('Backup metadata exceeds the 500 MB limit.');
-  const files: { id: string; path: string; size: number }[] = [];
+  const files: { entry: string; path: string; size: number }[] = [];
   for (const resource of payload.study?.resources ?? []) {
     if (resource.kind !== 'pdf') continue;
     const file = resource.fileName ? await openStudyPdf(resource.fileName) : null;
     if (!file || file.size !== resource.byteSize || file.size > MAX_PDF_BYTES) throw new Error(`Missing or changed PDF: ${resource.title}`);
-    files.push({ id: resource.id, ...file });
+    files.push({ entry: archivePdfPath(resource.id), ...file });
+  }
+  if (options) {
+    if (options.recordingFiles.length !== Object.keys(options.workspace.recordings).length) throw new Error('Recording inventory is incomplete.');
+    for (const file of options.recordingFiles) {
+      if (options.workspace.recordings[file.id]?.byteSize !== file.size) throw new Error('Recording changed during backup.');
+      files.push({ entry: archiveRecordingPath(file.id), path: file.path, size: file.size });
+    }
   }
   // Stored ZIP entries add small headers and a central directory. Reserve more
   // than that overhead so an exported archive always fits the import limit.
   const estimatedBytes = metadataBytes + files.reduce((sum, file) => sum + file.size, 0) + 1_048_576 + (files.length + 1) * 1024;
   if (files.length + 1 > MAX_ARCHIVE_ENTRIES || estimatedBytes > MAX_ARCHIVE_BYTES) throw new Error('Backup exceeds the 10 GB archive limit.');
+  return { manifest, raw, files, estimatedBytes };
+}
+export async function inspectBackupArchive(payload: ExportPayload, options?: WorkspaceArchiveOptions) {
+  const plan = await planArchive(payload, options);
+  return { estimatedBytes: plan.estimatedBytes, pdfs: Object.keys(plan.manifest.pdfSizes).length,
+    recordings: Object.keys(plan.manifest.workspace?.recordings ?? {}).length, workingCode: plan.manifest.workspace?.workingCode.length ?? 0,
+    desktop: Boolean(plan.manifest.workspace?.desktop) };
+}
+export async function createBackupArchive(payload: ExportPayload, options?: WorkspaceArchiveOptions): Promise<ReadableStream<Uint8Array>> {
+  const { raw, files } = await planArchive(payload, options);
   const stream = new TransformStream<Uint8Array, Uint8Array>();
   const writer = stream.writable.getWriter();
   const zip = new ZipWriter(new WritableStream<Uint8Array>({
@@ -42,10 +62,10 @@ export async function createBackupArchive(payload: ExportPayload): Promise<Reada
       let size = 0;
       const checked = input.pipe(new Transform({ transform(chunk: Buffer, _encoding, callback) {
         size += chunk.length;
-        callback(size > file.size ? new Error('PDF changed during backup') : null, chunk);
-      }, flush(callback) { callback(size === file.size ? null : new Error('PDF changed during backup')); } }));
+        callback(size > file.size ? new Error('File changed during backup') : null, chunk);
+      }, flush(callback) { callback(size === file.size ? null : new Error('File changed during backup')); } }));
       input.on('error', (error) => checked.destroy(error));
-      try { await zip.add(archivePdfPath(file.id), Readable.toWeb(checked) as ReadableStream<Uint8Array>, { uncompressedSize: file.size }); }
+      try { await zip.add(file.entry, Readable.toWeb(checked) as ReadableStream<Uint8Array>, { uncompressedSize: file.size }); }
       finally { input.destroy(); checked.destroy(); }
     }
     await zip.close();
@@ -82,6 +102,7 @@ export async function stageBackupArchive(body: ReadableStream<Uint8Array>) {
     }), createWriteStream(path, { flags: 'wx' }));
     const archive = await openBackupArchive(await openAsBlob(path));
     const sources: StudyPdfSources = new Map([...archive.pdfs].map(([id, entry]) => [id, () => pdfSource(entry)]));
-    return { payload: archive.manifest.payload, sources, close: async () => { try { await archive.close(); } finally { await cleanup(); } } };
+    const recordings: RecordingSources = new Map([...archive.recordings].map(([id, entry]) => [id, { metadata: archive.manifest.workspace!.recordings[id], open: () => pdfSource(entry) }]));
+    return { payload: archive.manifest.payload, workspace: archive.manifest.workspace, recordings, sources, close: async () => { try { await archive.close(); } finally { await cleanup(); } } };
   } catch (error) { await cleanup(); throw error; }
 }

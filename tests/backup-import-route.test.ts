@@ -6,9 +6,12 @@ import { POST } from '../app/api/import/route';
 import { applyImportPayload } from '../lib/queries';
 import { stageBackupArchive } from '../lib/backup-archive-storage';
 import type { ExportPayload } from '../lib/backup';
+import { stageDesktopPreferences } from '../lib/workspace-backup-storage';
+import { restoreWorkspace } from '../desktop/workspace-state.mjs';
 
 vi.mock('../lib/queries', () => ({ applyImportPayload: vi.fn(async () => ({ progress: 0, attempts: 0, skippedSlugs: [] })) }));
 vi.mock('../lib/backup-archive-storage', () => ({ stageBackupArchive: vi.fn() }));
+vi.mock('../lib/workspace-backup-storage', () => ({ stageDesktopPreferences: vi.fn() }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 afterEach(() => { vi.unstubAllEnvs(); vi.clearAllMocks(); });
 
@@ -36,17 +39,17 @@ describe('streaming backup restore endpoint', () => {
     vi.stubEnv('APP_PASSCODE', 'test-passcode');
     const response = await POST(request(JSON.stringify(payload), { cookie: 'leet_anki_pass=test-passcode' }));
     expect(response.status).toBe(200);
-    expect(applyImportPayload).toHaveBeenCalledWith(payload, undefined);
+    expect(applyImportPayload).toHaveBeenCalledWith(payload, undefined, undefined);
   });
 
   it('accepts an archive larger than the old limit and always closes its staging area', async () => {
     vi.stubEnv('APP_PASSCODE', '');
     const close = vi.fn(async () => {});
     const sources = new Map();
-    vi.mocked(stageBackupArchive).mockResolvedValue({ payload, sources, close });
+    vi.mocked(stageBackupArchive).mockResolvedValue({ payload, sources, recordings: new Map(), workspace: undefined, close });
     const response = await POST(request('zip-placeholder', { 'content-type': 'application/zip', 'content-length': '600000000' }));
     expect(response.status).toBe(200);
-    expect(applyImportPayload).toHaveBeenCalledWith(payload, sources);
+    expect(applyImportPayload).toHaveBeenCalledWith(payload, sources, undefined);
     expect(close).toHaveBeenCalledOnce();
   });
 
@@ -55,5 +58,18 @@ describe('streaming backup restore endpoint', () => {
     expect((await POST(request('{}', { 'content-length': '500000001' }))).status).toBe(413);
     expect((await POST(request('{}', { 'content-type': 'application/zip', 'content-length': '10000000001' }))).status).toBe(413);
     expect(applyImportPayload).not.toHaveBeenCalled();
+  });
+  it('restores desktop layout only when requested, and reports preference failure after a successful data restore', async () => {
+    vi.stubEnv('APP_PASSCODE', '');
+    const desktop = restoreWorkspace({ appPath: '/notes' });
+    const workspace = { recordings: {}, workingCode: [], desktop };
+    vi.mocked(stageBackupArchive).mockResolvedValue({ payload, sources: new Map(), recordings: new Map(), workspace, close: vi.fn(async () => {}) });
+    await POST(request('zip', { 'content-type': 'application/zip' }));
+    expect(stageDesktopPreferences).not.toHaveBeenCalled();
+    vi.mocked(stageDesktopPreferences).mockRejectedValueOnce(new Error('permission denied'));
+    const response = await POST(request('zip', { 'content-type': 'application/zip', 'x-restore-desktop': '1' }));
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect(result.ok).toBe(true); expect(result.desktopRestored).toBe(false); expect(result.warnings[0]).toContain('preferences');
   });
 });

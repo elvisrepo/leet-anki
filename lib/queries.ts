@@ -45,6 +45,8 @@ import {
 } from './db/schema';
 import { computeStreaks } from './streaks';
 import { deleteRecordingFiles } from './recording-storage';
+import { prepareRecordingRestore, type RecordingSources } from './recording-backup-storage';
+import type { WorkingCode } from './workspace-backup';
 
 export interface AppSettings {
   timezone: string;
@@ -529,7 +531,7 @@ export async function getRandomQueue(count: number): Promise<QueueProblem[]> {
   return rows.map((r) => ({ ...r, nextReviewDate: r.nextReviewDate ?? null }));
 }
 
-export async function getExportPayload(options?: { includeStudyPdfs: boolean }): Promise<ExportPayload> {
+export async function getExportPayload(options?: { includeStudyPdfs: boolean; recordingIndex?: Map<number, number> }): Promise<ExportPayload> {
   const insights = await exportInsightsByAttempt();
   const [settingsRow] = await db.select().from(settings).where(eq(settings.id, 1));
   const progressRows = await db
@@ -573,6 +575,8 @@ export async function getExportPayload(options?: { includeStudyPdfs: boolean }):
 
   const recordingRows = await db
     .select({
+      id: attemptRecordings.id,
+      fileName: attemptRecordings.fileName,
       attemptId: attemptRecordings.attemptId,
       mimeType: attemptRecordings.mimeType,
       durationSeconds: attemptRecordings.durationSeconds,
@@ -659,8 +663,9 @@ export async function getExportPayload(options?: { includeStudyPdfs: boolean }):
       intervalDays: r.intervalDays,
       repetitions: r.repetitions,
     })),
-    attempts: attemptRows.map((r) => {
+    attempts: attemptRows.map((r, index) => {
       const recording = recordingByAttempt.get(r.id);
+      if (recording?.fileName) options?.recordingIndex?.set(index, recording.id);
       const audio: ExportAttemptAudio | null =
         recording?.bytes
           ? {
@@ -710,6 +715,8 @@ export async function getExportPayload(options?: { includeStudyPdfs: boolean }):
 }
 
 export interface ImportResult {
+  recordings?: number;
+  warnings?: string[];
   studyResources?: number;
   progress: number;
   attempts: number;
@@ -722,9 +729,13 @@ export interface ImportResult {
   skippedSlugs: string[];
 }
 
-export async function applyImportPayload(payload: ExportPayload, studyPdfSources?: StudyPdfSources): Promise<ImportResult> {
-  const staged = payload.study ? await prepareStudyRestore(payload.study, studyPdfSources) : null;
+export async function applyImportPayload(payload: ExportPayload, studyPdfSources?: StudyPdfSources, workspace?: { recordings: RecordingSources; workingCode: WorkingCode[] }): Promise<ImportResult> {
+  const media = await prepareRecordingRestore(workspace?.recordings);
+  let staged: Awaited<ReturnType<typeof prepareStudyRestore>> | null;
+  try { staged = payload.study ? await prepareStudyRestore(payload.study, studyPdfSources) : null; }
+  catch (error) { await deleteRecordingFiles(media.files); throw error; }
   const imported = await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(847216392)`);
     const problemRows = await tx.select({ id: problems.id, slug: problems.slug }).from(problems);
     const idBySlug = new Map(problemRows.map((r) => [r.slug, r.id]));
 
@@ -816,6 +827,18 @@ export async function applyImportPayload(payload: ExportPayload, studyPdfSources
           durationSeconds: entry.audio.durationSeconds,
           bytes: Buffer.from(entry.audio.bytes, 'base64'),
         });
+      } else if (media.coding.has(entry.backupIndex)) {
+        const recording = media.coding.get(entry.backupIndex)!;
+        await tx.insert(attemptRecordings).values({ problemId: entry.values.problemId, attemptId: inserted.id,
+          fileName: recording.fileName, mimeType: recording.mimeType, durationSeconds: recording.durationSeconds, byteSize: recording.byteSize });
+      }
+    }
+    if (workspace) {
+      await tx.delete(problemCode);
+      for (const code of workspace.workingCode) {
+        const problemId = idBySlug.get(code.problemSlug);
+        if (problemId) await tx.insert(problemCode).values({ problemId, code: code.code, updatedAt: new Date(code.updatedAt) });
+        else skipped.add(code.problemSlug);
       }
     }
 
@@ -892,7 +915,7 @@ export async function applyImportPayload(payload: ExportPayload, studyPdfSources
     if (payload.mistakes !== undefined) await restoreMistakes(tx, payload.mistakes, idBySlug, restoredAttemptIds);
     if (staged) removedStudyFiles = await restoreStudy(tx, staged, assetIdMap);
     if (payload.recall !== undefined) await restoreRecall(tx, payload.recall, assetIdMap);
-    if (payload.behavioral) removedFiles.push(...await restoreBehavioral(tx, payload.behavioral, assetIdMap));
+    if (payload.behavioral) removedFiles.push(...await restoreBehavioral(tx, payload.behavioral, assetIdMap, media.behavioral));
     if (payload.knowledgeFolders !== undefined) {
       await tx.delete(knowledgeFolders);
       for (const path of payload.knowledgeFolders) await tx.insert(knowledgeFolders).values({ path }).onConflictDoNothing();
@@ -906,6 +929,7 @@ export async function applyImportPayload(payload: ExportPayload, studyPdfSources
 
     return {
       result: {
+        ...(workspace ? { recordings: media.behavioral.size + [...media.coding.keys()].filter((index) => idBySlug.has(payload.attempts[index]?.problemSlug)).length } : {}),
         ...(payload.study ? { studyResources: payload.study.resources.length } : {}),
         progress: progressValues.length,
         attempts: attemptValues.length,
@@ -917,16 +941,19 @@ export async function applyImportPayload(payload: ExportPayload, studyPdfSources
       } satisfies ImportResult,
       removedFiles, removedStudyFiles,
     };
-  }).catch(async (error) => { if (staged) await Promise.all(staged.stagedFiles.map((file) => deleteStudyFile(file))); throw error; });
+  }).catch(async (error) => { await deleteRecordingFiles(media.files); if (staged) await Promise.all(staged.stagedFiles.map((file) => deleteStudyFile(file))); throw error; });
 
   try {
     await deleteRecordingFiles(imported.removedFiles);
+    await deleteRecordingFiles([...media.coding].filter(([index]) => !payload.attempts[index] || imported.result.skippedSlugs.includes(payload.attempts[index].problemSlug)).map(([, row]) => row.fileName));
     await Promise.all(imported.removedStudyFiles.map((file) => deleteStudyFile(file)));
   } catch (error) {
     console.error('Could not remove old recording files after import', error);
   }
-  await flushKnowledgeIndex();
-  return imported.result;
+  const warnings: string[] = [];
+  try { await flushKnowledgeIndex(); }
+  catch { warnings.push('Data was restored, but the note search/link index could not refresh. Reopen the app to retry.'); }
+  return { ...imported.result, ...(warnings.length ? { warnings } : {}) };
 }
 
 export interface DashboardSummary {
@@ -1515,6 +1542,10 @@ export async function deleteOrphanJournalAssets(): Promise<number> {
       select 1 from behavioral_attempts cross join lateral jsonb_array_elements(coalesce(behavioral_attempts.story_snapshot->'blocks', '[]'::jsonb)) as b
       where b->>'type' = 'image' and (b->>'assetId')::int = journal_assets.id
     ) and not exists (select 1 from study_units cross join lateral jsonb_array_elements(study_units.blocks) as b where b->>'type' = 'image' and (b->>'assetId')::int = journal_assets.id)
+    and not exists (
+      select 1 from recall_cards
+      where (question || E'\n' || answer) ~ ('/api/assets/' || journal_assets.id::text || '([^0-9]|$)')
+    )
   `)) as unknown as { count?: number };
   return Number(result.count ?? 0);
 }

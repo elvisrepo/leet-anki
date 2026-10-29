@@ -6,6 +6,7 @@ import { addressUrl, localAppUrl, webUrl, workspaceLayout, MAX_TABS, DEFAULT_BRO
 import { appLocation, fitWindow } from './workspace-state.mjs';
 import { workspaceStore } from './workspace-store.mjs';
 import { desktopUpdates } from './updates.mjs';
+import { desktopProfile } from './profile.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const appOrigin = localAppUrl(process.env.LEETANKI_DESKTOP_URL);
@@ -15,8 +16,7 @@ const updatesUrl = pathToFileURL(path.join(here, 'updates.html')).href;
 const updatesLink = 'leetanki-desktop://updates';
 const healthLink = 'leetanki-desktop://health';
 // Dedicated profile: never use an installed Chrome profile or expose Node to web pages.
-if (process.env.LEETANKI_DESKTOP_PROFILE) app.setPath('userData', path.resolve(process.env.LEETANKI_DESKTOP_PROFILE));
-else app.setPath('userData', path.join(app.getPath('appData'), 'LeetAnki Desktop'));
+app.setPath('userData', desktopProfile());
 app.setName('LeetAnki Desktop');
 if (process.platform === 'linux') app.setDesktopName('leetanki.desktop');
 const captureSmoke = process.argv.includes('--capture-smoke-test');
@@ -591,6 +591,29 @@ async function smokeTest() {
   assert(await tab.view.webContents.executeJavaScript(`typeof window.maintenance === 'undefined'`), 'External pages must not have the privileged update bridge.');
   await writeFile('/tmp/leetanki-desktop-updates-smoke.png', (await updatesWindow.webContents.capturePage()).toPNG());
   updatesWindow.close();
+  win.show();
+  await new Promise(resolve => setTimeout(resolve, 200));
+  await appView.webContents.loadURL(`${appOrigin}/settings#backups`);
+  await appView.webContents.executeJavaScript(`new Promise(resolve => setTimeout(resolve, 400))`);
+  const inventory = await appView.webContents.executeJavaScript(`fetch('/api/export?inspect=1').then(async response => ({ ok: response.ok, value: await response.json() }))`);
+  assert(inventory.ok && inventory.value.estimatedBytes > 0 && typeof inventory.value.recordings === 'number', `Workspace backup inspection must work: ${inventory.value.error || ''}`);
+  await appView.webContents.executeJavaScript(`[...document.querySelectorAll('button')].find(button => button.textContent === 'Check contents & size').click()`);
+  const backupDeadline = Date.now() + 30000;
+  while (Date.now() < backupDeadline && !await appView.webContents.executeJavaScript(`document.getElementById('portable-backup-title').parentElement.parentElement.textContent.includes('Estimated ')`)) await new Promise(resolve => setTimeout(resolve, 100));
+  assert(await appView.webContents.executeJavaScript(`document.getElementById('portable-backup-title').parentElement.parentElement.textContent.includes('Estimated ')`), 'Backup UI must display the checked contents and size.');
+  await writeFile('/tmp/leetanki-workspace-backup-export.png', (await appView.webContents.capturePage()).toPNG());
+  const { ZipWriter, Uint8ArrayWriter, TextReader, Uint8ArrayReader } = await import('@zip.js/zip.js');
+  const fixture = { format: 'leetanki-backup', version: 2, pdfSizes: {}, payload: { version: 1, exportedAt: '2026-10-29T00:00:00Z', settings: { timezone: 'UTC', dailyNewTarget: 2, dailyReviewCap: 20, theme: 'dark' }, progress: [], attempts: [{ problemSlug: 'two-sum', attemptedAt: '2026-10-29T00:00:00Z', studyDate: '2026-10-29', outcome: 'independent', durationSeconds: 5, notes: null }] }, workspace: { recordings: { '11111111-1111-4111-8111-111111111111': { target: 'coding', attempt: 0, mimeType: 'video/webm', durationSeconds: 5, byteSize: 3 } }, workingCode: [], desktop: { appPath: '/notes', tabs: ['https://example.com'] } } };
+  const fixtureZip = new ZipWriter(new Uint8ArrayWriter(), { level: 0, useWebWorkers: false });
+  await fixtureZip.add('manifest.json', new TextReader(JSON.stringify(fixture)));
+  await fixtureZip.add('recordings/11111111-1111-4111-8111-111111111111.bin', new Uint8ArrayReader(new Uint8Array([1, 2, 3])));
+  const fixtureBytes = Buffer.from(await fixtureZip.close()).toString('base64');
+  await appView.webContents.executeJavaScript(`(() => { const file = new File([Uint8Array.from(atob(${JSON.stringify(fixtureBytes)}), c => c.charCodeAt(0))], 'workspace-preview-fixture.zip', { type: 'application/zip' }); const transfer = new DataTransfer(); transfer.items.add(file); const input = document.querySelector('input[aria-label="Choose backup file"]'); input.files = transfer.files; input.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  const previewDeadline = Date.now() + 10000;
+  while (Date.now() < previewDeadline && !await appView.webContents.executeJavaScript(`document.body.textContent.includes('Restore desktop layout, app page and browser tab URLs')`)) await new Promise(resolve => setTimeout(resolve, 100));
+  assert(await appView.webContents.executeJavaScript(`document.body.textContent.includes('Restore desktop layout, app page and browser tab URLs') && document.body.textContent.includes('Recording files')`), 'Restore preview must show recordings and optional desktop layout before any data is changed.');
+  await appView.webContents.executeJavaScript(`[...document.querySelectorAll('button')].find(button => button.textContent === 'Replace data & import').scrollIntoView({ block: 'center' })`);
+  await writeFile('/tmp/leetanki-workspace-backup-preview.png', (await appView.webContents.capturePage()).toPNG());
   console.log(`DESKTOP_SMOKE_OK ${JSON.stringify({ app: context.title, appIsolated: true, browserIsolated: true, separateSessions: true, paneResize: true, dividerDrag: true, webWorker: true, editors, python: true, browserPage: remote.title, networkFailures: tab.failures, routes })}`);
   closing = true; appView.webContents.close(); win.close();
 }

@@ -1,17 +1,18 @@
 import { NextResponse } from 'next/server';
-import { getExportPayload } from '@/lib/queries';
-import { createBackupArchive } from '@/lib/backup-archive-storage';
+import { createBackupArchive, inspectBackupArchive } from '@/lib/backup-archive-storage';
+import { prepareWorkspaceBackup } from '@/lib/workspace-backup-storage';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const payload = await getExportPayload({ includeStudyPdfs: false });
-    return new Response(await createBackupArchive(payload), {
+    const { payload, options } = await prepareWorkspaceBackup();
+    if (new URL(request.url).searchParams.get('inspect') === '1') return NextResponse.json(await inspectBackupArchive(payload, options), { headers: { 'Cache-Control': 'no-store' } });
+    return new Response(await createBackupArchive(payload, options), {
       headers: {
         'Content-Type': 'application/zip',
-        'Content-Disposition': `attachment; filename="leet-anki-export-${payload.exportedAt.slice(0, 10)}.zip"`,
+        'Content-Disposition': `attachment; filename="leet-anki-workspace-${payload.exportedAt.slice(0, 10)}.zip"`,
         'Cache-Control': 'no-store',
       },
     });

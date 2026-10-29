@@ -262,3 +262,15 @@ development compilation during normal use. PostgreSQL must already be running.
 After code changes, use **Settings → Desktop app → Open desktop updates → Build update**, or run `npm run desktop:build`, then close LeetAnki and reopen it. The update window also lets you select the previous web app build; `npm run desktop:rollback` is the terminal fallback.
 See [desktop daily-use setup](docs/system-design/desktop-daily-use.md) for logs,
 updates, and the distinction between saved data and browser-local drafts.
+
+## Portable workspace backups
+
+Use **Settings → Backups & data → Workspace backup** for saved application data,
+PDFs, coding/behavioral recordings, working code, and desktop layout in one ZIP.
+**Check contents & size** inventories the current workspace. Choosing a backup
+previews its contents before replacing data; desktop layout restoration is optional
+and applies after reopening Electron. Older ZIP/JSON backups remain readable.
+Save your work and log active recordings before export. Browser sign-ins, connection
+secrets and unsaved drafts are excluded. See [workspace backups](docs/system-design/workspace-backups.md)
+for limits, consistency, and recovery details. Raw database snapshots remain a
+separate advanced option.

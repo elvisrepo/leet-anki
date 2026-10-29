@@ -31,6 +31,7 @@ let code;
 do {
   const checks = process.argv.slice(2).filter((arg) => ['--smoke-test', '--capture-smoke-test'].includes(arg));
   code = await run(process.execPath, ['scripts/run-desktop.mjs', '--production', ...checks]);
+  if (code && checks.length) { process.exitCode = code; break; }
   if (code) code = await run(require('electron'), ['desktop/startup-error.mjs'], { LEETANKI_DESKTOP_LOG: log });
 } while (code === 10);
 closeSync(fd);
