@@ -67,6 +67,7 @@ function render(state) {
   ui['connection-info'].textContent = active?.failures ? `ⓘ ${active.failures}` : 'ⓘ';
   ui.back.disabled = !active?.back; ui.forward.disabled = !active?.forward;
   ui['new-tab'].disabled = state.tabs.length >= state.maxTabs;
+  ui['reopen-tab'].disabled = !state.closedTabCount || state.tabs.length >= state.maxTabs;
   ui['browser-error'].hidden = !active?.error;
   ui['browser-error'].textContent = active?.error ? `${active.error} Try Reload, or open the page in your default browser using ↗.` : '';
   if (state.focusAddress) { ui.address.focus(); ui.address.select(); }
@@ -74,6 +75,7 @@ function render(state) {
 ui.toggle.onclick = () => void command('toggle');
 ui.chatgpt.onclick = () => void command('chatgpt');
 ui['new-tab'].onclick = () => void command('new');
+ui['reopen-tab'].onclick = () => void command('tab-reopen');
 ui.back.onclick = () => void command('back'); ui.forward.onclick = () => void command('forward'); ui.reload.onclick = () => void command('reload'); ui.external.onclick = () => void command('external');
 ui['connection-info'].onclick = () => void command('connection-info');
 ui['address-form'].onsubmit = (event) => { event.preventDefault(); void command('navigate', { url: ui.address.value }); ui.address.blur(); };

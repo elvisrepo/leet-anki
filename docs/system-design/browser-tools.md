@@ -4,6 +4,26 @@ The external browser pane has a bookmarks toolbar and extension manager. This
 adds controls around the existing Chromium views; it does not import a Chrome
 profile or provide Chrome Sync.
 
+## Reopen closed tabs
+
+Ctrl/Command+Shift+T, the tab-menu action, the ↶ toolbar button, and the Workspace
+menu reopen the most recently closed browser tab. A session-only stack retains up
+to 20 HTTP(S) URLs with pin status and strip position. Reopening creates a new
+browser view, activates it, restores the position within pinned-first ordering,
+and reveals the browser pane if its last tab had been closed.
+
+If the eight-tab limit blocks creation, the entry remains available. Explicit
+tab closes add entries; shutting down the main window does not populate this
+stack. This is not browsing history: closed renderers, form contents, back/forward
+entries, and query/search state are not retained. The stack is not written to
+preferences or backups and starts empty on a fresh launch. Once reopened, the
+tab participates in ordinary open-tab restoration.
+
+Unit tests cover safe URLs, metadata-only retention, reverse ordering, bounds, and
+failed creation. The focused `closed-tabs` native smoke check exercises the real
+keyboard shortcut, pin/position restoration, capacity handling, and reopening
+after the browser pane becomes empty.
+
 ## Site zoom
 
 The percentage button opens a native 50–200% menu. Browser Ctrl/Command +, −, and 0

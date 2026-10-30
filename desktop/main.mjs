@@ -11,6 +11,7 @@ import { quickCapture } from './quick-capture.mjs';
 import { browserTools } from './browser-tools.mjs';
 import { captureSelection } from '../lib/capture-selection.mjs';
 import { browserFind } from './find-in-page.mjs';
+import { closedTabs } from './closed-tabs.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const appOrigin = localAppUrl(process.env.LEETANKI_DESKTOP_URL);
@@ -36,6 +37,7 @@ let visible = true, ratio = 0.42, active = null, sequence = 0, dragging = false,
 let notice = '', configTimer, dragTimer, resizeTimer;
 let appPath = '/', maximized = false, restoring = true;
 const tabs = new Map();
+const recentlyClosed = closedTabs();
 const preferencesFile = path.join(app.getPath('userData'), 'workspace.json');
 const preferences = workspaceStore(preferencesFile);
 let updatesWindow, captures, browserControls, healthRequested = false;
@@ -98,6 +100,7 @@ function snapshot() {
     visible, ratio, active, dragging, maxTabs: MAX_TABS, notice, captureShortcut: Boolean(captures?.registered), bookmarks: browserControls?.state().bookmarks || [],
     find: tabs.get(active)?.find?.state() || { open: false, text: '', matches: 0, active: 0, searching: false },
     zoom: browserControls?.zoom.factor(tabs.get(active)?.url) ?? 1,
+    closedTabCount: recentlyClosed.count,
     layout: workspaceLayout(width, height, visible, ratio, tabs.get(active)?.find?.state().open === true),
     tabs: orderedBrowserTabs(tabs.values()).map((tab) => ({ id: tab.id, title: tab.title, url: tab.url, pinned: tab.pinned, error: tab.error, failures: tab.failures.length,
       back: tab.view.webContents.navigationHistory.canGoBack(), forward: tab.view.webContents.navigationHistory.canGoForward() })),
@@ -219,11 +222,23 @@ function zoomKey(event, input, tab) {
 function closeTab(id) {
   const tab = tabs.get(id); if (!tab) return;
   const index = orderedBrowserTabs(tabs.values()).findIndex(item => item.id === id);
+  recentlyClosed.remember({ url: tab.url, pinned: tab.pinned, index });
   tabs.delete(id); win.contentView.removeChildView(tab.view); tab.view.webContents.close();
   const remaining = orderedBrowserTabs(tabs.values());
   if (active === id) active = remaining[Math.min(index, remaining.length - 1)]?.id ?? null;
   if (!tabs.size) visible = false;
   layout(); remember();
+}
+function reopenTab() {
+  const restored = recentlyClosed.reopen(saved => {
+    const tab = newTab(saved.url, saved.pinned); if (!tab) return;
+    const ordered = orderedBrowserTabs(tabs.values()).filter(item => item.id !== tab.id);
+    ordered.splice(Math.min(saved.index, ordered.length), 0, tab);
+    tabs.clear(); for (const item of ordered) tabs.set(item.id, item);
+    return tab;
+  });
+  if (restored) { layout(); remember(); restored.view.webContents.focus(); }
+  return restored;
 }
 function pinTab(id, pinned) {
   const tab = tabs.get(id); if (!tab || typeof pinned !== 'boolean') return;
@@ -234,6 +249,7 @@ function tabMenu(id) {
   Menu.buildFromTemplate([
     { label: tab.pinned ? 'Unpin tab' : 'Pin tab', click: () => pinTab(id, !tab.pinned) },
     { type: 'separator' }, { label: 'Close tab', click: () => closeTab(id) },
+    { label: 'Reopen closed tab', enabled: recentlyClosed.count > 0 && tabs.size < MAX_TABS, click: () => reopenTab() },
   ]).popup({ window: win });
 }
 function configureSession(ses) {
@@ -336,6 +352,7 @@ ipcMain.handle('desktop:command', (event, command) => {
   if (!command || typeof command !== 'object') return { error: 'Invalid command.' };
   const tab = tabs.get(active), contents = tab?.view.webContents;
   switch (command.type) {
+    case 'tab-reopen': reopenTab(); break;
     case 'zoom-menu': if (tab) browserControls?.zoomMenu(tab.url, zoomFailed); break;
     case 'zoom-change': if (tab && ['in', 'out', 'reset'].includes(command.action)) return changeZoom(tab, command.action).then(() => ({ ok: true })); break;
     case 'tab-context': tabMenu(command.id); break;
@@ -466,6 +483,7 @@ async function createWindow() {
       { label: 'Browser extensions', click: () => browserControls.open('extensions') },
       { label: 'Find in browser page (Ctrl/⌘+F in browser)', click: () => openFind() },
       { label: 'Pin/unpin current browser tab', click: () => { const tab = tabs.get(active); if (tab) pinTab(tab.id, !tab.pinned); } },
+      { label: 'Reopen closed browser tab', accelerator: 'CommandOrControl+Shift+T', click: () => reopenTab() },
       { label: 'Desktop updates & recovery', click: openUpdates },
       { label: 'Toggle browser pane', accelerator: 'CommandOrControl+Shift+B', click: () => { visible = !visible; if (visible && !tabs.size) newTab(); layout(); remember(); } },
       { label: 'Website address', accelerator: 'CommandOrControl+L', click: () => { visible = true; if (!tabs.size) newTab(); layout(); remember(); publish({ focusAddress: true }); win.webContents.focus(); } },
@@ -590,6 +608,11 @@ async function captureSmokeTest() {
   closing = true; appView.webContents.close(); win.close();
 }
 async function smokeTest() {
+  if (process.env.LEETANKI_DESKTOP_SMOKE_ONLY === 'closed-tabs') {
+    const result = await (await import('./closed-tabs-smoke.mjs')).closedTabsSmoke({ shell: win, origin: appOrigin, activeTab: () => tabs.get(active), createTab: url => newTab(url) });
+    console.log(`DESKTOP_CLOSED_TABS_SMOKE_OK ${JSON.stringify(result)}`);
+    closing = true; appView.webContents.close(); win.close(); return;
+  }
   if (process.env.LEETANKI_DESKTOP_SMOKE_ONLY === 'zoom') {
     const result = await (await import('./zoom-smoke.mjs')).zoomSmoke({ shell: win, appView, origin: appOrigin, activeContents: () => tabs.get(active).view.webContents, createTab: url => newTab(url) });
     console.log(`DESKTOP_ZOOM_SMOKE_OK ${JSON.stringify(result)}`);

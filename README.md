@@ -30,6 +30,12 @@ See [desktop implementation and compatibility](docs/system-design/desktop-browse
 
 ## Browser bookmarks and extensions
 
+**Reopen closed tab:** press **Ctrl/⌘+Shift+T**, use **↶** beside the + tab button,
+or choose it from a tab's right-click menu. The last 20 closed tabs can be reopened
+in reverse closure order during the current desktop session, including their pin
+status and strip position. The shortcut also brings back the browser pane after
+its last tab is closed.
+
 **Site zoom:** click the percentage beside Extensions to choose 50–200%, or use
 Ctrl/⌘ +, −, and 0 in the browser pane. Zoom is remembered per site and shared
 by matching browser tabs. Resetting to 100% removes that site's saved setting.
