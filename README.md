@@ -30,6 +30,11 @@ See [desktop implementation and compatibility](docs/system-design/desktop-browse
 
 ## Browser bookmarks and extensions
 
+**Find in page:** focus the desktop browser pane and press **Ctrl/⌘+F**. Enter
+search text to see the current/total match count. Enter or ↓ finds the next match;
+Shift+Enter or ↑ finds the previous one. Escape closes the bar. Each tab keeps
+its own search while open; the app's editor search shortcuts remain separate.
+
 In the desktop browser pane, use **☆** beside the address, or **Ctrl/⌘+D**, to save
 the current page. The toolbar below the address shows links and folders. Use
 **Bookmarks** to add/edit/remove links and assign folder names; right-click a

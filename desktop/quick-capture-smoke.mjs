@@ -3,7 +3,8 @@ import { writeFile } from 'node:fs/promises';
 
 /** Exercises only a local draft in the disposable smoke profile; never submits it. */
 export async function captureSmoke(shell, appSession, captures) {
-  const wait = async check => { const deadline = Date.now() + 15000; while (Date.now() < deadline) { if (await check()) return; await new Promise(resolve => setTimeout(resolve, 100)); } throw new Error('Quick capture did not settle.'); };
+  let checkpoint = 0;
+  const wait = async check => { const step = ++checkpoint, deadline = Date.now() + 15000; while (Date.now() < deadline) { if (await check()) return; await new Promise(resolve => setTimeout(resolve, 100)); } throw new Error(`Quick capture did not settle at check ${step}.`); };
   await shell.webContents.executeJavaScript(`document.getElementById('quick-capture').click()`);
   let window;
   await wait(() => { window = BrowserWindow.getAllWindows().find(item => item.getTitle().includes('Quick capture')); return window?.webContents.getURL().endsWith('/capture'); });

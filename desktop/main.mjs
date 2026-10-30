@@ -10,6 +10,7 @@ import { desktopProfile } from './profile.mjs';
 import { quickCapture } from './quick-capture.mjs';
 import { browserTools } from './browser-tools.mjs';
 import { captureSelection } from '../lib/capture-selection.mjs';
+import { browserFind } from './find-in-page.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const appOrigin = localAppUrl(process.env.LEETANKI_DESKTOP_URL);
@@ -95,7 +96,8 @@ function snapshot() {
   const [width, height] = win.getContentSize();
   return {
     visible, ratio, active, dragging, maxTabs: MAX_TABS, notice, captureShortcut: Boolean(captures?.registered), bookmarks: browserControls?.state().bookmarks || [],
-    layout: workspaceLayout(width, height, visible, ratio),
+    find: tabs.get(active)?.find?.state() || { open: false, text: '', matches: 0, active: 0, searching: false },
+    layout: workspaceLayout(width, height, visible, ratio, tabs.get(active)?.find?.state().open === true),
     tabs: [...tabs.values()].map((tab) => ({ id: tab.id, title: tab.title, url: tab.url, error: tab.error, failures: tab.failures.length,
       back: tab.view.webContents.navigationHistory.canGoBack(), forward: tab.view.webContents.navigationHistory.canGoForward() })),
   };
@@ -176,6 +178,12 @@ function newTab(url = DEFAULT_BROWSER_URL) {
   const view = new WebContentsView({ webPreferences: { ...securePreferences, session: browserSession } });
   const tab = { id: ++sequence, view, title: 'Loading…', url: safe, error: '', failures: [] };
   tabs.set(tab.id, tab); active = tab.id; visible = true; notice = '';
+  tab.find = browserFind(view.webContents, layout);
+  view.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown') return;
+    if ((input.control || input.meta) && !input.alt && input.key.toLowerCase() === 'f') { event.preventDefault(); openFind(tab); }
+    else if (input.key === 'Escape' && tab.find.state().open) { event.preventDefault(); tab.find.close(); }
+  });
   win.contentView.addChildView(view);
   attachNavigation(view.webContents);
   trackPaneDrag(view.webContents, () => view.getBounds().x);
@@ -191,6 +199,10 @@ function newTab(url = DEFAULT_BROWSER_URL) {
   tab.loaded = view.webContents.loadURL(safe).catch(() => {});
   layout(); remember();
   return tab;
+}
+function openFind(tab = tabs.get(active)) {
+  if (!tab) return;
+  visible = true; tab.find.open(); layout(); win.webContents.focus(); publish({ focusFind: true });
 }
 function closeTab(id) {
   const tab = tabs.get(id); if (!tab) return;
@@ -299,6 +311,14 @@ ipcMain.handle('desktop:command', (event, command) => {
   if (!command || typeof command !== 'object') return { error: 'Invalid command.' };
   const tab = tabs.get(active), contents = tab?.view.webContents;
   switch (command.type) {
+    case 'find-open': openFind(); break;
+    case 'find-close': tab?.find.close(); contents?.focus(); break;
+    case 'find-query':
+    case 'find-step':
+      if (command.tab !== active || !tab?.find.state().open) break;
+      try { tab.find.search(command.text, command.type === 'find-step', command.forward !== false); }
+      catch (error) { return { error: error.message }; }
+      break;
     case 'bookmarks': browserControls?.open('bookmarks'); break;
     case 'extensions': browserControls?.open('extensions'); break;
     case 'bookmark-current': {
@@ -414,6 +434,7 @@ async function createWindow() {
       { label: 'Bookmark current browser page', accelerator: 'CommandOrControl+D', click: () => { const tab = tabs.get(active); const url = webUrl(tab?.url); if (url) browserControls.open('bookmarks', browserControls.state().bookmarks.find(item => item.url === url) || { title: (tab.title || new URL(url).hostname).slice(0, 200), url, folder: '' }); } },
       { label: 'Bookmarks toolbar', click: () => browserControls.open('bookmarks') },
       { label: 'Browser extensions', click: () => browserControls.open('extensions') },
+      { label: 'Find in browser page (Ctrl/⌘+F in browser)', click: () => openFind() },
       { label: 'Desktop updates & recovery', click: openUpdates },
       { label: 'Toggle browser pane', accelerator: 'CommandOrControl+Shift+B', click: () => { visible = !visible; if (visible && !tabs.size) newTab(); layout(); remember(); } },
       { label: 'Website address', accelerator: 'CommandOrControl+L', click: () => { visible = true; if (!tabs.size) newTab(); layout(); remember(); publish({ focusAddress: true }); win.webContents.focus(); } },
@@ -520,6 +541,11 @@ async function captureSmokeTest() {
   closing = true; appView.webContents.close(); win.close();
 }
 async function smokeTest() {
+  if (process.env.LEETANKI_DESKTOP_SMOKE_ONLY === 'find') {
+    const result = await (await import('./find-smoke.mjs')).findSmoke({ shell: win, origin: appOrigin, activeContents: () => tabs.get(active).view.webContents, createTab: () => newTab(`${appOrigin}/api/desktop/health?find-other=1`) });
+    console.log(`DESKTOP_FIND_SMOKE_OK ${JSON.stringify(result)}`);
+    closing = true; appView.webContents.close(); win.close(); return;
+  }
   const assert = (condition, message) => { if (!condition) throw new Error(message); };
   const context = await appView.webContents.executeJavaScript(`({ title: document.title, node: typeof process, bridge: typeof window.desktop, width: innerWidth,
     display: getComputedStyle(document.body).display, background: getComputedStyle(document.body).backgroundColor })`);
@@ -648,7 +674,8 @@ async function smokeTest() {
   const search = await (await import('./search-smoke.mjs')).searchSmoke(appView, win);
   const quickCapture = await (await import('./quick-capture-smoke.mjs')).captureSmoke(win, appSession, captures);
   const browserTools = await (await import('./browser-tools-smoke.mjs')).browserToolsSmoke({ shell: win, controls: browserControls, appView, browserSession, directory: app.getPath('userData'), origin: appOrigin, activeContents: () => tabs.get(active).view.webContents });
-  console.log(`DESKTOP_SMOKE_OK ${JSON.stringify({ app: context.title, appIsolated: true, browserIsolated: true, separateSessions: true, paneResize: true, dividerDrag: true, webWorker: true, editors, python: true, browserPage: remote.title, networkFailures: tab.failures, routes, search, quickCapture, browserTools })}`);
+  const find = await (await import('./find-smoke.mjs')).findSmoke({ shell: win, origin: appOrigin, activeContents: () => tabs.get(active).view.webContents, createTab: () => newTab(`${appOrigin}/api/desktop/health?find-other=1`) });
+  console.log(`DESKTOP_SMOKE_OK ${JSON.stringify({ app: context.title, appIsolated: true, browserIsolated: true, separateSessions: true, paneResize: true, dividerDrag: true, webWorker: true, editors, python: true, browserPage: remote.title, networkFailures: tab.failures, routes, search, quickCapture, browserTools, find })}`);
   closing = true; appView.webContents.close(); win.close();
 }
 app.on('window-all-closed', () => app.quit());

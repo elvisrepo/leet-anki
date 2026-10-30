@@ -1,5 +1,6 @@
 const ui = Object.fromEntries([...document.querySelectorAll('[id]')].map((node) => [node.id, node]));
 let current, dragging = false, dragPointer = null, tabSignature = '', bookmarkSignature = '';
+let findTimer, findTab;
 async function command(type, extra = {}) {
   try {
     const result = await window.desktop.command({ type, ...extra });
@@ -19,6 +20,13 @@ function render(state) {
   ui['browser-tools'].hidden = !state.visible;
   ui.divider.hidden = !state.visible;
   ui['browser-tools'].style.width = `${state.layout.browser.width}px`;
+  ui['browser-tools'].style.height = `${state.layout.browser.y - 44}px`;
+  ui['find-form'].hidden = !state.find.open;
+  if (findTab !== state.active || document.activeElement !== ui['find-text']) ui['find-text'].value = state.find.text;
+  if (findTab !== state.active) clearTimeout(findTimer);
+  findTab = state.active;
+  ui['find-count'].textContent = !state.find.text ? '' : state.find.searching ? 'Searching…' : state.find.matches ? `${state.find.active} / ${state.find.matches}` : 'No matches';
+  if (state.focusFind) { ui['find-text'].focus(); ui['find-text'].select(); }
   ui.divider.style.left = `${state.layout.split}px`;
   ui.divider.setAttribute('aria-valuenow', String(Math.round(state.ratio * 100)));
   ui.status.textContent = state.notice || 'Your workspace · browser sign-ins are separate from Chrome';
@@ -75,3 +83,10 @@ ui['quick-capture'].addEventListener('click', () => void command('capture'));
 ui['bookmark-star'].onclick = () => void command('bookmark-current');
 ui['manage-bookmarks'].onclick = () => void command('bookmarks');
 ui.extensions.onclick = () => void command('extensions');
+ui['find-text'].oninput = () => { clearTimeout(findTimer); const tab = current.active, text = ui['find-text'].value; findTimer = setTimeout(() => void command('find-query', { tab, text }), 120); };
+const stepFind = forward => { clearTimeout(findTimer); void command('find-step', { tab: current.active, text: ui['find-text'].value, forward }); };
+ui['find-form'].onsubmit = event => { event.preventDefault(); stepFind(true); };
+ui['find-previous'].onclick = () => stepFind(false);
+ui['find-form'].onkeydown = event => { if (event.key === 'Escape') { event.preventDefault(); clearTimeout(findTimer); void command('find-close'); } else if (event.key === 'Enter' && event.shiftKey) { event.preventDefault(); stepFind(false); } };
+ui['find-close'].onclick = () => { clearTimeout(findTimer); void command('find-close'); };
+document.addEventListener('keydown', event => { if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f' && current.visible) { event.preventDefault(); void command('find-open'); } });
