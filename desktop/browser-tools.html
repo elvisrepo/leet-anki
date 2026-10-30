@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:"><title>Bookmarks & extensions · LeetAnki</title><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="browser-tools.css"><script src="browser-tools.js" defer></script></head>
+<body class="tools-manager">
+<h1>Browser tools</h1><nav aria-label="Browser settings"><button id="bookmarks-tab" aria-pressed="true">Bookmarks</button><button id="extensions-tab" aria-pressed="false">Extensions</button></nav>
+<p id="message" role="status"></p>
+<section id="bookmarks-panel"><h2>Bookmarks toolbar</h2><p>Keep useful pages close. Add a folder name to group links on the toolbar.</p>
+<form id="bookmark-form"><input id="bookmark-id" type="hidden"><label>Title<input id="bookmark-title" maxlength="200" required autocomplete="off"></label><label>Address<input id="bookmark-url" type="url" required placeholder="https://…"></label><label>Folder (optional)<input id="bookmark-folder" maxlength="80" list="folder-names" autocomplete="off"></label><datalist id="folder-names"></datalist><div class="actions"><button class="primary" type="submit" id="bookmark-save">Save bookmark</button><button type="button" id="bookmark-new">New bookmark</button></div></form>
+<div id="bookmark-list"></div></section>
+<section id="extensions-panel" hidden><h2>Browser extensions</h2><p>Load an unpacked extension folder containing <code>manifest.json</code>. Chrome Web Store installs and .crx files are not supported here. Some Chrome extension APIs are unavailable.</p><p>Extensions run in the browser pane only. Keep the original folder: enabled extensions are loaded from it on each launch. Reload open browser tabs after enabling or disabling an extension.</p><button id="extension-add" class="primary">+ Load unpacked extension</button><div id="extension-list"></div></section>
+</body></html>

@@ -8,6 +8,7 @@ import { workspaceStore } from './workspace-store.mjs';
 import { desktopUpdates } from './updates.mjs';
 import { desktopProfile } from './profile.mjs';
 import { quickCapture } from './quick-capture.mjs';
+import { browserTools } from './browser-tools.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const appOrigin = localAppUrl(process.env.LEETANKI_DESKTOP_URL);
@@ -35,7 +36,7 @@ let appPath = '/', maximized = false, restoring = true;
 const tabs = new Map();
 const preferencesFile = path.join(app.getPath('userData'), 'workspace.json');
 const preferences = workspaceStore(preferencesFile);
-let updatesWindow, captures, healthRequested = false;
+let updatesWindow, captures, browserControls, healthRequested = false;
 const updater = desktopUpdates({ root: path.dirname(here), node: process.env.LEETANKI_DESKTOP_NODE,
   onChange: () => { if (updatesWindow && !updatesWindow.isDestroyed()) updatesWindow.webContents.send('desktop:updates-changed'); } });
 
@@ -92,7 +93,7 @@ function trusted(event, contents, url) {
 function snapshot() {
   const [width, height] = win.getContentSize();
   return {
-    visible, ratio, active, dragging, maxTabs: MAX_TABS, notice, captureShortcut: Boolean(captures?.registered),
+    visible, ratio, active, dragging, maxTabs: MAX_TABS, notice, captureShortcut: Boolean(captures?.registered), bookmarks: browserControls?.state().bookmarks || [],
     layout: workspaceLayout(width, height, visible, ratio),
     tabs: [...tabs.values()].map((tab) => ({ id: tab.id, title: tab.title, url: tab.url, error: tab.error, failures: tab.failures.length,
       back: tab.view.webContents.navigationHistory.canGoBack(), forward: tab.view.webContents.navigationHistory.canGoForward() })),
@@ -295,6 +296,16 @@ ipcMain.handle('desktop:command', (event, command) => {
   if (!command || typeof command !== 'object') return { error: 'Invalid command.' };
   const tab = tabs.get(active), contents = tab?.view.webContents;
   switch (command.type) {
+    case 'bookmarks': browserControls?.open('bookmarks'); break;
+    case 'extensions': browserControls?.open('extensions'); break;
+    case 'bookmark-current': {
+      const url = webUrl(tab?.url);
+      if (url) browserControls?.open('bookmarks', browserControls.state().bookmarks.find(item => item.url === url) || { title: (tab.title || new URL(url).hostname).slice(0, 200), url, folder: '' });
+      break;
+    }
+    case 'bookmark-open': browserControls?.bookmark(command.id, command.newTab === true); break;
+    case 'bookmark-folder': if (typeof command.folder === 'string') browserControls?.folder(command.folder); break;
+    case 'bookmark-context': browserControls?.context(command.id); break;
     case 'capture': captures?.open(); break;
     case 'updates': openUpdates(); break;
     case 'toggle': visible = !visible; if (visible && !tabs.size) newTab(); layout(); remember(); break;
@@ -380,17 +391,26 @@ async function createWindow() {
   });
   win.on('closed', () => {
     captures?.dispose();
+    browserControls?.dispose();
     if (updatesWindow && !updatesWindow.isDestroyed()) updatesWindow.close();
     clearTimeout(configTimer); clearTimeout(dragTimer); clearTimeout(resizeTimer);
     for (const tab of tabs.values()) if (!tab.view.webContents.isDestroyed()) tab.view.webContents.close();
     tabs.clear(); if (picker) picker.window.close(); app.quit();
   });
+  browserControls = await browserTools({ file: path.join(app.getPath('userData'), 'browser-tools.json'), session: browserSession, parent: win, changed: publish, smoke, navigate: (url, fresh = false) => {
+    const tab = tabs.get(active);
+    visible = true;
+    if (fresh || !tab) newTab(url); else { tab.url = url; void tab.view.webContents.loadURL(url).catch(() => {}); layout(); remember(); }
+  } });
   captures = quickCapture({ origin: appOrigin, session: appSession, register: !smoke, openSaved: url => {
     if (win.isMinimized()) win.restore(); win.show(); win.focus(); void appView.webContents.loadURL(url); appView.webContents.focus();
   } });
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: 'Workspace', submenu: [
       { label: 'Quick capture (Ctrl/⌘+Shift+Space)', click: () => captures.open() },
+      { label: 'Bookmark current browser page', accelerator: 'CommandOrControl+D', click: () => { const tab = tabs.get(active); const url = webUrl(tab?.url); if (url) browserControls.open('bookmarks', browserControls.state().bookmarks.find(item => item.url === url) || { title: (tab.title || new URL(url).hostname).slice(0, 200), url, folder: '' }); } },
+      { label: 'Bookmarks toolbar', click: () => browserControls.open('bookmarks') },
+      { label: 'Browser extensions', click: () => browserControls.open('extensions') },
       { label: 'Desktop updates & recovery', click: openUpdates },
       { label: 'Toggle browser pane', accelerator: 'CommandOrControl+Shift+B', click: () => { visible = !visible; if (visible && !tabs.size) newTab(); layout(); remember(); } },
       { label: 'Website address', accelerator: 'CommandOrControl+L', click: () => { visible = true; if (!tabs.size) newTab(); layout(); remember(); publish({ focusAddress: true }); win.webContents.focus(); } },
@@ -624,7 +644,8 @@ async function smokeTest() {
   await writeFile('/tmp/leetanki-workspace-backup-preview.png', (await appView.webContents.capturePage()).toPNG());
   const search = await (await import('./search-smoke.mjs')).searchSmoke(appView, win);
   const quickCapture = await (await import('./quick-capture-smoke.mjs')).captureSmoke(win, appSession);
-  console.log(`DESKTOP_SMOKE_OK ${JSON.stringify({ app: context.title, appIsolated: true, browserIsolated: true, separateSessions: true, paneResize: true, dividerDrag: true, webWorker: true, editors, python: true, browserPage: remote.title, networkFailures: tab.failures, routes, search, quickCapture })}`);
+  const browserTools = await (await import('./browser-tools-smoke.mjs')).browserToolsSmoke({ shell: win, controls: browserControls, appView, browserSession, directory: app.getPath('userData'), origin: appOrigin, activeContents: () => tabs.get(active).view.webContents });
+  console.log(`DESKTOP_SMOKE_OK ${JSON.stringify({ app: context.title, appIsolated: true, browserIsolated: true, separateSessions: true, paneResize: true, dividerDrag: true, webWorker: true, editors, python: true, browserPage: remote.title, networkFailures: tab.failures, routes, search, quickCapture, browserTools })}`);
   closing = true; appView.webContents.close(); win.close();
 }
 app.on('window-all-closed', () => app.quit());

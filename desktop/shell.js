@@ -1,5 +1,5 @@
 const ui = Object.fromEntries([...document.querySelectorAll('[id]')].map((node) => [node.id, node]));
-let current, dragging = false, dragPointer = null, tabSignature = '';
+let current, dragging = false, dragPointer = null, tabSignature = '', bookmarkSignature = '';
 async function command(type, extra = {}) {
   try {
     const result = await window.desktop.command({ type, ...extra });
@@ -34,6 +34,21 @@ function render(state) {
   }
   }
   const active = state.tabs.find((tab) => tab.id === state.active);
+  const saved = state.bookmarks.some(item => item.url === active?.url);
+  ui['bookmark-star'].textContent = saved ? '★' : '☆'; ui['bookmark-star'].setAttribute('aria-label', saved ? 'Edit bookmark for this page' : 'Bookmark this page'); ui['bookmark-star'].disabled = !/^https?:\/\//.test(active?.url || '');
+  const bookmarkState = JSON.stringify(state.bookmarks);
+  if (bookmarkState !== bookmarkSignature) {
+    bookmarkSignature = bookmarkState; ui.bookmarks.replaceChildren();
+    const folders = new Set();
+    for (const item of state.bookmarks) {
+      if (item.folder && folders.has(item.folder)) continue;
+      const node = document.createElement('button'); node.type = 'button'; node.className = 'bookmark';
+      if (item.folder) { folders.add(item.folder); node.textContent = `▸ ${item.folder}`; node.title = item.folder; node.onclick = () => void command('bookmark-folder', { folder: item.folder }); }
+      else { node.textContent = item.title; node.title = `${item.title}\n${item.url}`; node.onclick = event => void command('bookmark-open', { id: item.id, newTab: event.ctrlKey || event.metaKey }); node.oncontextmenu = event => { event.preventDefault(); void command('bookmark-context', { id: item.id }); }; }
+      ui.bookmarks.append(node);
+    }
+    if (!state.bookmarks.length) { const hint = document.createElement('span'); hint.className = 'bookmark-hint'; hint.textContent = '☆ Save useful pages here'; ui.bookmarks.append(hint); }
+  }
   if (document.activeElement !== ui.address) ui.address.value = active?.url || '';
   ui['connection-info'].textContent = active?.failures ? `ⓘ ${active.failures}` : 'ⓘ';
   ui.back.disabled = !active?.back; ui.forward.disabled = !active?.forward;
@@ -57,3 +72,6 @@ window.desktop.onState(render);
 window.desktop.state().then(render).catch(() => { ui.status.textContent = 'Could not connect to desktop controls.'; });
 ui.updates.addEventListener('click', () => void command('updates'));
 ui['quick-capture'].addEventListener('click', () => void command('capture'));
+ui['bookmark-star'].onclick = () => void command('bookmark-current');
+ui['manage-bookmarks'].onclick = () => void command('bookmarks');
+ui.extensions.onclick = () => void command('extensions');

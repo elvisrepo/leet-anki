@@ -23,7 +23,7 @@ describe('desktop browser boundaries', () => {
   it('expands the app when the browser is hidden and bounds the split without negative dimensions', () => {
     const shown = workspaceLayout(1440, 900, true, 0.42), hidden = workspaceLayout(1440, 900, false);
     expect(hidden.app.width).toBe(1440); expect(shown.app.width).toBeLessThan(hidden.app.width);
-    expect(shown.browser.height).toBe(772); expect(shown.app.y).toBe(44);
+    expect(shown.browser.height).toBe(738); expect(shown.browser.y).toBe(162); expect(shown.app.y).toBe(44);
     expect(workspaceLayout(1440, 900, true, 99)).toEqual(workspaceLayout(1440, 900, true, 0.65));
     for (const rect of Object.values(workspaceLayout(200, 90, true)).filter((value) => typeof value === 'object')) { expect(rect.width).toBeGreaterThanOrEqual(0); expect(rect.height).toBeGreaterThanOrEqual(0); }
   });

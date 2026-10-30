@@ -1,0 +1,68 @@
+# Desktop bookmarks and extensions
+
+The external browser pane has a bookmarks toolbar and extension manager. This
+adds controls around the existing Chromium views; it does not import a Chrome
+profile or provide Chrome Sync.
+
+## Bookmarks
+
+The address-bar star and Ctrl/Command+D open a prefilled bookmark form. An existing
+bookmark for that address opens for editing. Toolbar links navigate the active
+browser tab; Ctrl/Command-click opens a new tab. Named folders open native menus.
+The Bookmarks manager supports titles, addresses, folder assignment, and removal.
+Right-clicking a root toolbar link provides Edit, Remove, and Open in new tab.
+
+Addresses must be HTTP(S) without credentials. Labels are rendered with textContent,
+never HTML. The toolbar scrolls horizontally when needed. Its reserved native-view
+bounds include all three browser-control rows, keeping links clickable rather
+than beneath a WebContentsView.
+
+## Extensions
+
+The manager accepts unpacked folders through a native directory picker. It reads
+`manifest.json` and shows the extension name, permissions, host permissions, and
+content-script match patterns before enabling. Chrome Web Store installs and
+packed .crx files are outside this implementation.
+
+`browser-extensions.mjs` uses the persistent external browser session's
+`extensions.loadExtension`, with local file access disabled. The app session and
+native shell session receive no extensions. Enabled selections reload on each
+launch; load errors are shown per extension without blocking the rest of the UI.
+Disable unloads the extension. Remove forgets the selection and unloads it, while
+leaving the original folder on disk. Keep that folder to continue using it; there
+is no automatic extension download or update service.
+
+When declared, action popup and options pages open in separate sandboxed windows
+using the browser session, without Node or a preload. Only the selected extension's
+own chrome-extension origin is allowed to navigate those windows. This is partial
+extension support: Electron does not implement every Chrome API or Chrome's full
+browser UI. A successful load does not guarantee every extension feature works.
+
+Reference: [Electron extension support](https://www.electronjs.org/docs/latest/api/extensions).
+
+## Persistence and native boundary
+
+`browser-tools.json` in the desktop profile contains versioned bookmark and
+extension selections. Updates serialize and replace the file atomically, with
+owner-only creation permissions. Limits are 500 bookmarks, 20 extensions, and a
+1 MB settings file. Invalid existing files are preserved and reported; mutations
+are blocked until the file is repaired and the app restarted.
+
+These are local browser-profile settings. They survive app restarts but are not
+included in the application-data backup or synced with Chrome. Extension folders
+are referenced by path rather than copied into the profile.
+
+The manager is a bundled file page with a narrow preload. IPC checks the exact
+window, main frame, and bundled URL. Web pages and extension windows do not receive
+this bridge. The shell can open managers or known bookmark identities, but cannot
+pass a folder path to install an extension; installation uses the native picker.
+
+## Verification
+
+Unit tests cover durable bookmark edits/deletions, unsafe URL rejection, corrupt
+file preservation, extension startup loading/failures, enable/disable/remove,
+and extension-page URL validation. Native smoke tests use a disposable profile
+and a locally generated extension to verify toolbar links/folders, persisted
+selections, content scripts in the browser session only, an isolated popup, and
+disable behavior. No real extension or bookmark is installed in the user profile
+by these checks.

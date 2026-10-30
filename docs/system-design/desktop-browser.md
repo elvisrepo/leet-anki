@@ -27,6 +27,10 @@ The prototype is a source checkout launcher, not an installer or a replacement f
 
 ## Interface
 
+The external browser includes a bookmarks toolbar and unpacked-extension manager.
+See [bookmarks and extensions](browser-tools.md) for controls, persistence,
+compatibility limits, and the separate browser-session boundary.
+
 - Workspace on the left; external browser on the right. Resizing retains input in the original divider, using pointer capture plus native input handlers across the existing views. There is no renderer handoff or temporary overlay. Both pages stay visible and mounted. Missing button metadata on Linux movement does not cancel a drag. Mouse release in either pane, Escape, window blur and a five-second idle timeout finish the drag. Resize updates are coalesced in the main process at roughly 60 Hz; browser-tab controls are rebuilt only when their state changes. The grab area is ten pixels wide. Hiding changes bounds/visibility without remounting pages.
 - Browser tabs (up to eight), address entry, back/forward, reload, ChatGPT shortcut, and open-in-default-browser action. The ⓘ connection-info button shows up to twelve deduplicated failed frame/API/WebSocket requests for the current tab, with an optional browser DevTools action. Reports are kept in memory; cookies, headers, query strings and message bodies are never collected. HTTP errors and network failures are distinct; Chromium’s `net::OK` completion status is not an error.
 - Keyboard-accessible split divider, Ctrl/Cmd+Shift+B to toggle, Ctrl/Cmd+L for the address bar, Ctrl/Cmd+Shift+R to reload the app.

@@ -1,0 +1,52 @@
+import { BrowserWindow } from 'electron';
+import { mkdir, writeFile, readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { inspectExtension } from './browser-extensions.mjs';
+
+/** Disposable-profile browser configuration only; never installs into the user profile. */
+export async function browserToolsSmoke({ shell, controls, appView, browserSession, directory, origin, activeContents }) {
+  const assert = (value, message) => { if (!value) throw new Error(message); };
+  const wait = async check => { const end = Date.now() + 15000; while (Date.now() < end) { if (await check()) return; await new Promise(resolve => setTimeout(resolve, 100)); } throw new Error('Browser tools smoke check did not settle.'); };
+  await shell.webContents.executeJavaScript(`window.desktop.command({ type: 'bookmarks' })`);
+  let manager;
+  await wait(() => { manager = BrowserWindow.getAllWindows().find(item => item.getTitle().startsWith('Bookmarks & extensions')); return manager?.webContents.getURL().endsWith('browser-tools.html'); });
+  const contents = manager.webContents;
+  await wait(() => contents.executeJavaScript(`typeof window.browserTools === 'object' && !!document.getElementById('bookmark-form')`));
+  const bookmark = { title: 'Handbook', url: `${origin}/api/desktop/health?bookmark=1`, folder: '' };
+  await contents.executeJavaScript(`(() => { const item = ${JSON.stringify(bookmark)}; document.getElementById('bookmark-title').value = item.title; document.getElementById('bookmark-url').value = item.url; document.getElementById('bookmark-folder').value = item.folder; document.getElementById('bookmark-form').requestSubmit(); })()`);
+  await wait(() => shell.webContents.executeJavaScript(`document.getElementById('bookmarks').textContent.includes('Handbook')`));
+  await contents.executeJavaScript(`window.browserTools.run('bookmark-save', { title: 'Articles', url: ${JSON.stringify(`${origin}/api/desktop/health?bookmark=2`)}, folder: 'Study' })`);
+  await wait(() => shell.webContents.executeJavaScript(`document.getElementById('bookmarks').textContent.includes('Study')`));
+  const extensionDirectory = path.join(directory, 'fixture-extension'); await mkdir(extensionDirectory, { recursive: true });
+  const manifest = { manifest_version: 3, name: 'LeetAnki smoke extension', version: '1.0', host_permissions: ['http://localhost/*'], content_scripts: [{ matches: ['http://localhost/*'], js: ['content.js'] }], action: { default_popup: 'popup.html' }, options_ui: { page: 'options.html' } };
+  await writeFile(path.join(extensionDirectory, 'manifest.json'), JSON.stringify(manifest));
+  await writeFile(path.join(extensionDirectory, 'content.js'), `document.documentElement.dataset.leetankiExtensionSmoke = 'loaded';`);
+  await writeFile(path.join(extensionDirectory, 'popup.html'), '<!doctype html><html><body><h1>Extension popup</h1></body></html>');
+  await writeFile(path.join(extensionDirectory, 'options.html'), '<!doctype html><html><body><h1>Extension options</h1></body></html>');
+  await controls.testing.extensions.change('install', await inspectExtension(extensionDirectory));
+  controls.open('extensions');
+  await wait(() => contents.executeJavaScript(`document.getElementById('extension-list').textContent.includes('LeetAnki smoke extension')`));
+  const installed = controls.state().extensions[0];
+  assert(installed.loaded && installed.popup && installed.options, 'The real extension must load with popup and options.');
+  const saved = controls.state().bookmarks.find(item => item.title === 'Handbook');
+  await shell.webContents.executeJavaScript(`window.desktop.command({ type: 'bookmark-open', id: ${JSON.stringify(saved.id)} })`);
+  await wait(() => activeContents().executeJavaScript(`document.documentElement.dataset.leetankiExtensionSmoke === 'loaded'`));
+  assert(await appView.webContents.executeJavaScript(`!document.documentElement.dataset.leetankiExtensionSmoke && typeof window.browserTools === 'undefined'`), 'Browser extensions and native controls must not leak into the app view.');
+  const result = await contents.executeJavaScript(`window.browserTools.run('extension-popup', { id: ${JSON.stringify(installed.id)} })`);
+  assert(result.ok, 'Extension popup action must succeed.');
+  let popup;
+  await wait(() => { popup = BrowserWindow.getAllWindows().find(item => item.webContents.getURL().startsWith('chrome-extension:')); return popup; });
+  assert(popup.webContents.session === browserSession && !popup.webContents.getLastWebPreferences().preload, 'Extension popups must use the browser session without a preload.');
+  await wait(() => popup.webContents.executeJavaScript(`document.body.textContent.includes('Extension popup') && typeof require === 'undefined'`));
+  popup.close();
+  await writeFile('/tmp/leetanki-browser-extensions.png', (await contents.capturePage()).toPNG());
+  const persisted = JSON.parse(await readFile(path.join(directory, 'browser-tools.json'), 'utf8'));
+  assert(persisted.bookmarks.length === 2 && persisted.extensions[0].enabled, 'Bookmarks and extension selection must be persisted.');
+  await contents.executeJavaScript(`window.browserTools.run('extension-disable', { id: ${JSON.stringify(installed.id)} })`);
+  assert(!controls.state().extensions[0].loaded, 'Disable must unload the extension.');
+  const browser = activeContents(); await browser.loadURL(`${origin}/api/desktop/health?disabled=1`);
+  assert(await browser.executeJavaScript(`!document.documentElement.dataset.leetankiExtensionSmoke`), 'Disabled extension must stop injecting on new pages.');
+  await writeFile('/tmp/leetanki-browser-toolbar.png', (await shell.capturePage()).toPNG());
+  manager.close();
+  return { bookmarks: true, folders: true, persisted: true, extension: true, browserOnly: true, popup: true, disable: true };
+}

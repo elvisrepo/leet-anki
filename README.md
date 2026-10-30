@@ -28,6 +28,21 @@ The pane supports tabs, address entry, back/forward, reload, resizing, hide/show
 
 See [desktop implementation and compatibility](docs/system-design/desktop-browser.md) for startup, profiles, security boundaries, recording behavior and verification.
 
+## Browser bookmarks and extensions
+
+In the desktop browser pane, use **☆** beside the address, or **Ctrl/⌘+D**, to save
+the current page. The toolbar below the address shows links and folders. Use
+**Bookmarks** to add/edit/remove links and assign folder names; right-click a
+toolbar link for Edit, Remove, or Open in new tab. Ctrl/⌘-click opens a new tab.
+
+Use **Extensions → Load unpacked extension** to select a folder containing
+`manifest.json`, then review its requested access before enabling it. The manager
+supports enable, disable, remove, and popup/options pages when declared. Enabled
+extensions reload on startup from their original folders. Chrome Web Store and
+`.crx` installation are not supported; compatibility depends on Electron's subset
+of Chrome extension APIs. Extensions run in the external browser session, separate
+from the app session. See [browser tools](docs/system-design/browser-tools.md).
+
 ## Quick Capture
 
 In the desktop top bar, click **+ Capture**, or press **Ctrl/⌘+Shift+Space** while
