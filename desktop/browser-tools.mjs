@@ -3,10 +3,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { browserToolsStore, saveBookmark } from './browser-tools-store.mjs';
 import { browserExtensions, inspectExtension } from './browser-extensions.mjs';
+import { siteZoom, ZOOM_FACTORS } from './site-zoom.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url)), page = pathToFileURL(path.join(here, 'browser-tools.html')).href;
-export async function browserTools({ file, session, parent, navigate, changed, smoke = false }) {
+export async function browserTools({ file, session, parent, navigate, changed, views = () => [], smoke = false }) {
   const store = await browserToolsStore(file), extensions = await browserExtensions(store, session.extensions);
+  const zoom = siteZoom(store, views, changed);
   let window, section = 'bookmarks', edit = null, request = 0;
   const popups = new Set();
   const state = () => ({ bookmarks: store.state().bookmarks, extensions: extensions.state(), error: store.state().error, section, edit, request });
@@ -64,7 +66,11 @@ export async function browserTools({ file, session, parent, navigate, changed, s
     } catch (error) { publish(); return { ok: false, error: String(error.message).slice(0, 1000) }; }
   });
   return {
-    state, open,
+    state, open, zoom,
+    zoomMenu(url, failed) {
+      Menu.buildFromTemplate(ZOOM_FACTORS.map(factor => ({ label: factor === 1 ? '100% (reset)' : `${Math.round(factor * 100)}%`, type: 'radio', checked: Math.abs(zoom.factor(url) - factor) < 0.001,
+        click: () => { void zoom.change(url, factor).catch(failed); } }))).popup({ window: parent });
+    },
     ...(smoke ? { testing: { store, extensions } } : {}),
     folder(name) {
       const items = store.state().bookmarks.filter(item => item.folder === name);

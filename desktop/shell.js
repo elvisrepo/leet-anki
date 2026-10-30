@@ -45,6 +45,9 @@ function render(state) {
   }
   }
   const active = state.tabs.find((tab) => tab.id === state.active);
+  ui['site-zoom'].textContent = `${Math.round(state.zoom * 100)}%`;
+  ui['site-zoom'].disabled = !/^https?:\/\//.test(active?.url || '');
+  ui['site-zoom'].setAttribute('aria-label', `Change site zoom, currently ${Math.round(state.zoom * 100)} percent`);
   const saved = state.bookmarks.some(item => item.url === active?.url);
   ui['bookmark-star'].textContent = saved ? '★' : '☆'; ui['bookmark-star'].setAttribute('aria-label', saved ? 'Edit bookmark for this page' : 'Bookmark this page'); ui['bookmark-star'].disabled = !/^https?:\/\//.test(active?.url || '');
   const bookmarkState = JSON.stringify(state.bookmarks);
@@ -86,6 +89,7 @@ ui['quick-capture'].addEventListener('click', () => void command('capture'));
 ui['bookmark-star'].onclick = () => void command('bookmark-current');
 ui['manage-bookmarks'].onclick = () => void command('bookmarks');
 ui.extensions.onclick = () => void command('extensions');
+ui['site-zoom'].onclick = () => void command('zoom-menu');
 ui['find-text'].oninput = () => { clearTimeout(findTimer); const tab = current.active, text = ui['find-text'].value; findTimer = setTimeout(() => void command('find-query', { tab, text }), 120); };
 const stepFind = forward => { clearTimeout(findTimer); void command('find-step', { tab: current.active, text: ui['find-text'].value, forward }); };
 ui['find-form'].onsubmit = event => { event.preventDefault(); stepFind(true); };

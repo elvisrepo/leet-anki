@@ -30,6 +30,11 @@ See [desktop implementation and compatibility](docs/system-design/desktop-browse
 
 ## Browser bookmarks and extensions
 
+**Site zoom:** click the percentage beside Extensions to choose 50–200%, or use
+Ctrl/⌘ +, −, and 0 in the browser pane. Zoom is remembered per site and shared
+by matching browser tabs. Resetting to 100% removes that site's saved setting.
+App panes and the desktop toolbar keep their own scale.
+
 **Pinned tabs:** right-click a browser tab and choose **Pin tab**. Pinned tabs
 stay compact at the front, without a close ×, and return on the next launch.
 Right-click to **Unpin tab** or deliberately **Close tab**. Keyboard users can

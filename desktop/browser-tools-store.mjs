@@ -5,7 +5,7 @@ import { webUrl } from './policy.mjs';
 
 /** @typedef {{ id: string, title: string, url: string, folder: string }} Bookmark */
 /** @typedef {{ id: string, directory: string, name: string, enabled: boolean }} BrowserExtension */
-/** @typedef {{ version: number, bookmarks: Bookmark[], extensions: BrowserExtension[] }} BrowserSettings */
+/** @typedef {{ version: number, bookmarks: Bookmark[], extensions: BrowserExtension[], siteZoom: Record<string, number> }} BrowserSettings */
 
 export const MAX_BOOKMARKS = 500, MAX_EXTENSIONS = 20;
 /** @returns {BrowserSettings} */
@@ -21,13 +21,19 @@ export function validateBrowserTools(value) {
     if (!item || typeof item.id !== 'string' || item.id.length > 80 || ids.has(item.id) || typeof item.directory !== 'string' || item.directory.length > 4096 || !path.isAbsolute(item.directory) || directories.has(item.directory) || typeof item.name !== 'string' || item.name.length > 200 || typeof item.enabled !== 'boolean') throw new Error('Invalid extension settings.');
     ids.add(item.id); directories.add(item.directory); return { id: item.id, directory: item.directory, name: item.name, enabled: item.enabled };
   });
-  return { version: 1, bookmarks, extensions };
+  const siteZoom = {};
+  if (value.siteZoom !== undefined && (!value.siteZoom || typeof value.siteZoom !== 'object' || Array.isArray(value.siteZoom) || Object.keys(value.siteZoom).length > 200)) throw new Error('Invalid site zoom settings.');
+  for (const [origin, factor] of Object.entries(value.siteZoom || {})) {
+    if (!webUrl(origin) || new URL(origin).origin !== origin || typeof factor !== 'number' || !Number.isFinite(factor) || factor < 0.5 || factor > 2) throw new Error('Invalid site zoom settings.');
+    if (factor !== 1) siteZoom[origin] = factor;
+  }
+  return { version: 1, bookmarks, extensions, siteZoom };
 }
 
 /** Validate before an atomic replacement; failures leave the current file intact. */
 export async function browserToolsStore(file) {
   /** @type {BrowserSettings} */
-  let value = { version: 1, bookmarks: [], extensions: [] };
+  let value = { version: 1, bookmarks: [], extensions: [], siteZoom: {} };
   let error = '', pending = Promise.resolve();
   try {
     if ((await stat(file)).size > 1_000_000) throw new Error('Too large');

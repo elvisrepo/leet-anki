@@ -97,6 +97,7 @@ function snapshot() {
   return {
     visible, ratio, active, dragging, maxTabs: MAX_TABS, notice, captureShortcut: Boolean(captures?.registered), bookmarks: browserControls?.state().bookmarks || [],
     find: tabs.get(active)?.find?.state() || { open: false, text: '', matches: 0, active: 0, searching: false },
+    zoom: browserControls?.zoom.factor(tabs.get(active)?.url) ?? 1,
     layout: workspaceLayout(width, height, visible, ratio, tabs.get(active)?.find?.state().open === true),
     tabs: orderedBrowserTabs(tabs.values()).map((tab) => ({ id: tab.id, title: tab.title, url: tab.url, pinned: tab.pinned, error: tab.error, failures: tab.failures.length,
       back: tab.view.webContents.navigationHistory.canGoBack(), forward: tab.view.webContents.navigationHistory.canGoForward() })),
@@ -175,12 +176,13 @@ function newTab(url = DEFAULT_BROWSER_URL, pinned = false) {
   const safe = webUrl(url);
   if (!safe) return;
   if (tabs.size >= MAX_TABS) { notice = 'Close a browser tab before opening another (maximum 8).'; publish(); return; }
-  const view = new WebContentsView({ webPreferences: { ...securePreferences, session: browserSession } });
+  const view = new WebContentsView({ webPreferences: { ...securePreferences, session: browserSession, zoomMode: 'isolated' } });
   const tab = { id: ++sequence, view, title: 'Loading…', url: safe, error: '', failures: [], pinned: pinned === true };
   tabs.set(tab.id, tab); active = tab.id; visible = true; notice = '';
   tab.find = browserFind(view.webContents, layout);
   view.webContents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown') return;
+    if (zoomKey(event, input, tab)) return;
     if ((input.control || input.meta) && !input.alt && input.key.toLowerCase() === 'f') { event.preventDefault(); openFind(tab); }
     else if (input.key === 'Escape' && tab.find.state().open) { event.preventDefault(); tab.find.close(); }
   });
@@ -188,7 +190,9 @@ function newTab(url = DEFAULT_BROWSER_URL, pinned = false) {
   attachNavigation(view.webContents);
   trackPaneDrag(view.webContents, () => view.getBounds().x);
   view.webContents.on('page-title-updated', (_event, title) => { tab.title = title; publish(); });
-  const navigated = () => { tab.url = webUrl(view.webContents.getURL()) || tab.url; publish(); remember(); };
+  const navigated = () => { tab.url = webUrl(view.webContents.getURL()) || tab.url; browserControls?.zoom.apply(view.webContents); publish(); remember(); };
+  view.webContents.on('did-finish-load', () => browserControls?.zoom.apply(view.webContents));
+  view.webContents.on('zoom-changed', (_event, direction) => changeZoom(tab, direction));
   view.webContents.on('did-navigate', navigated); view.webContents.on('did-navigate-in-page', navigated);
   view.webContents.on('did-start-loading', () => { tab.error = ''; layout(); });
   view.webContents.on('did-stop-loading', navigated);
@@ -203,6 +207,14 @@ function newTab(url = DEFAULT_BROWSER_URL, pinned = false) {
 function openFind(tab = tabs.get(active)) {
   if (!tab) return;
   visible = true; tab.find.open(); layout(); win.webContents.focus(); publish({ focusFind: true });
+}
+function zoomFailed(error) { notice = error.message || 'Could not save site zoom.'; publish(); }
+function changeZoom(tab, action) { if (tab) return browserControls?.zoom.change(tab.view.webContents.getURL(), action).catch(zoomFailed); }
+function zoomKey(event, input, tab) {
+  if (input.type !== 'keyDown' || !(input.control || input.meta) || input.alt || !tab) return false;
+  const action = ['+', '=', 'Add'].includes(input.key) ? 'in' : ['-', '_', 'Subtract'].includes(input.key) ? 'out' : input.key === '0' ? 'reset' : null;
+  if (!action) return false;
+  event.preventDefault(); void changeZoom(tab, action); return true;
 }
 function closeTab(id) {
   const tab = tabs.get(id); if (!tab) return;
@@ -324,6 +336,8 @@ ipcMain.handle('desktop:command', (event, command) => {
   if (!command || typeof command !== 'object') return { error: 'Invalid command.' };
   const tab = tabs.get(active), contents = tab?.view.webContents;
   switch (command.type) {
+    case 'zoom-menu': if (tab) browserControls?.zoomMenu(tab.url, zoomFailed); break;
+    case 'zoom-change': if (tab && ['in', 'out', 'reset'].includes(command.action)) return changeZoom(tab, command.action).then(() => ({ ok: true })); break;
     case 'tab-context': tabMenu(command.id); break;
     case 'tab-pin': pinTab(command.id, command.pinned); break;
     case 'find-open': openFind(); break;
@@ -435,11 +449,12 @@ async function createWindow() {
     for (const tab of tabs.values()) if (!tab.view.webContents.isDestroyed()) tab.view.webContents.close();
     tabs.clear(); if (picker) picker.window.close(); app.quit();
   });
-  browserControls = await browserTools({ file: path.join(app.getPath('userData'), 'browser-tools.json'), session: browserSession, parent: win, changed: publish, smoke, navigate: (url, fresh = false) => {
+  browserControls = await browserTools({ file: path.join(app.getPath('userData'), 'browser-tools.json'), session: browserSession, parent: win, changed: publish, views: () => [...tabs.values()].map(tab => tab.view.webContents), smoke, navigate: (url, fresh = false) => {
     const tab = tabs.get(active);
     visible = true;
     if (fresh || !tab) newTab(url); else { tab.url = url; void tab.view.webContents.loadURL(url).catch(() => {}); layout(); remember(); }
   } });
+  win.webContents.on('before-input-event', (event, input) => { if (visible) zoomKey(event, input, tabs.get(active)); });
   captures = quickCapture({ origin: appOrigin, session: appSession, register: !smoke, openSaved: url => {
     if (win.isMinimized()) win.restore(); win.show(); win.focus(); void appView.webContents.loadURL(url); appView.webContents.focus();
   } });
@@ -498,6 +513,9 @@ async function workspaceSmokeTest(saved) {
     const a = newTab(first), b = newTab(second), removed = newTab(`${appOrigin}/api/desktop/health?closed=1`);
     closeTab(removed.id);
     await Promise.all([a.loaded, b.loaded]);
+    const originalAppZoom = appView.webContents.getZoomFactor();
+    await browserControls.zoom.change(second, 'in'); await browserControls.zoom.change(second, 'in');
+    assert(Math.abs(b.view.webContents.getZoomFactor() - 1.25) < 0.001 && appView.webContents.getZoomFactor() === originalAppZoom, 'Site zoom must apply to the browser only.');
     const originalView = b.view.webContents.id;
     await win.webContents.executeJavaScript(`window.desktop.command({ type: 'tab-pin', id: ${b.id}, pinned: true })`);
     assert(b.pinned && b.view.webContents.id === originalView, 'Pinning must preserve the existing browser view.');
@@ -522,6 +540,8 @@ async function workspaceSmokeTest(saved) {
     await win.webContents.executeJavaScript(`new Promise((resolve, reject) => { const end = Date.now() + 5000; const check = () => { const node = document.querySelector('#tabs .tab.pinned'); if (node && !node.querySelector('.close') && node.querySelector('[aria-label^="Pinned tab:"]')) resolve(); else if (Date.now() > end) reject(new Error('Pinned tab UI did not restore')); else setTimeout(check, 50); }; check(); })`);
     assert(tabs.get(active)?.url === first, 'Selected browser tab must restore.');
     await Promise.all([...tabs.values()].map((tab) => tab.loaded));
+    assert(Math.abs(browserControls.zoom.factor(first) - 1.25) < 0.001 && [...tabs.values()].every(tab => Math.abs(tab.view.webContents.getZoomFactor() - 1.25) < 0.001), 'Saved site zoom must restore in every matching tab after restart.');
+    assert(appView.webContents.getZoomFactor() === 1, 'Restored browser zoom must leave the app at its original scale.');
     assert(!visible && ratio === 0.57, 'Background tab loads must retain pane state.');
     win.unmaximize();
     await waitFor(() => !win.isMaximized() && win.getBounds().width === 1180 && win.getBounds().height === 780);
@@ -570,6 +590,11 @@ async function captureSmokeTest() {
   closing = true; appView.webContents.close(); win.close();
 }
 async function smokeTest() {
+  if (process.env.LEETANKI_DESKTOP_SMOKE_ONLY === 'zoom') {
+    const result = await (await import('./zoom-smoke.mjs')).zoomSmoke({ shell: win, appView, origin: appOrigin, activeContents: () => tabs.get(active).view.webContents, createTab: url => newTab(url) });
+    console.log(`DESKTOP_ZOOM_SMOKE_OK ${JSON.stringify(result)}`);
+    closing = true; appView.webContents.close(); win.close(); return;
+  }
   if (process.env.LEETANKI_DESKTOP_SMOKE_ONLY === 'find') {
     const result = await (await import('./find-smoke.mjs')).findSmoke({ shell: win, origin: appOrigin, activeContents: () => tabs.get(active).view.webContents, createTab: () => newTab(`${appOrigin}/api/desktop/health?find-other=1`) });
     console.log(`DESKTOP_FIND_SMOKE_OK ${JSON.stringify(result)}`);

@@ -4,6 +4,32 @@ The external browser pane has a bookmarks toolbar and extension manager. This
 adds controls around the existing Chromium views; it does not import a Chrome
 profile or provide Chrome Sync.
 
+## Site zoom
+
+The percentage button opens a native 50–200% menu. Browser Ctrl/Command +, −, and 0
+shortcuts increase, decrease, and reset zoom; Ctrl-wheel requests use the same
+path. Shortcuts from the shell's address/search fields also target the browser,
+while the app's existing keyboard behavior remains separate.
+
+Browser views use Electron's isolated zoom mode. `site-zoom.mjs` explicitly applies
+the saved factor to views with the same HTTP(S) origin (scheme, host, and port),
+on user changes and navigation. This prevents unintended propagation into other
+origins, the toolbar, app session, or extension windows. No page reload is needed
+to change zoom.
+
+Only explicit changes add an origin to `browser-tools.json`'s `siteZoom` map.
+Reset deletes the entry; ordinary navigation does not write browsing history.
+The map is limited to 200 origins and validated factors between 0.5 and 2. Legacy
+settings without this map use 100%. Writes use the existing serialized atomic
+store. Like bookmarks, zoom preferences are local profile settings rather than
+application-data backup content.
+
+Tests cover safe origin keys, steps and bounds, concurrent changes, reset, durable
+settings, and matching-view updates. The focused `zoom` Electron smoke test checks
+actual keyboard/menu-routing behavior, other-site isolation, and unchanged app
+and shell scale. The two-launch workspace check verifies zoom restoration with
+pinned tabs.
+
 ## Pinned tabs
 
 The tab context menu provides Pin/Unpin and Close. A pinned tab uses a compact
