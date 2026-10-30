@@ -27,6 +27,28 @@ browser-local draft.
 
 ## Saving
 
+### Browser selections
+
+The external browser's native context menu offers **Capture selected text…** for
+nonempty, non-editable HTTP(S) page selections up to 90,000 characters. Electron
+provides the selected text; the host adds the current page title and URL. No page
+HTML, clipboard read, or automatic database save is involved.
+
+The host opens Quick Capture, waits for hydration/draft recovery and any active
+save, then delivers JSON data through a local DOM event. No preload or new IPC
+privilege is added to the capture page. Deliveries serialize and require a receipt
+from the ready capture form, preventing rapid selections from overwriting each
+other. The receiver validates the source URL again and appends the passage plus
+attribution to the existing draft, preserving its image, identity, destination,
+and nonempty title. Empty titles use the source page title.
+
+The resulting draft follows the existing local persistence and explicit-save
+flow. If appending would exceed 100,000 characters, the existing draft is retained
+and the user is asked to save it before capturing more. Native failures are shown
+in the shell status. Selections are not placed in URLs or logs.
+
+### Storage
+
 The client sends the capture identity, optional title, text, destination, and image
 through a Server Action. Limits are 200 title characters, 100,000 text characters,
 and one supported image up to 5 MB. The server checks image metadata and dimensions.

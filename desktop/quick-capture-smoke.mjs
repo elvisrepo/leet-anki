@@ -2,7 +2,7 @@ import { BrowserWindow } from 'electron';
 import { writeFile } from 'node:fs/promises';
 
 /** Exercises only a local draft in the disposable smoke profile; never submits it. */
-export async function captureSmoke(shell, appSession) {
+export async function captureSmoke(shell, appSession, captures) {
   const wait = async check => { const deadline = Date.now() + 15000; while (Date.now() < deadline) { if (await check()) return; await new Promise(resolve => setTimeout(resolve, 100)); } throw new Error('Quick capture did not settle.'); };
   await shell.webContents.executeJavaScript(`document.getElementById('quick-capture').click()`);
   let window;
@@ -18,11 +18,16 @@ export async function captureSmoke(shell, appSession) {
   await wait(() => contents.executeJavaScript(`new Promise(resolve => { const request = indexedDB.open('keyval-store'); request.onsuccess = () => { const database = request.result; const value = database.transaction('keyval', 'readonly').objectStore('keyval').get('leetanki:quick-capture:v1'); value.onsuccess = () => { resolve(value.result?.text === 'A draft that stays local.' && value.result?.image instanceof File); database.close(); }; }; request.onerror = () => resolve(false); })`));
   contents.reload();
   await wait(() => contents.executeJavaScript(`document.querySelector('textarea')?.value === 'A draft that stays local.' && !!document.querySelector('img')?.src.startsWith('blob:')`));
+  await Promise.all([
+    captures.selection({ text: 'A selected passage', url: 'https://example.com/reading#section', title: 'Reading source' }),
+    captures.selection({ text: 'Another selected passage', url: 'https://example.com/another', title: 'Another source' }),
+  ]);
+  await wait(() => contents.executeJavaScript(`(() => { const value = document.querySelector('textarea')?.value || ''; return value.startsWith('A draft that stays local.') && value.includes('A selected passage') && value.includes('https://example.com/reading#section') && value.includes('Another selected passage') && !!document.querySelector('img'); })()`));
   await writeFile('/tmp/leetanki-quick-capture.png', (await contents.capturePage()).toPNG());
   window.close();
   if (window.isDestroyed() || window.isVisible()) throw new Error('Closing capture must hide and preserve the draft.');
   await shell.webContents.executeJavaScript(`document.getElementById('quick-capture').click()`);
   await wait(() => window.isVisible());
   window.hide();
-  return { isolated: true, pasteImage: true, draftRecovery: true, closeAndReopen: true };
+  return { isolated: true, pasteImage: true, draftRecovery: true, closeAndReopen: true, selectedText: true, preservesDraft: true };
 }

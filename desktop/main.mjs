@@ -9,6 +9,7 @@ import { desktopUpdates } from './updates.mjs';
 import { desktopProfile } from './profile.mjs';
 import { quickCapture } from './quick-capture.mjs';
 import { browserTools } from './browser-tools.mjs';
+import { captureSelection } from '../lib/capture-selection.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const appOrigin = localAppUrl(process.env.LEETANKI_DESKTOP_URL);
@@ -159,6 +160,8 @@ function attachNavigation(contents, local = false) {
   contents.on('did-create-window', (child) => { child.setMenu(null); attachNavigation(child.webContents); });
   if (!local) contents.on('context-menu', (_event, params) => {
     const items = [];
+    const selected = captureSelection(params.selectionText, contents.getURL(), contents.getTitle(), params.isEditable);
+    if (selected) items.push({ label: 'Capture selected text…', click: () => { void captures?.selection(selected).catch(error => { notice = error.message; publish(); }); } }, { type: 'separator' });
     if (webUrl(params.linkURL)) items.push({ label: 'Open link in browser pane', click: () => newTab(params.linkURL) }, { label: 'Open link in default browser', click: () => external(params.linkURL) }, { type: 'separator' });
     if (params.isEditable) items.push({ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' });
     else if (params.selectionText) items.push({ role: 'copy' }, { role: 'selectAll' });
@@ -643,7 +646,7 @@ async function smokeTest() {
   await appView.webContents.executeJavaScript(`[...document.querySelectorAll('button')].find(button => button.textContent === 'Replace data & import').scrollIntoView({ block: 'center' })`);
   await writeFile('/tmp/leetanki-workspace-backup-preview.png', (await appView.webContents.capturePage()).toPNG());
   const search = await (await import('./search-smoke.mjs')).searchSmoke(appView, win);
-  const quickCapture = await (await import('./quick-capture-smoke.mjs')).captureSmoke(win, appSession);
+  const quickCapture = await (await import('./quick-capture-smoke.mjs')).captureSmoke(win, appSession, captures);
   const browserTools = await (await import('./browser-tools-smoke.mjs')).browserToolsSmoke({ shell: win, controls: browserControls, appView, browserSession, directory: app.getPath('userData'), origin: appOrigin, activeContents: () => tabs.get(active).view.webContents });
   console.log(`DESKTOP_SMOKE_OK ${JSON.stringify({ app: context.title, appIsolated: true, browserIsolated: true, separateSessions: true, paneResize: true, dividerDrag: true, webWorker: true, editors, python: true, browserPage: remote.title, networkFailures: tab.failures, routes, search, quickCapture, browserTools })}`);
   closing = true; appView.webContents.close(); win.close();

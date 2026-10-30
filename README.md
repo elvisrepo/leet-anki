@@ -55,6 +55,12 @@ locally in the desktop profile; saved captures use the normal database and backu
 If the global shortcut is unavailable, the top-bar button still works. The web
 version can also open `/capture` in a separate browser tab.
 
+In the desktop browser pane, select page text and right-click **Capture selected
+text…**. Quick Capture opens with the passage, page title, and source URL. Existing
+draft text and images are preserved; another selection appends to the same draft.
+Choose Inbox or a Study topic, then save explicitly. The menu action is for page
+text rather than editable fields.
+
 See [Quick Capture design](docs/system-design/quick-capture.md) for storage and behavior.
 
 ## Continue work on Today

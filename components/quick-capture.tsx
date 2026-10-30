@@ -4,6 +4,7 @@ import { get, set } from 'idb-keyval';
 import { useRouter } from 'next/navigation';
 import { capture } from '@/app/capture/actions';
 import { IMAGE_MIME_TYPES, MAX_IMAGE_BYTES } from '@/lib/journal';
+import { appendCaptureSelection } from '@/lib/capture-selection.mjs';
 
 type Draft = { id: string; title: string; text: string; topicId: string; image?: File };
 const KEY = 'leetanki:quick-capture:v1';
@@ -12,7 +13,24 @@ export function QuickCapture({ topics }: { topics: { id: string; title: string }
   const router = useRouter();
   const [draft, update] = useState<Draft | null>(null), [error, setError] = useState(''), [localError, setLocalError] = useState('');
   const [pending, setPending] = useState(false), [saved, setSaved] = useState('');
+  const [selectionNotice, setSelectionNotice] = useState('');
   const queue = useRef(Promise.resolve()), form = useRef<HTMLFormElement>(null), text = useRef<HTMLTextAreaElement>(null), preview = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.captureReady = draft && !pending ? 'true' : 'false';
+    const receive = (event: Event) => {
+      if (!draft || pending) return;
+      const detail = (event as CustomEvent).detail;
+      if (!detail || typeof detail.id !== 'string') return;
+      try {
+        const next = appendCaptureSelection(draft, detail.selection);
+        root.dataset.captureReady = 'false'; root.dataset.captureReceipt = detail.id; delete root.dataset.captureError;
+        update(next); setError(''); setSelectionNotice('Selected text and source added to this draft.');
+      } catch (error) { const message = error instanceof Error ? error.message : 'Could not add selected text.'; root.dataset.captureError = message; setError(message); }
+    };
+    document.addEventListener('leetanki:capture-selection', receive);
+    return () => { root.dataset.captureReady = 'false'; document.removeEventListener('leetanki:capture-selection', receive); };
+  }, [draft, pending]);
   useEffect(() => {
     const focus = () => { router.refresh(); if (document.activeElement === document.body) text.current?.focus(); };
     window.addEventListener('focus', focus); return () => window.removeEventListener('focus', focus);
@@ -46,13 +64,14 @@ export function QuickCapture({ topics }: { topics: { id: string; title: string }
     try {
       const result = await capture(data);
       if (!result.ok) { setError(result.error); return; }
-      setSaved(result.href); update(fresh(draft.topicId)); text.current?.focus();
+      setSaved(result.href); setSelectionNotice(''); update(fresh(draft.topicId)); text.current?.focus();
     } catch { setError('Save was interrupted. Your draft is kept; retry to check or save this capture.'); }
     finally { setPending(false); }
   }
   return <section className="mx-auto max-w-xl" aria-labelledby="quick-capture-title">
     <header className="mb-5"><h1 id="quick-capture-title" className="text-xl font-semibold text-white">Quick capture</h1><p className="mt-1 text-sm text-muted">An idea, a link, a screenshot. Organize it later.</p></header>
     {saved && <p role="status" className="mb-4 rounded-lg border border-emerald-400/25 bg-emerald-400/10 px-3 py-2 text-sm text-emerald-300">Saved. <a href={saved} target="_blank" rel="noopener" className="underline underline-offset-2">Open saved capture →</a></p>}
+    {selectionNotice && <p role="status" className="mb-3 text-xs text-accent">{selectionNotice}</p>}
     <form ref={form} onSubmit={event => { event.preventDefault(); void save(); }} onKeyDown={event => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); form.current?.requestSubmit(); } }} onPaste={event => {
       if (pending || !draft) return;
       const file = [...event.clipboardData.items].find(item => item.type.startsWith('image/'))?.getAsFile();
