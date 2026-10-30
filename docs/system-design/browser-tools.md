@@ -4,6 +4,52 @@ The external browser pane has a bookmarks toolbar and extension manager. This
 adds controls around the existing Chromium views; it does not import a Chrome
 profile or provide Chrome Sync.
 
+## Send to Study
+
+The browser tab bar's Study + button, page context menu, and Workspace menu open
+the existing Add Material form over the current app page. The main process reads
+the explicitly selected browser page's HTTP(S) URL and title and any non-editable
+DOM selection, then hands JSON to a ready, local app receiver through a DOM event. Payloads are not placed
+in app URLs or logs. The browser renderer gets no new preload or privileges.
+
+The receiver validates the URL, identifies supported YouTube videos/playlists or
+Google Docs/Sheets links, and otherwise suggests Web link. Titles and URLs remain
+editable. Study topics load on demand through an authenticated Server Action;
+the form itself is lazily loaded. A current form cannot be overwritten by another
+send. Loading failures offer Retry/Cancel, and receipt alone never saves anything.
+
+When text is selected, the form shows a preview and **Include selection in notes**
+checked by default. The focused/context frame supplies only selected ranges, with
+ancestor wrappers retained for a selected heading, list item, or code fragment.
+Editable fields are excluded. Limits are 100,000 text characters and 1 MB of HTML;
+unavailable rich markup falls back to native context-menu text. Nothing is copied
+through the system clipboard, and raw HTML is never rendered in the app.
+
+On explicit save, the server sanitizes the HTML, converts headings/lists/emphasis
+to Markdown, and extracts code fences into normal language-specific code blocks.
+Script/style/control content and unsafe links are removed; relative links resolve
+against the material source. A source-link block accompanies the selection. Raw
+HTML is not stored. Material creation and initial note blocks share one transaction:
+unfiled materials own their notes, while topic materials append to the locked
+shared notebook. Existing notes and tags remain intact. Block/size limits reject
+the whole addition rather than silently discarding selected content. PDF uploads
+retain their existing file flow; selection notes use link-based materials.
+
+Add Material uses the existing creation/storage path. A selected topic owns the
+shared notebook, with the new material keeping its own reading progress. The
+success dialog offers Open material or Done. The send and save paths do not
+navigate away from the current app document. An already visible Study route is
+refreshed after saving to update its contents while preserving unaffected client
+state; other workspaces are left in place. Choosing Open material navigates
+explicitly. This stores a Study source link using the existing reader behavior.
+
+Unit tests cover source detection and URL validation. Disposable-database tests
+verify new sources share an existing topic notebook without overwriting notes,
+and reject a deleted destination. The focused `send-study` native check opens
+and edits forms without submitting data into the user's database; it verifies
+prefill, topic selection, YouTube detection, repeated-send protection, cancellation,
+and unchanged app/browser locations.
+
 ## Reopen closed tabs
 
 Ctrl/Command+Shift+T, the tab-menu action, the ↶ toolbar button, and the Workspace

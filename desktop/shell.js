@@ -45,6 +45,7 @@ function render(state) {
   }
   }
   const active = state.tabs.find((tab) => tab.id === state.active);
+  ui['send-study'].disabled = !/^https?:\/\//.test(active?.url || '');
   ui['site-zoom'].textContent = `${Math.round(state.zoom * 100)}%`;
   ui['site-zoom'].disabled = !/^https?:\/\//.test(active?.url || '');
   ui['site-zoom'].setAttribute('aria-label', `Change site zoom, currently ${Math.round(state.zoom * 100)} percent`);
@@ -76,6 +77,7 @@ ui.toggle.onclick = () => void command('toggle');
 ui.chatgpt.onclick = () => void command('chatgpt');
 ui['new-tab'].onclick = () => void command('new');
 ui['reopen-tab'].onclick = () => void command('tab-reopen');
+ui['send-study'].onclick = () => void command('send-study');
 ui.back.onclick = () => void command('back'); ui.forward.onclick = () => void command('forward'); ui.reload.onclick = () => void command('reload'); ui.external.onclick = () => void command('external');
 ui['connection-info'].onclick = () => void command('connection-info');
 ui['address-form'].onsubmit = (event) => { event.preventDefault(); void command('navigate', { url: ui.address.value }); ui.address.blur(); };

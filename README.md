@@ -30,6 +30,17 @@ See [desktop implementation and compatibility](docs/system-design/desktop-browse
 
 ## Browser bookmarks and extensions
 
+**Send to Study:** click **Study +** in the browser tab bar, or right-click a page
+and choose **Send page to Study…**. Review its prefilled title, URL, and suggested
+type, then choose a Study topic or Unfiled. Adding saves the material without
+navigating away from the current workspace; choose Open material when ready.
+Topic materials use the existing shared notebook.
+If page text is selected, **Include selection in notes** is checked by default.
+The preview shows what was captured; saving keeps headings/lists as formatted text
+and code snippets as separate code blocks, with a source link. Selection notes
+append to a topic notebook or belong to the unfiled material. Uncheck the option
+to save only the link. With no selection, Send to Study keeps its link-only behavior.
+
 **Reopen closed tab:** press **Ctrl/⌘+Shift+T**, use **↶** beside the + tab button,
 or choose it from a tab's right-click menu. The last 20 closed tabs can be reopened
 in reverse closure order during the current desktop session, including their pin

@@ -64,7 +64,7 @@ export async function withActiveStudyResource<T>(id: string, action: (tx: StudyT
   });
 }
 
-export async function createStudyResource(input: { title: string; topic?: string; topicId?: string | null; description?: string; kind: StudyKind; sourceUrl?: string; previewUrl?: string; fileName?: string; byteSize?: number }) {
+export async function createStudyResource(input: { title: string; topic?: string; topicId?: string | null; description?: string; kind: StudyKind; sourceUrl?: string; previewUrl?: string; fileName?: string; byteSize?: number; initialBlocks?: unknown }) {
   const title = input.title.trim(); if (!title || title.length > 200) throw new Error('Choose a title up to 200 characters');
   if (!['topic', 'pdf', 'youtube', 'external', 'google_docs', 'google_sheets'].includes(input.kind)) throw new Error('Invalid material type');
   if (input.kind === 'topic' && input.topicId) throw new Error('Study topics cannot be nested');
@@ -76,18 +76,27 @@ export async function createStudyResource(input: { title: string; topic?: string
   if (isGoogleStudyKind(input.kind) && googleStudySource(sourceUrl!)?.kind !== input.kind) throw new Error('Enter a matching Google Docs or Google Sheets URL');
   const preview = input.previewUrl?.trim() ? googleStudySource(input.previewUrl.trim()) : null;
   if (input.previewUrl?.trim() && (!isGoogleStudyKind(input.kind) || !preview?.published || preview.kind !== input.kind)) throw new Error('Use the published preview URL from Google’s File → Share → Publish to web');
+  const valid = validateBlocks(input.initialBlocks ?? []); if (!valid.ok) throw new Error(valid.error);
+  const initialBlocks = await canonicalizeDocumentBlocks(valid.blocks);
   const id = randomUUID(), unitId = randomUUID();
   await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(847216394)`);
     let topic = input.topic?.trim().slice(0, 100) ?? '';
+    let notebookId: string | undefined;
     if (input.topicId) {
       const [parent] = await tx.select().from(studyResources).where(and(eq(studyResources.id, input.topicId), eq(studyResources.kind, 'topic'), isNull(studyResources.deletedAt))).for('update');
       if (!parent) throw new Error('Study topic no longer exists. Choose another topic.');
       topic = parent.title.slice(0, 100);
+      if (initialBlocks.length) {
+        const [notebook] = await tx.select({ id: studyUnits.id, blocks: studyUnits.blocks }).from(studyUnits).where(and(eq(studyUnits.resourceId, parent.id), isNull(studyUnits.deletedAt))).orderBy(asc(studyUnits.sortOrder), asc(studyUnits.id)).limit(1).for('update');
+        if (!notebook) throw new Error('Restore the topic notebook before adding selected notes.');
+        const combined = validateBlocks([...notebook.blocks, ...initialBlocks]); if (!combined.ok) throw new Error(combined.error);
+        await tx.update(studyUnits).set({ blocks: combined.blocks, updatedAt: new Date() }).where(eq(studyUnits.id, notebook.id)); notebookId = notebook.id;
+      }
     }
     const [last] = await tx.select({ order: sql<number>`coalesce(max(${studyResources.sortOrder}), -1024)` }).from(studyResources).where(input.topicId ? eq(studyResources.topicId, input.topicId) : isNull(studyResources.topicId));
     await tx.insert(studyResources).values({ id, title, topic, topicId: input.topicId ?? null, description: input.description?.trim() ?? '', sortOrder: last.order + 1024, kind: input.kind, sourceUrl: input.kind === 'topic' ? null : sourceUrl, fileName: input.kind === 'pdf' ? input.fileName : null, byteSize: input.kind === 'pdf' ? input.byteSize : 0 });
-    await tx.insert(studyUnits).values({ id: unitId, resourceId: id, title: input.kind === 'topic' ? 'Topic notes' : input.kind === 'pdf' ? 'Book notes' : isGoogleStudyKind(input.kind) ? 'Document notes' : 'Course notes', sourceUrl: preview?.openUrl ?? null, sortOrder: -1 });
+    await tx.insert(studyUnits).values({ id: unitId, resourceId: id, title: input.kind === 'topic' ? 'Topic notes' : input.kind === 'pdf' ? 'Book notes' : isGoogleStudyKind(input.kind) ? 'Document notes' : input.kind === 'external' ? 'Material notes' : 'Course notes', blocks: notebookId ? [] : initialBlocks, sourceUrl: preview?.openUrl ?? null, sortOrder: -1 });
   });
   await flushKnowledgeIndex(); return { id, unitId };
 }

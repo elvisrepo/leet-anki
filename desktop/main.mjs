@@ -12,6 +12,8 @@ import { browserTools } from './browser-tools.mjs';
 import { captureSelection } from '../lib/capture-selection.mjs';
 import { browserFind } from './find-in-page.mjs';
 import { closedTabs } from './closed-tabs.mjs';
+import { randomUUID } from 'node:crypto';
+import { selectedStudyContent } from './study-selection.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const appOrigin = localAppUrl(process.env.LEETANKI_DESKTOP_URL);
@@ -172,6 +174,7 @@ function attachNavigation(contents, local = false) {
     if (params.isEditable) items.push({ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' });
     else if (params.selectionText) items.push({ role: 'copy' }, { role: 'selectAll' });
     if (!items.length) items.push({ label: 'Reload', click: () => contents.reload() }, { label: 'Open in default browser', click: () => external(contents.getURL()) });
+    if (webUrl(contents.getURL())) items.push({ type: 'separator' }, { label: params.selectionText && !params.isEditable ? 'Send selection to Study…' : 'Send page to Study…', click: () => { void sendBrowserToStudy(contents, { text: params.selectionText, editable: params.isEditable, frame: params.frame }).catch(sendStudyFailed); } });
     Menu.buildFromTemplate(items).popup({ window: BrowserWindow.fromWebContents(contents) ?? win });
   });
 }
@@ -211,6 +214,27 @@ function openFind(tab = tabs.get(active)) {
   if (!tab) return;
   visible = true; tab.find.open(); layout(); win.webContents.focus(); publish({ focusFind: true });
 }
+async function sendBrowserToStudy(contents = tabs.get(active)?.view.webContents, context = {}) {
+  const url = contents && !contents.isDestroyed() ? webUrl(contents.getURL()) : null;
+  if (!url) throw new Error('Choose an HTTP(S) browser page to send to Study.');
+  const selection = await selectedStudyContent(contents, context);
+  const payload = { id: randomUUID(), url, title: (contents.getTitle() || new URL(url).hostname).slice(0, 200), ...(selection ? { selection } : {}) };
+  if (win.isMinimized()) win.restore(); win.show(); win.focus(); appView.webContents.focus();
+  const end = Date.now() + 15000;
+  while (Date.now() < end && !appView.webContents.isDestroyed()) {
+    const current = appView.webContents.getURL();
+    if (current && new URL(current).pathname === '/login') throw new Error('Sign in to the workspace before sending a page to Study.');
+    const ready = await appView.webContents.executeJavaScript(`document.documentElement.dataset.sendStudyReady === 'true'`).catch(() => false);
+    if (ready) {
+      const result = await appView.webContents.executeJavaScript(`(() => { const detail = ${JSON.stringify(payload)}; document.dispatchEvent(new CustomEvent('leetanki:send-study', { detail })); return { received: document.documentElement.dataset.sendStudyReceipt === detail.id, error: document.documentElement.dataset.sendStudyError }; })()`);
+      if (!result.received) throw new Error(result.error || 'Could not open Send to Study. Try again.');
+      notice = ''; publish(); return;
+    }
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  throw new Error('The workspace is still loading. Try Send to Study again when it is ready.');
+}
+function sendStudyFailed(error) { notice = error.message || 'Could not send this page to Study.'; publish(); }
 function zoomFailed(error) { notice = error.message || 'Could not save site zoom.'; publish(); }
 function changeZoom(tab, action) { if (tab) return browserControls?.zoom.change(tab.view.webContents.getURL(), action).catch(zoomFailed); }
 function zoomKey(event, input, tab) {
@@ -352,6 +376,7 @@ ipcMain.handle('desktop:command', (event, command) => {
   if (!command || typeof command !== 'object') return { error: 'Invalid command.' };
   const tab = tabs.get(active), contents = tab?.view.webContents;
   switch (command.type) {
+    case 'send-study': return sendBrowserToStudy().then(() => ({ ok: true })).catch(error => { sendStudyFailed(error); return { error: error.message }; });
     case 'tab-reopen': reopenTab(); break;
     case 'zoom-menu': if (tab) browserControls?.zoomMenu(tab.url, zoomFailed); break;
     case 'zoom-change': if (tab && ['in', 'out', 'reset'].includes(command.action)) return changeZoom(tab, command.action).then(() => ({ ok: true })); break;
@@ -481,6 +506,7 @@ async function createWindow() {
       { label: 'Bookmark current browser page', accelerator: 'CommandOrControl+D', click: () => { const tab = tabs.get(active); const url = webUrl(tab?.url); if (url) browserControls.open('bookmarks', browserControls.state().bookmarks.find(item => item.url === url) || { title: (tab.title || new URL(url).hostname).slice(0, 200), url, folder: '' }); } },
       { label: 'Bookmarks toolbar', click: () => browserControls.open('bookmarks') },
       { label: 'Browser extensions', click: () => browserControls.open('extensions') },
+      { label: 'Send current browser page to Study', click: () => { void sendBrowserToStudy().catch(sendStudyFailed); } },
       { label: 'Find in browser page (Ctrl/⌘+F in browser)', click: () => openFind() },
       { label: 'Pin/unpin current browser tab', click: () => { const tab = tabs.get(active); if (tab) pinTab(tab.id, !tab.pinned); } },
       { label: 'Reopen closed browser tab', accelerator: 'CommandOrControl+Shift+T', click: () => reopenTab() },
@@ -608,6 +634,11 @@ async function captureSmokeTest() {
   closing = true; appView.webContents.close(); win.close();
 }
 async function smokeTest() {
+  if (process.env.LEETANKI_DESKTOP_SMOKE_ONLY === 'send-study') {
+    const result = await (await import('./send-study-smoke.mjs')).sendStudySmoke({ shell: win, appView, origin: appOrigin, browser: tabs.get(active).view.webContents });
+    console.log(`DESKTOP_SEND_STUDY_SMOKE_OK ${JSON.stringify(result)}`);
+    closing = true; appView.webContents.close(); win.close(); return;
+  }
   if (process.env.LEETANKI_DESKTOP_SMOKE_ONLY === 'closed-tabs') {
     const result = await (await import('./closed-tabs-smoke.mjs')).closedTabsSmoke({ shell: win, origin: appOrigin, activeTab: () => tabs.get(active), createTab: url => newTab(url) });
     console.log(`DESKTOP_CLOSED_TABS_SMOKE_OK ${JSON.stringify(result)}`);

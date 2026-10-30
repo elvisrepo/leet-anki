@@ -2,7 +2,7 @@ import type { JournalBlock } from './journal';
 export const MAX_PDF_BYTES = 100_000_000;
 export type StudyKind = 'topic' | 'pdf' | 'youtube' | 'external' | 'google_docs' | 'google_sheets';
 export type StudyMaterialKind = Exclude<StudyKind, 'topic'>;
-export const STUDY_KIND_LABELS: Record<StudyKind, string> = { topic: 'Study topic', pdf: 'PDF book', youtube: 'YouTube', external: 'Course link', google_docs: 'Google Docs', google_sheets: 'Google Sheets' };
+export const STUDY_KIND_LABELS: Record<StudyKind, string> = { topic: 'Study topic', pdf: 'PDF book', youtube: 'YouTube', external: 'Web link', google_docs: 'Google Docs', google_sheets: 'Google Sheets' };
 export interface StudyResource { id: string; title: string; topic: string; kind: StudyKind; sourceUrl: string | null; fileName: string | null; byteSize: number; pageCount: number | null; outlineImported: boolean; lastUnitId: string | null; createdAt: string; deletedAt?: string | null }
 export interface StudyResource { topicId?: string | null; description?: string; sortOrder?: number; completed?: boolean }
 export interface StudyUnit { id: string; resourceId: string; parentId: string | null; title: string; sortOrder: number; pageStart: number | null; pageEnd: number | null; sourceUrl: string | null; lastPage: number; lastSeconds: number; lastVideoId: string | null; completed: boolean; blocks: JournalBlock[]; tags: string[]; updatedAt: string; version?: string; deletedAt?: string | null; noteRevision?: number }
