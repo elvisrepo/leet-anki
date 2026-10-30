@@ -1,5 +1,10 @@
 import { webUrl, MAX_TABS, DEFAULT_BROWSER_URL } from './policy.mjs';
 
+/** Stable partition: pinning changes the strip without recreating browser views. */
+export function orderedBrowserTabs(tabs) {
+  return [...tabs].sort((a, b) => Number(b.pinned === true) - Number(a.pinned === true));
+}
+
 /** Store a relative app location so changing the local port does not lose it. */
 export function appLocation(value, origin = 'http://localhost:3000') {
   if (typeof value !== 'string' || value.length > 8192 || /[\x00-\x20\\]/.test(value)) return null;
@@ -22,15 +27,17 @@ export function restoreWorkspace(value) {
   const saved = value && typeof value === 'object' ? value : {};
   const visible = saved.visible !== false;
   const entries = Array.isArray(saved.tabs)
-    ? saved.tabs.slice(0, MAX_TABS).map((url, index) => ({ url: webUrl(url), index })).filter((tab) => tab.url)
-    : [{ url: DEFAULT_BROWSER_URL, index: 0 }];
-  if (visible && !entries.length) entries.push({ url: DEFAULT_BROWSER_URL, index: 0 });
+    ? saved.tabs.slice(0, MAX_TABS).map((url, index) => ({ url: webUrl(url), index, pinned: Array.isArray(saved.pinnedTabs) && saved.pinnedTabs[index] === true })).filter((tab) => tab.url)
+    : [{ url: DEFAULT_BROWSER_URL, index: 0, pinned: false }];
+  if (visible && !entries.length) entries.push({ url: DEFAULT_BROWSER_URL, index: 0, pinned: false });
+  const ordered = orderedBrowserTabs(entries);
   return {
     version: 1, visible,
     ratio: typeof saved.ratio === 'number' && Number.isFinite(saved.ratio) ? Math.max(0.25, Math.min(0.65, saved.ratio)) : 0.42,
     appPath: appLocation(saved.appPath) || '/',
-    tabs: entries.map((tab) => tab.url),
-    activeTab: Math.max(0, entries.findIndex((tab) => tab.index === saved.activeTab)),
+    tabs: ordered.map((tab) => tab.url),
+    pinnedTabs: ordered.map((tab) => tab.pinned),
+    activeTab: Math.max(0, ordered.findIndex((tab) => tab.index === saved.activeTab)),
     bounds: rectangle(saved.bounds), maximized: saved.maximized === true,
   };
 }

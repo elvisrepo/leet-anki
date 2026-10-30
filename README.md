@@ -30,6 +30,11 @@ See [desktop implementation and compatibility](docs/system-design/desktop-browse
 
 ## Browser bookmarks and extensions
 
+**Pinned tabs:** right-click a browser tab and choose **Pin tab**. Pinned tabs
+stay compact at the front, without a close ×, and return on the next launch.
+Right-click to **Unpin tab** or deliberately **Close tab**. Keyboard users can
+focus the tab and press Shift+F10. Pinning keeps the existing page and history.
+
 **Find in page:** focus the desktop browser pane and press **Ctrl/⌘+F**. Enter
 search text to see the current/total match count. Enter or ↓ finds the next match;
 Shift+Enter or ↑ finds the previous one. Escape closes the bar. Each tab keeps

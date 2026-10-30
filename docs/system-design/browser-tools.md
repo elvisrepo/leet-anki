@@ -4,6 +4,26 @@ The external browser pane has a bookmarks toolbar and extension manager. This
 adds controls around the existing Chromium views; it does not import a Chrome
 profile or provide Chrome Sync.
 
+## Pinned tabs
+
+The tab context menu provides Pin/Unpin and Close. A pinned tab uses a compact
+initial with a full title/address tooltip and accessible label, appears before
+normal tabs, and omits the close button. Shift+F10 opens the same native menu.
+Closing from the menu remains explicit. Pinned tabs count toward the existing
+eight-tab limit.
+
+Pinning sets metadata on the existing tab; it never reloads or replaces its
+WebContentsView. A stable pinned-first ordering is used for the strip, adjacent-tab
+selection on close, and persistence. Each saved URL has a corresponding boolean
+in `workspace.json`'s `pinnedTabs` array. Legacy files default to unpinned. Unsafe
+URL filtering and sorting retain the original active tab identity. The shared
+workspace sanitizer also preserves these flags through desktop-layout backups.
+
+Tests cover legacy defaults, sorting/active identity, atomic persistence, and
+portable archive round trips. The two-launch desktop workspace test pins and
+unpins through native commands, checks that the view identity is unchanged, then
+verifies restored order, pin state, selection, and the compact tab UI on restart.
+
 ## Find in page
 
 Ctrl/Command+F in the external browser opens a shell search bar. It uses Chromium's

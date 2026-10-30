@@ -41,6 +41,17 @@ describe('desktop workspace restoration', () => {
     const small = fitWindow({ x: 9000, y: 9000, width: 4000, height: 2000 }, [{ x: 0, y: 0, width: 800, height: 500 }]);
     expect(small).toEqual({ x: 0, y: 0, width: 800, height: 500, minWidth: 800, minHeight: 500 });
   });
+  it('restores pinned tabs first and preserves the selected tab through filtering and sorting', async () => {
+    const saved = restoreWorkspace({ tabs: ['https://a.test', 'file:///bad', 'https://b.test', 'https://c.test'], pinnedTabs: [false, true, true, 'true'], activeTab: 0 });
+    expect(saved.tabs).toEqual(['https://b.test/', 'https://a.test/', 'https://c.test/']);
+    expect(saved.pinnedTabs).toEqual([true, false, false]); expect(saved.activeTab).toBe(1);
+    expect(restoreWorkspace(saved)).toEqual(saved);
+    expect(restoreWorkspace({ tabs: ['https://a.test'] }).pinnedTabs).toEqual([false]);
+    expect(restoreWorkspace({ visible: false, tabs: [] }).pinnedTabs).toEqual([]);
+    const directory = await mkdtemp(path.join(tmpdir(), 'leetanki-pins-')); directories.push(directory);
+    const store = workspaceStore(path.join(directory, 'workspace.json')); await store.save(saved);
+    expect(await store.read()).toEqual(saved);
+  });
   it('writes the newest complete snapshot atomically and tolerates truncated or oversized files', async () => {
     const directory = await mkdtemp(path.join(tmpdir(), 'leetanki-workspace-')); directories.push(directory);
     const file = path.join(directory, 'workspace.json');

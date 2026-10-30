@@ -35,10 +35,13 @@ function render(state) {
   tabSignature = signature;
   ui.tabs.replaceChildren();
   for (const tab of state.tabs) {
-    const group = document.createElement('div'); group.className = `tab${tab.id === state.active ? ' active' : ''}`;
-    const select = document.createElement('button'); select.type = 'button'; select.className = 'select'; select.setAttribute('role', 'tab'); select.setAttribute('aria-selected', String(tab.id === state.active)); select.textContent = tab.title || 'New tab'; select.title = tab.title || tab.url; select.onclick = () => void command('activate', { id: tab.id });
+    const group = document.createElement('div'); group.className = `tab${tab.id === state.active ? ' active' : ''}${tab.pinned ? ' pinned' : ''}`;
+    const title = tab.title || new URL(tab.url).hostname;
+    const select = document.createElement('button'); select.type = 'button'; select.className = 'select'; select.setAttribute('role', 'tab'); select.setAttribute('aria-selected', String(tab.id === state.active)); select.setAttribute('aria-label', `${tab.pinned ? 'Pinned tab: ' : ''}${title}`); select.setAttribute('aria-haspopup', 'menu'); select.textContent = tab.pinned ? (Array.from(title.trim())[0] || '•').toUpperCase() : title; select.title = `${title}\n${tab.url}${tab.pinned ? '\nPinned · right-click to unpin' : '\nRight-click to pin'}`; select.onclick = () => void command('activate', { id: tab.id });
+    group.oncontextmenu = event => { event.preventDefault(); void command('tab-context', { id: tab.id }); };
+    select.onkeydown = event => { if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) { event.preventDefault(); void command('tab-context', { id: tab.id }); } };
     const close = document.createElement('button'); close.type = 'button'; close.className = 'close'; close.textContent = '×'; close.setAttribute('aria-label', `Close ${tab.title || 'tab'}`); close.onclick = () => void command('close', { id: tab.id });
-    group.append(select, close); ui.tabs.append(group);
+    group.append(select); if (!tab.pinned) group.append(close); ui.tabs.append(group);
   }
   }
   const active = state.tabs.find((tab) => tab.id === state.active);

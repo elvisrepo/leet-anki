@@ -3,7 +3,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { access, readFile, writeFile } from 'node:fs/promises';
 import { addressUrl, localAppUrl, webUrl, workspaceLayout, MAX_TABS, DEFAULT_BROWSER_URL, networkFailure, canCaptureDisplay } from './policy.mjs';
-import { appLocation, fitWindow } from './workspace-state.mjs';
+import { appLocation, fitWindow, orderedBrowserTabs } from './workspace-state.mjs';
 import { workspaceStore } from './workspace-store.mjs';
 import { desktopUpdates } from './updates.mjs';
 import { desktopProfile } from './profile.mjs';
@@ -98,7 +98,7 @@ function snapshot() {
     visible, ratio, active, dragging, maxTabs: MAX_TABS, notice, captureShortcut: Boolean(captures?.registered), bookmarks: browserControls?.state().bookmarks || [],
     find: tabs.get(active)?.find?.state() || { open: false, text: '', matches: 0, active: 0, searching: false },
     layout: workspaceLayout(width, height, visible, ratio, tabs.get(active)?.find?.state().open === true),
-    tabs: [...tabs.values()].map((tab) => ({ id: tab.id, title: tab.title, url: tab.url, error: tab.error, failures: tab.failures.length,
+    tabs: orderedBrowserTabs(tabs.values()).map((tab) => ({ id: tab.id, title: tab.title, url: tab.url, pinned: tab.pinned, error: tab.error, failures: tab.failures.length,
       back: tab.view.webContents.navigationHistory.canGoBack(), forward: tab.view.webContents.navigationHistory.canGoForward() })),
   };
 }
@@ -134,9 +134,9 @@ function remember() {
 }
 async function savePreferences() {
   if (!win || win.isDestroyed()) return;
-  const ordered = [...tabs.values()];
+  const ordered = orderedBrowserTabs(tabs.values());
   try { await preferences.save({ visible, ratio, appPath, maximized, bounds: win.getNormalBounds(),
-    tabs: ordered.map((tab) => tab.url), activeTab: ordered.findIndex((tab) => tab.id === active) }); }
+    tabs: ordered.map((tab) => tab.url), pinnedTabs: ordered.map((tab) => tab.pinned), activeTab: ordered.findIndex((tab) => tab.id === active) }); }
   catch { notice = 'Workspace could not be saved. Check available disk space and folder permissions.'; publish(); }
 }
 function external(url) { const safe = webUrl(url); if (safe) void shell.openExternal(safe).catch(() => { notice = 'Could not open your default browser.'; publish(); }); }
@@ -171,12 +171,12 @@ function attachNavigation(contents, local = false) {
     Menu.buildFromTemplate(items).popup({ window: BrowserWindow.fromWebContents(contents) ?? win });
   });
 }
-function newTab(url = DEFAULT_BROWSER_URL) {
+function newTab(url = DEFAULT_BROWSER_URL, pinned = false) {
   const safe = webUrl(url);
   if (!safe) return;
   if (tabs.size >= MAX_TABS) { notice = 'Close a browser tab before opening another (maximum 8).'; publish(); return; }
   const view = new WebContentsView({ webPreferences: { ...securePreferences, session: browserSession } });
-  const tab = { id: ++sequence, view, title: 'Loading…', url: safe, error: '', failures: [] };
+  const tab = { id: ++sequence, view, title: 'Loading…', url: safe, error: '', failures: [], pinned: pinned === true };
   tabs.set(tab.id, tab); active = tab.id; visible = true; notice = '';
   tab.find = browserFind(view.webContents, layout);
   view.webContents.on('before-input-event', (event, input) => {
@@ -206,10 +206,23 @@ function openFind(tab = tabs.get(active)) {
 }
 function closeTab(id) {
   const tab = tabs.get(id); if (!tab) return;
+  const index = orderedBrowserTabs(tabs.values()).findIndex(item => item.id === id);
   tabs.delete(id); win.contentView.removeChildView(tab.view); tab.view.webContents.close();
-  if (active === id) active = [...tabs.keys()].at(-1) ?? null;
+  const remaining = orderedBrowserTabs(tabs.values());
+  if (active === id) active = remaining[Math.min(index, remaining.length - 1)]?.id ?? null;
   if (!tabs.size) visible = false;
   layout(); remember();
+}
+function pinTab(id, pinned) {
+  const tab = tabs.get(id); if (!tab || typeof pinned !== 'boolean') return;
+  tab.pinned = pinned; layout(); remember();
+}
+function tabMenu(id) {
+  const tab = tabs.get(id); if (!tab) return;
+  Menu.buildFromTemplate([
+    { label: tab.pinned ? 'Unpin tab' : 'Pin tab', click: () => pinTab(id, !tab.pinned) },
+    { type: 'separator' }, { label: 'Close tab', click: () => closeTab(id) },
+  ]).popup({ window: win });
 }
 function configureSession(ses) {
   const grants = new Set();
@@ -311,6 +324,8 @@ ipcMain.handle('desktop:command', (event, command) => {
   if (!command || typeof command !== 'object') return { error: 'Invalid command.' };
   const tab = tabs.get(active), contents = tab?.view.webContents;
   switch (command.type) {
+    case 'tab-context': tabMenu(command.id); break;
+    case 'tab-pin': pinTab(command.id, command.pinned); break;
     case 'find-open': openFind(); break;
     case 'find-close': tab?.find.close(); contents?.focus(); break;
     case 'find-query':
@@ -435,6 +450,7 @@ async function createWindow() {
       { label: 'Bookmarks toolbar', click: () => browserControls.open('bookmarks') },
       { label: 'Browser extensions', click: () => browserControls.open('extensions') },
       { label: 'Find in browser page (Ctrl/⌘+F in browser)', click: () => openFind() },
+      { label: 'Pin/unpin current browser tab', click: () => { const tab = tabs.get(active); if (tab) pinTab(tab.id, !tab.pinned); } },
       { label: 'Desktop updates & recovery', click: openUpdates },
       { label: 'Toggle browser pane', accelerator: 'CommandOrControl+Shift+B', click: () => { visible = !visible; if (visible && !tabs.size) newTab(); layout(); remember(); } },
       { label: 'Website address', accelerator: 'CommandOrControl+L', click: () => { visible = true; if (!tabs.size) newTab(); layout(); remember(); publish({ focusAddress: true }); win.webContents.focus(); } },
@@ -447,7 +463,7 @@ async function createWindow() {
   await win.loadFile(path.join(here, 'shell.html'));
   if (smoke && !workspacePhase) newTab(webUrl(process.env.LEETANKI_DESKTOP_SMOKE_URL) || `${appOrigin}/api/desktop/health`);
   else {
-    const restored = saved.tabs.map((url) => newTab(url));
+    const restored = saved.tabs.map((url, index) => newTab(url, saved.pinnedTabs[index]));
     active = restored[saved.activeTab]?.id ?? restored[0]?.id ?? null;
     visible = saved.visible;
   }
@@ -482,6 +498,14 @@ async function workspaceSmokeTest(saved) {
     const a = newTab(first), b = newTab(second), removed = newTab(`${appOrigin}/api/desktop/health?closed=1`);
     closeTab(removed.id);
     await Promise.all([a.loaded, b.loaded]);
+    const originalView = b.view.webContents.id;
+    await win.webContents.executeJavaScript(`window.desktop.command({ type: 'tab-pin', id: ${b.id}, pinned: true })`);
+    assert(b.pinned && b.view.webContents.id === originalView, 'Pinning must preserve the existing browser view.');
+    const pinnedState = await win.webContents.executeJavaScript(`window.desktop.state()`);
+    assert(pinnedState.tabs[0].id === b.id && pinnedState.tabs[0].pinned, 'Pinned tabs must appear first.');
+    await win.webContents.executeJavaScript(`window.desktop.command({ type: 'tab-pin', id: ${b.id}, pinned: false })`);
+    assert(!b.pinned && b.view.webContents.id === originalView, 'Unpinning must preserve the browser view.');
+    await win.webContents.executeJavaScript(`window.desktop.command({ type: 'tab-pin', id: ${b.id}, pinned: true })`);
     await win.webContents.executeJavaScript(`window.desktop.command({ type: 'activate', id: ${a.id} })`);
     await win.webContents.executeJavaScript(`window.desktop.command({ type: 'resize', ratio: 0.57 })`);
     await win.webContents.executeJavaScript(`window.desktop.command({ type: 'toggle' })`);
@@ -493,12 +517,17 @@ async function workspaceSmokeTest(saved) {
     assert(!visible && ratio === 0.57, 'Hidden pane and width must restore.');
     assert(saved.maximized && maximized && win.isMaximized(), 'Maximized window must restore.');
     assert(saved.bounds.width === 1180 && saved.bounds.height === 780, 'Normal window size must survive maximizing.');
-    assert(JSON.stringify([...tabs.values()].map((tab) => tab.url)) === JSON.stringify([first, second]), 'Browser tab order and closed tabs must restore.');
+    assert(JSON.stringify(orderedBrowserTabs(tabs.values()).map((tab) => tab.url)) === JSON.stringify([second, first]), 'Pinned-first browser tab order and closed tabs must restore.');
+    assert(saved.pinnedTabs[0] === true && orderedBrowserTabs(tabs.values())[0].pinned, 'Pinned status must survive a real app restart.');
+    await win.webContents.executeJavaScript(`new Promise((resolve, reject) => { const end = Date.now() + 5000; const check = () => { const node = document.querySelector('#tabs .tab.pinned'); if (node && !node.querySelector('.close') && node.querySelector('[aria-label^="Pinned tab:"]')) resolve(); else if (Date.now() > end) reject(new Error('Pinned tab UI did not restore')); else setTimeout(check, 50); }; check(); })`);
     assert(tabs.get(active)?.url === first, 'Selected browser tab must restore.');
     await Promise.all([...tabs.values()].map((tab) => tab.loaded));
     assert(!visible && ratio === 0.57, 'Background tab loads must retain pane state.');
     win.unmaximize();
     await waitFor(() => !win.isMaximized() && win.getBounds().width === 1180 && win.getBounds().height === 780);
+    await win.webContents.executeJavaScript(`window.desktop.command({ type: 'toggle' })`);
+    await win.webContents.executeJavaScript(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+    await writeFile('/tmp/leetanki-pinned-tabs.png', (await win.webContents.capturePage()).toPNG());
   }
   console.log(`DESKTOP_WORKSPACE_${workspacePhase.toUpperCase()}_OK`);
   win.close();

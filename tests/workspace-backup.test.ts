@@ -20,7 +20,7 @@ const payload: ExportPayload = { version: 1, exportedAt: '2026-10-29T00:00:00Z',
 async function fixture() {
   const id = randomUUID(), name = newRecordingFileName('video/webm');
   const path = recordingFilePath(name)!; await writeFile(path, media);
-  const workspace: WorkspaceBackup = { recordings: { [id]: { target: 'coding', attempt: 0, mimeType: 'video/webm', durationSeconds: 30, byteSize: media.length } }, workingCode: [{ problemSlug: 'two-sum', code: 'print(42)', updatedAt: payload.exportedAt }], desktop: restoreWorkspace({ appPath: '/notes', tabs: ['https://example.com'], ratio: 0.6 }) };
+  const workspace: WorkspaceBackup = { recordings: { [id]: { target: 'coding', attempt: 0, mimeType: 'video/webm', durationSeconds: 30, byteSize: media.length } }, workingCode: [{ problemSlug: 'two-sum', code: 'print(42)', updatedAt: payload.exportedAt }], desktop: restoreWorkspace({ appPath: '/notes', tabs: ['https://example.com'], pinnedTabs: [true], ratio: 0.6 }) };
   const blob = await new Response(await createBackupArchive(payload, { workspace, recordingFiles: [{ id, path, size: media.length }] })).blob();
   return { blob, workspace, name };
 }
