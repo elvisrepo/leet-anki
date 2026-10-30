@@ -8,6 +8,7 @@ import { normalizeTags } from './knowledge';
 import { MAX_PDF_BYTES, orderedStudyUnits, safeSourceUrl, youtubeId, youtubePlaylistId, type StudyKind, type StudyResource, type StudyUnit, type StudyAnnotation } from './study';
 import { validateBlocks } from './journal';
 import { googleStudySource, isGoogleStudyKind } from './google-study';
+import { placeMaterial } from './study-sequence';
 const resourceDto = (row: typeof studyResources.$inferSelect): StudyResource => ({ ...row, createdAt: row.createdAt.toISOString(), deletedAt: row.deletedAt?.toISOString() ?? null });
 const unitDto = (row: typeof studyUnits.$inferSelect): StudyUnit => ({ ...row, updatedAt: row.updatedAt.toISOString(), deletedAt: row.deletedAt?.toISOString() ?? null });
 export async function listStudyResources() { return (await db.select().from(studyResources).where(isNull(studyResources.deletedAt)).orderBy(asc(studyResources.topic), asc(studyResources.title))).map(resourceDto); }
@@ -21,7 +22,7 @@ export async function getStudyResumeTargets(limit?: number) {
     updatedAt: studyUnits.updatedAt,
     hasOpened: sql<boolean>`coalesce(${studyUnits.id} = ${studyResources.lastUnitId}, false)`.as('has_opened'),
   }).from(studyResources).innerJoin(studyUnits, eq(studyUnits.resourceId, studyResources.id))
-    .where(and(isNull(studyResources.deletedAt), isNull(studyUnits.deletedAt)))
+    .where(and(isNull(studyResources.deletedAt), isNull(studyUnits.deletedAt), ne(studyResources.kind, 'topic'), sql`not exists (select 1 from study_resources parent where parent.id = ${studyResources.topicId} and parent.deleted_at is not null)`))
     .orderBy(asc(studyUnits.resourceId), sql`case when ${studyUnits.id} = ${studyResources.lastUnitId} then 0 else 1 end`, asc(studyUnits.sortOrder), asc(studyUnits.id)).as('resume_targets');
   const query = db.select().from(targets).orderBy(desc(targets.updatedAt), asc(targets.resourceId));
   const rows = await (limit === undefined ? query : query.limit(Math.max(0, Math.floor(limit))));
@@ -139,6 +140,24 @@ export async function reorderStudyMaterial(id: string, direction: -1 | 1) {
 export async function completeStudyMaterial(id: string, completed: boolean) {
   if (typeof completed !== 'boolean') throw new Error('Invalid completion status');
   await withActiveStudyResource(id, async (tx) => { await tx.update(studyResources).set({ completed }).where(and(eq(studyResources.id, id), ne(studyResources.kind, 'topic'))); });
+}
+export async function placeStudyMaterial(input: { id: string; target: string; edge: 'before' | 'after'; expectedOrder: string[] }) {
+  if (!input || typeof input.id !== 'string' || typeof input.target !== 'string' || !['before', 'after'].includes(input.edge) || !Array.isArray(input.expectedOrder) || input.expectedOrder.length > 2000 || input.expectedOrder.some(id => typeof id !== 'string' || !id || id.length > 80) || new Set(input.expectedOrder).size !== input.expectedOrder.length) throw new Error('Invalid material order.');
+  await db.transaction(async tx => {
+    await tx.execute(sql`select pg_advisory_xact_lock(847216394)`);
+    const [item] = await tx.select({ id: studyResources.id, topicId: studyResources.topicId }).from(studyResources).where(and(eq(studyResources.id, input.id), ne(studyResources.kind, 'topic'), isNull(studyResources.deletedAt)));
+    if (!item) throw new Error('Material no longer exists.');
+    if (item.topicId) {
+      const [parent] = await tx.select({ id: studyResources.id }).from(studyResources).where(and(eq(studyResources.id, item.topicId), isNull(studyResources.deletedAt))).for('update');
+      if (!parent) throw new Error('Study topic no longer exists.');
+    }
+    const rows = await tx.select({ id: studyResources.id }).from(studyResources).where(and(item.topicId ? eq(studyResources.topicId, item.topicId) : isNull(studyResources.topicId), ne(studyResources.kind, 'topic'), isNull(studyResources.deletedAt))).orderBy(asc(studyResources.sortOrder), asc(studyResources.id)).for('update');
+    const order = rows.map(row => row.id);
+    if (JSON.stringify(order) !== JSON.stringify(input.expectedOrder)) throw new Error('Contents changed elsewhere. The list has been refreshed; drag again.');
+    const next = placeMaterial(order, input.id, input.target, input.edge);
+    if (next.every((id, index) => id === order[index])) return;
+    for (const [index, id] of next.entries()) await tx.update(studyResources).set({ sortOrder: index * 1024 }).where(eq(studyResources.id, id));
+  });
 }
 export async function saveStudyBlocks(id: string, input: { blocks: unknown; tags: string[] }, version?: string): Promise<string | null> {
   const valid = validateBlocks(input.blocks); if (!valid.ok) throw new Error(valid.error);

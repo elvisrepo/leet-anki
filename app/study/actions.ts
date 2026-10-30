@@ -11,6 +11,7 @@ import { pinWikiReferences } from '@/lib/knowledge-queries';
 import { flushKnowledgeIndex } from '@/lib/knowledge-index';
 import { validStudyAnnotationData, type StudyAnnotation } from '@/lib/study';
 import { assignStudyMaterial, reorderStudyMaterial, completeStudyMaterial } from '@/lib/study-queries';
+import { placeStudyMaterial } from '@/lib/study-queries';
 const failure = (error: unknown) => ({ ok: false as const, error: error instanceof Error ? error.message : 'Could not save. Try again.' });
 export async function studyDestinations() {
   if (process.env.APP_PASSCODE && (await cookies()).get('leet_anki_pass')?.value !== process.env.APP_PASSCODE) return { ok: false as const, error: 'Sign in to the workspace before sending a page to Study.' };
@@ -32,6 +33,10 @@ export async function addStudyTopic(input: { title: string; description: string 
 export async function updateStudyTopic(id: string, title: string, description: string) { try { if (typeof description !== 'string' || description.length > 4000) throw new Error('Use a description up to 4000 characters'); const current = await getStudyResource(id); if (current?.kind !== 'topic') throw new Error('Study topic no longer exists'); const result = await renameStudyResource(id, title, current.topic); if (!result.ok) throw new Error(result.error); await withActiveStudyResource(id, async (tx) => { await tx.update(studyResources).set({ description: description.trim() }).where(eq(studyResources.id, id)); }); revalidatePath('/study', 'layout'); return { ok: true as const, id }; } catch (error) { return failure(error); } }
 export async function moveMaterialToTopic(id: string, topicId: string | null) { try { await assignStudyMaterial(id, topicId); revalidatePath('/study', 'layout'); return { ok: true as const }; } catch (error) { return failure(error); } }
 export async function moveStudyMaterial(id: string, direction: -1 | 1) { try { await reorderStudyMaterial(id, direction); revalidatePath('/study', 'layout'); return { ok: true as const }; } catch (error) { return failure(error); } }
+export async function dropStudyMaterial(input: Parameters<typeof placeStudyMaterial>[0]) {
+  if (process.env.APP_PASSCODE && (await cookies()).get('leet_anki_pass')?.value !== process.env.APP_PASSCODE) return { ok: false as const, error: 'Sign in before reordering materials.' };
+  try { await placeStudyMaterial(input); revalidatePath('/study', 'layout'); return { ok: true as const }; } catch (error) { return failure(error); }
+}
 export async function setStudyMaterialCompleted(id: string, completed: boolean) { try { await completeStudyMaterial(id, completed); revalidatePath('/study', 'layout'); return { ok: true as const }; } catch (error) { return failure(error); } }
 export async function loadLatestStudyNote(id: string) { return getStudyUnit(id); }
 export async function saveStudyNote(input: { id: string; blocks: unknown; tags: string[]; version?: string }): Promise<import('@/lib/note-autosave').NoteSaveResult> {

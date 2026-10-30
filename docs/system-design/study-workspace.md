@@ -12,6 +12,16 @@ The desktop workspace contains the library, resizable Source and Notes panes, an
 
 Chapter selection changes the source position and notes together. Scrolling through a PDF does not switch the notes document. Note saves are debounced by 900 ms and serialized. Library navigation flushes note saves before moving away; failures keep the current chapter open for retry. The PDF viewer remains mounted across ordinary chapter changes. Reading-position saves are separate from block saves and do not reindex document bodies.
 
+## Material sequence and continuation
+
+The contents pane uses native drag handles to reorder active materials within a topic or Unfiled. Up/down buttons and Alt+Arrow up/down on a handle provide alternatives. Search disables dragging so hidden materials cannot make the target ambiguous. `placeStudyMaterial` validates the complete order captured at drag start inside the same transaction/advisory lock used by other material mutations. A stale order, cross-topic target, or trashed parent is rejected; stale clients refresh before another drag. Only existing `sort_order` metadata changes. Notes, source positions, and completion state are untouched; no migration is required, and existing backups already preserve the order.
+
+Topic library cards and the topic overview reuse `continueStudy`: resume the most recently opened unfinished material, otherwise start the first unfinished material in sequence; when all are complete, offer Revisit. The workspace shows the current material's place and a Next material action. Completing a material remains an explicit action.
+
+Continuation URLs carry `resume=1`. The server resolves the latest valid saved chapter and its PDF page or YouTube time on navigation instead of embedding potentially stale positions in client links. Explicit chapter/page/time links keep their existing precedence. Workspace Continue and Next use the existing navigation flush, saving pending shared notes, PDF annotations, and positions before leaving; save failures or recovery conflicts keep the current material open. Topic notebooks remain shared across the sequence.
+
+Validation covers pure ordering/continuation choices, transactional ordering and stale concurrent changes in a disposable database, and an isolated Electron check for drag persistence, saved-chapter continuation, and saving an edited shared notebook before Next.
+
 ## PDF integration
 
 The reader integrates **EmbedPDF 2.15.1**, an MIT-licensed viewer whose declared React compatibility includes the application's React version. Its PDFium engine, native annotation controls, search, selection, zoom, and virtualized viewer are reused rather than implemented in application code.

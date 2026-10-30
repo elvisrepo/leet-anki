@@ -634,6 +634,14 @@ async function captureSmokeTest() {
   closing = true; appView.webContents.close(); win.close();
 }
 async function smokeTest() {
+  if (process.env.LEETANKI_DESKTOP_SMOKE_ONLY === 'study-sequence') {
+    if (!process.env.KNOWLEDGE_ISOLATED_DB || !process.env.LEETANKI_STUDY_SEQUENCE_FIXTURE) throw new Error('Study sequence smoke requires an isolated database fixture.');
+    const fixture = JSON.parse(process.env.LEETANKI_STUDY_SEQUENCE_FIXTURE);
+    if (!['topicId', 'a', 'b', 'c', 'chapterId'].every(key => /^[a-f0-9-]{36}$/i.test(fixture[key]))) throw new Error('Invalid Study sequence fixture.');
+    const result = await (await import('./study-sequence-smoke.mjs')).studySequenceSmoke({ shell: win, appView, origin: appOrigin, fixture });
+    console.log(`DESKTOP_STUDY_SEQUENCE_SMOKE_OK ${JSON.stringify(result)}`);
+    closing = true; appView.webContents.close(); win.close(); return;
+  }
   if (process.env.LEETANKI_DESKTOP_SMOKE_ONLY === 'send-study') {
     const result = await (await import('./send-study-smoke.mjs')).sendStudySmoke({ shell: win, appView, origin: appOrigin, browser: tabs.get(active).view.webContents });
     console.log(`DESKTOP_SEND_STUDY_SMOKE_OK ${JSON.stringify(result)}`);
