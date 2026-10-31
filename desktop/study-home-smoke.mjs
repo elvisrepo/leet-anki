@@ -1,0 +1,35 @@
+import { writeFile } from 'node:fs/promises';
+export async function studyHomeSmoke({ shell, appView, origin, fixture }) {
+  shell.setMinimumSize(0, 0); shell.setSize(1440, 950); shell.show(); shell.focus(); const contents = appView.webContents;
+  const wait = async expression => { const end = Date.now() + 15000; while (Date.now() < end) { if (await contents.executeJavaScript(expression)) return; await new Promise(resolve => setTimeout(resolve, 100)); } throw new Error(`Study home did not settle: ${expression}`); };
+  const state = await shell.webContents.executeJavaScript('window.desktop.state()');
+  if (state.visible) await shell.webContents.executeJavaScript("window.desktop.command({ type: 'toggle' })");
+  await contents.loadURL(`${origin}/study`);
+  await wait("document.querySelectorAll('[data-study-topic]').length === 3 && document.querySelectorAll('[data-study-resume]').length === 2");
+  if (!await contents.executeJavaScript(`document.querySelector('[data-study-topic="${fixture.topic}"]').textContent.includes('3 note blocks · 3 cards')`)) throw new Error('Cards must use real aggregate metadata.');
+  if (!await contents.executeJavaScript(`document.querySelector('[data-study-resume="${fixture.video}"]').getAttribute('href').endsWith('?resume=1') && !!document.querySelector('a[href="/cards?view=study"]')`)) throw new Error('Resume and recall links must stay connected.');
+  await contents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+  await writeFile('/tmp/leetanki-study-home.png', (await contents.capturePage()).toPNG());
+  await contents.executeJavaScript(`document.querySelector('[data-study-topic="${fixture.topic}"] summary').click()`);
+  await contents.executeJavaScript(`Array.from(document.querySelectorAll('[data-study-topic="${fixture.topic}"] button')).find(button => button.textContent === 'Edit topic').click()`);
+  await wait("!!document.querySelector('dialog[open] #new-study-topic')");
+  await contents.executeJavaScript("document.querySelector('[aria-label=\"Close topic settings\"]').click()");
+  await contents.executeJavaScript("document.querySelector('[aria-label=\"Sort study topics\"]').value = 'title'; document.querySelector('[aria-label=\"Sort study topics\"]').dispatchEvent(new Event('change', { bubbles: true }))");
+  await wait("document.querySelectorAll('[data-study-topic] h3')[1]?.textContent === 'Kotlin Coroutines'");
+  await contents.executeJavaScript("document.querySelector('[aria-label=\"Search study topics and materials\"]').focus()"); contents.focus(); await contents.insertText('Unfiled article');
+  await wait("document.querySelectorAll('[data-study-topic]').length === 0 && document.querySelector('a h3')?.textContent === 'Unfiled article'");
+  await contents.executeJavaScript("document.querySelector('[aria-label=\"Search study topics and materials\"]').select()");
+  await contents.sendInputEvent({ type: 'keyDown', keyCode: 'Backspace' }); await contents.sendInputEvent({ type: 'keyUp', keyCode: 'Backspace' });
+  await wait("document.querySelectorAll('[data-study-topic]').length === 3");
+  await contents.executeJavaScript("Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'File them →').click()");
+  await wait("!!document.querySelector('[aria-label=\"Topic for Unfiled article\"]')");
+  await contents.executeJavaScript(`(() => { const select = document.querySelector('[aria-label="Topic for Unfiled article"]'); select.value = '${fixture.destination}'; select.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await wait("document.body.textContent.includes('1 material is not in a topic yet') && !document.querySelector('[aria-label=\"Topic for Unfiled article\"]')");
+  await contents.executeJavaScript("Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Close').click(); window.scrollTo(0, 0)");
+  shell.setSize(480, 950);
+  await wait("window.innerWidth <= 480");
+  await contents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+  if (!await contents.executeJavaScript("document.documentElement.scrollWidth <= window.innerWidth + 1")) throw new Error('Study home must fit the narrow viewport.');
+  await writeFile('/tmp/leetanki-study-home-mobile.png', (await contents.capturePage()).toPNG());
+  return { continueLinks: true, aggregateCounts: true, editTopic: true, search: true, sorting: true, inboxFiling: true, mobile: true };
+}

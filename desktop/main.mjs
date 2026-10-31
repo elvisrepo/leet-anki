@@ -634,6 +634,14 @@ async function captureSmokeTest() {
   closing = true; appView.webContents.close(); win.close();
 }
 async function smokeTest() {
+  if (process.env.LEETANKI_DESKTOP_SMOKE_ONLY === 'study-home') {
+    const fixture = JSON.parse(process.env.LEETANKI_STUDY_HOME_FIXTURE || '{}');
+    if (!process.env.KNOWLEDGE_ISOLATED_DB || !['topic', 'video', 'destination'].every(key => /^[a-f0-9-]{36}$/i.test(fixture[key] || ''))) throw new Error('Study home smoke requires an isolated fixture.');
+    const result = await (await import('./study-home-smoke.mjs')).studyHomeSmoke({ shell: win, appView, origin: appOrigin, fixture });
+    console.log(`DESKTOP_STUDY_HOME_SMOKE_OK ${JSON.stringify(result)}`);
+    closing = true; appView.webContents.close(); win.close(); return;
+  }
+
   if (process.env.LEETANKI_DESKTOP_SMOKE_ONLY === 'rich-text-media') {
     const fixture = process.env.LEETANKI_RICH_TEXT_MEDIA_FIXTURE;
     if (!process.env.KNOWLEDGE_ISOLATED_DB || !/^[a-f0-9-]{36}$/i.test(fixture || '')) throw new Error('Rich text smoke requires an isolated fixture.');
