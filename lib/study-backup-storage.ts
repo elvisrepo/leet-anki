@@ -1,3 +1,4 @@
+import { remapNotebookAssets } from './notebook-assets';
 import { db } from './db/client';
 import { studyResources, studyUnits, studyAnnotations } from './db/schema';
 import { studyPdfBase64, saveStudyPdf, deleteStudyFile } from './study-storage';
@@ -33,7 +34,7 @@ export async function restoreStudy(tx: Transaction, input: Awaited<ReturnType<ty
   const previous = await tx.select({ name: studyResources.fileName }).from(studyResources);
   await tx.delete(studyResources);
   for (const resource of [...input.resources].sort((a, b) => Number(b.kind === 'topic') - Number(a.kind === 'topic'))) await tx.insert(studyResources).values({ ...resource, deletedAt: resource.deletedAt ? new Date(resource.deletedAt) : null, createdAt: new Date(resource.createdAt) });
-  for (const unit of input.units) await tx.insert(studyUnits).values({ ...unit, deletedAt: unit.deletedAt ? new Date(unit.deletedAt) : null, noteRevision: unit.noteRevision ?? 0, blocks: unit.blocks.map((block) => block.type === 'image' ? { ...block, assetId: assets.get(block.assetId) ?? block.assetId } : block), updatedAt: new Date(unit.updatedAt) });
+  for (const unit of input.units) await tx.insert(studyUnits).values({ ...unit, deletedAt: unit.deletedAt ? new Date(unit.deletedAt) : null, noteRevision: unit.noteRevision ?? 0, blocks: unit.blocks.map(block => remapNotebookAssets(block, assets)), updatedAt: new Date(unit.updatedAt) });
   for (const annotation of input.annotations) await tx.insert(studyAnnotations).values({ ...annotation, createdAt: new Date(annotation.createdAt) });
   return previous.flatMap((row) => row.name ?? []);
 }

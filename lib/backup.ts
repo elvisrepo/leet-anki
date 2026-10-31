@@ -1,3 +1,4 @@
+import { notebookAssetIds } from './notebook-assets';
 import { recallAssetReferences } from './recall-assets';
 import { recallBackupSchema, type RecallBackup } from './recall';
 import { mistakeBackupRow, type MistakeBackup } from './mistakes';
@@ -363,14 +364,7 @@ export function validateExport(input: unknown, options?: { studyPdfSizes: Record
           push(`journalEntries[${i}].blocks: ${blocks.error}`);
           return;
         }
-        for (const block of blocks.blocks) {
-          if (
-            block.type === 'image' &&
-            (!isRecord(input.journalAssets) || !isRecord(input.journalAssets[String(block.assetId)]))
-          ) {
-            push(`journalEntries[${i}] references missing image asset ${block.assetId}`);
-          }
-        }
+        for (const id of notebookAssetIds(blocks.blocks)) if (!isRecord(input.journalAssets) || !isRecord(input.journalAssets[String(id)])) push(`journalEntries[${i}] references missing image asset ${id}`);
       });
     }
   }
@@ -383,11 +377,7 @@ export function validateExport(input: unknown, options?: { studyPdfSizes: Record
       if (!isIsoTimestamp(row.updatedAt)) push(`solutionNotes[${i}] needs an updatedAt timestamp`);
       const blocks = validateBlocks(row.blocks);
       if (!blocks.ok) return push(`solutionNotes[${i}].blocks: ${blocks.error}`);
-      for (const block of blocks.blocks) {
-        if (block.type === 'image' && (!isRecord(input.journalAssets) || !isRecord(input.journalAssets[String(block.assetId)]))) {
-          push(`solutionNotes[${i}] references missing image asset ${block.assetId}`);
-        }
-      }
+      for (const id of notebookAssetIds(blocks.blocks)) if (!isRecord(input.journalAssets) || !isRecord(input.journalAssets[String(id)])) push(`solutionNotes[${i}] references missing image asset ${id}`);
     });
   }
 
@@ -415,7 +405,7 @@ export function validateExport(input: unknown, options?: { studyPdfSizes: Record
         if (row.pinned !== undefined && typeof row.pinned !== 'boolean') push(`knowledgeNotes[${i}] has an invalid pin`);
         const blocks = validateBlocks(row.blocks);
         if (!blocks.ok) return push(`knowledgeNotes[${i}].blocks: ${blocks.error}`);
-        for (const block of blocks.blocks) if (block.type === 'image' && (!isRecord(input.journalAssets) || !isRecord(input.journalAssets[String(block.assetId)]))) push(`knowledgeNotes[${i}] references missing image asset ${block.assetId}`);
+        for (const id of notebookAssetIds(blocks.blocks)) if (!isRecord(input.journalAssets) || !isRecord(input.journalAssets[String(id)])) push(`knowledgeNotes[${i}] references missing image asset ${id}`);
       });
     }
   }

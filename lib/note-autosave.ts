@@ -1,3 +1,4 @@
+import { hasPendingRichTextUploads, waitForRichTextUploads } from './pending-rich-text-uploads';
 import { createStore, get, set, update } from 'idb-keyval';
 import type { KnowledgeNote } from './knowledge-queries';
 import type { JournalBlock } from './journal';
@@ -137,6 +138,7 @@ export class DocumentAutosave<T extends DraftDocument> {
     await update<DocumentDraft<T> | undefined>(this.key, (current) => current?.token === token ? undefined : current, drafts());
   }
   async flush(explicit = true): Promise<NoteSaveResult> {
+    if (hasPendingRichTextUploads() && !await waitForRichTextUploads()) return { ok: false, error: 'An image upload failed. Add the image again or save without it.' };
     if (this.conflict) return { ok: false, conflict: true, error: this.state.error ?? 'Resolve the conflicting note before saving.' };
     if (this.held && !explicit) return { ok: true };
     this.held = false;

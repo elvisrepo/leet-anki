@@ -1,4 +1,5 @@
 'use client';
+import { waitForRichTextUploads } from '@/lib/pending-rich-text-uploads';
 
 import { useEffect, useRef, useState } from 'react';
 import { pullActivityDraft, searchProblemsForLink, uploadJournalAsset } from '@/app/actions';
@@ -62,14 +63,15 @@ export function JournalEditor({
   const edit = (id: string) => { setEditingIds((before) => new Set(before).add(id)); setFocusedId(id); setFocusIntent({ id, edit: true }); };
   const addBlock = (block: JournalBlock) => { actions.addBlock(block); edit(block.id); };
   const insert = (anchorId: string, position: 'before' | 'after', block: JournalBlock, discovered: ProblemCard[] = []) => {
-    if (!actions.insertBlock(anchorId, position, block)) { setNotice('Could not insert the block. Check the block limit or resolve any save conflict.'); return; }
+    if (!actions.insertBlock(anchorId, position, block)) { setNotice('Could not insert the block. Check the block limit or resolve any save conflict.'); return false; }
     if (discovered.length) actions.discoverCards(discovered);
-    setNotice(null); edit(block.id);
+    setNotice(null); edit(block.id); return true;
   };
   const finish = async (id: string, advance: boolean) => {
     if (committing.current) return;
     committing.current = true; setCommittingId(id); setNotice(null);
     try {
+      if (!await waitForRichTextUploads()) { setNotice('An image upload failed. Your block stays open; add the image again or finish without it.'); return; }
       if (onCommit && !await onCommit()) { setNotice('Could not save. Your block stays open; resolve the save error and try again.'); return; }
       if (!alive.current) return;
       setEditingIds((before) => { const next = new Set(before); next.delete(id); return next; });
@@ -201,6 +203,7 @@ export function JournalEditor({
       className="space-y-5"
       onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocusedId(null); }}
       onPaste={(e) => {
+        if (e.defaultPrevented) return;
         const files = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith('image/'));
         if (files.length > 0) {
           e.preventDefault();
@@ -248,7 +251,7 @@ export function JournalEditor({
 
       <div className="flex flex-wrap items-center gap-2 border-t border-panel-border pt-4">
         <button type="button" className={addBarClass} onClick={() => addBlock(newTextBlock())}>
-          + Text
+          + Rich text
         </button>
         <button
           type="button"

@@ -1,3 +1,4 @@
+import { notebookAssetIds } from './notebook-assets';
 import { googleStudySource, isGoogleStudyKind } from './google-study';
 import { MAX_PDF_BYTES, orderedStudyUnits, safeSourceUrl, validStudyAnnotationData, type StudyBackup } from './study';
 import { validateBlocks } from './journal';
@@ -52,7 +53,7 @@ export function validateStudyBackup(input: unknown, imageAssets: unknown, pdfSiz
     if (row.sourceUrl !== null && (typeof row.sourceUrl !== 'string' || !safeSourceUrl(row.sourceUrl))) fail('invalid lesson URL');
     if (!Array.isArray(row.tags) || row.tags.length > 30 || row.tags.some((tag) => typeof tag !== 'string' || tag.length > 50)) fail('invalid note tags');
     if (resource && isGoogleStudyKind(String(resource.kind)) && row.sourceUrl !== null && (typeof row.sourceUrl !== 'string' || googleStudySource(row.sourceUrl)?.kind !== resource.kind)) fail('invalid Google section URL');
-    const valid = validateBlocks(row.blocks); if (!valid.ok) fail(valid.error); else for (const block of valid.blocks) if (block.type === 'image' && (!record(imageAssets) || !record(imageAssets[String(block.assetId)]))) fail('notes reference a missing image asset');
+    const valid = validateBlocks(row.blocks); if (!valid.ok) fail(valid.error); else for (const id of notebookAssetIds(valid.blocks)) if (!record(imageAssets) || !record(imageAssets[String(id)])) fail('notes reference a missing image asset');
   }
   for (const row of units.values()) if (row.parentId !== null && (!units.has(String(row.parentId)) || units.get(String(row.parentId))?.resourceId !== row.resourceId)) fail('invalid chapter parent');
   for (const row of units.values()) if (!row.deletedAt && row.parentId !== null && units.get(String(row.parentId))?.deletedAt) fail('active chapter has a trashed parent');

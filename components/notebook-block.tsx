@@ -4,17 +4,17 @@ import { ExcalidrawCanvas } from './excalidraw-canvas';
 import { JournalBlockInsert } from './journal-block-insert';
 import { BlockBody } from './journal-reader';
 import { PythonRunPanel } from './python-run-panel';
-import { CODE_LANGUAGES, MAX_BLOCK_TITLE_CHARS, type JournalBlock } from '@/lib/journal';
+import { CODE_LANGUAGES, newCodeBlock, newBoardBlock, MAX_BLOCK_TITLE_CHARS, type JournalBlock } from '@/lib/journal';
 import type { ProblemCard } from '@/lib/queries';
 import type { JournalEditorActions } from './journal-editor';
-const JournalRichText = dynamic(() => import('./journal-rich-text').then((m) => m.JournalRichText), { ssr: false, loading: () => <p className="p-3 text-xs text-muted">Loading text editor…</p> });
+const JournalRichText = dynamic(() => import('./journal-rich-text').then((m) => m.JournalRichText), { ssr: false, loading: () => <p className="p-3 text-xs text-muted">Loading rich text editor…</p> });
 const CodeEditor = dynamic(() => import('./notebook-code-editor').then((m) => m.NotebookCodeEditor), { ssr: false, loading: () => <p className="p-3 text-xs text-muted">Loading code editor…</p> });
-const labels = { text: 'Text', code: 'Code', board: 'Drawing', image: 'Image', embed: 'Video', problem: 'Problem' };
+const labels = { text: 'Rich text', code: 'Code', board: 'Drawing', image: 'Image', embed: 'Video', problem: 'Problem' };
 const control = 'rounded px-1.5 py-0.5 text-[11px] text-muted hover:bg-white/10 hover:text-white disabled:opacity-30';
 const interactive = 'a,button,input,textarea,select,iframe,summary';
 export function NotebookBlock({ block, index, total, cards, actions, editing, focused, saving, onEdit, onFinish, onFocus, onAdvance, onInsert }: {
   block: JournalBlock; index: number; total: number; cards: Record<number, ProblemCard>; actions: JournalEditorActions;
-  onInsert: (position: 'before' | 'after', block: JournalBlock, cards?: ProblemCard[]) => void;
+  onInsert: (position: 'before' | 'after', block: JournalBlock, cards?: ProblemCard[]) => boolean;
   editing: boolean; focused: boolean; saving: boolean; onEdit: () => void; onFinish: () => void; onFocus: () => void; onAdvance: () => void;
 }) {
   return <section data-journal-block-id={block.id} data-selected={focused ? 'true' : undefined} data-block-mode={editing ? 'edit' : 'preview'} tabIndex={0} aria-label={`Block ${index + 1}: ${block.title || labels[block.type]}`} aria-busy={saving} onFocusCapture={onFocus}
@@ -29,7 +29,7 @@ export function NotebookBlock({ block, index, total, cards, actions, editing, fo
       {block.type === 'text' && !block.text.trim() || block.type === 'code' && !block.code.trim() ? <p className="text-xs text-muted">Empty {labels[block.type].toLowerCase()} block · double-click or press Enter to edit.</p> : <BlockBody block={block} cards={cards} />}
       {block.type === 'board' && <div aria-hidden="true" className="absolute inset-0" />}
     </div> : <div>
-      {block.type === 'text' && <JournalRichText value={block.text} autoFocus={focused} onChange={(text) => actions.updateBlock(block.id, (before) => ({ ...before, text }) as JournalBlock)} />}
+      {block.type === 'text' && <JournalRichText onInsertBlock={kind => onInsert('after', kind === 'code' ? newCodeBlock() : newBoardBlock())} value={block.text} autoFocus={focused} onChange={(text) => actions.updateBlock(block.id, (before) => ({ ...before, text }) as JournalBlock)} />}
       {block.type === 'code' && <PythonRunPanel code={block.code}>{({ runControl, output }) => <CodeEditor
         value={block.code} language={block.language} focused={focused}
         onChange={(code) => actions.updateBlock(block.id, (before) => ({ ...before, code }) as JournalBlock)}

@@ -7,7 +7,7 @@ import { MAX_IMAGE_BYTES, newBoardBlock, newCodeBlock, newEmbedBlock, newImageBl
 import type { ProblemCard } from '@/lib/queries';
 
 const choices = [
-  { type: 'code', label: 'Code' }, { type: 'text', label: 'Text' }, { type: 'board', label: 'Drawing' },
+  { type: 'code', label: 'Code' }, { type: 'text', label: 'Rich text' }, { type: 'board', label: 'Drawing' },
   { type: 'image', label: 'Image' }, { type: 'problem', label: 'Problem' }, { type: 'embed', label: 'Video' },
 ] as const;
 type Choice = typeof choices[number]['type'];

@@ -1,4 +1,5 @@
 'use client';
+import { hasPendingRichTextUploads } from '@/lib/pending-rich-text-uploads';
 import { useEffect, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { deleteRecallCard, editRecallCard, loadRecallCards } from '@/app/recall/actions';
@@ -47,7 +48,7 @@ function EditCard({ card, onDone }: { card: RecallCard; onDone: () => void }) {
   const [deck, setDeck] = useState(card.deck), [tags, setTags] = useState(card.tags.join(', '));
   const [question, setQuestion] = useState(card.presentation.format === 'plain' ? plainToMarkdown(card.question) : card.question), [answer, setAnswer] = useState(card.presentation.format === 'plain' ? plainToMarkdown(card.answer) : card.answer), [error, setError] = useState('');
   const [pending, start] = useTransition();
-  return <form className="space-y-2" onKeyDown={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); start(async () => { try { const result = await editRecallCard({ id: card.id, version: card.version, question, answer, suspended: card.suspended, presentation: { format: 'markdown', cloze }, deck, tags: tagsFromText(tags) }); if (result.ok) onDone(); else setError(result.error); } catch { setError('Could not save. Your text is retained.'); } }); }}>
+  return <form className="space-y-2" onKeyDown={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); if (hasPendingRichTextUploads()) { setError('Wait for image uploads to finish before saving.'); return; } start(async () => { try { const result = await editRecallCard({ id: card.id, version: card.version, question, answer, suspended: card.suspended, presentation: { format: 'markdown', cloze }, deck, tags: tagsFromText(tags) }); if (result.ok) onDone(); else setError(result.error); } catch { setError('Could not save. Your text is retained.'); } }); }}>
     <RecallDeckFields deck={deck} tags={tags} onDeck={setDeck} onTags={setTags} />
     {cloze && <p className="text-xs text-muted">Cloze c{cloze}. Keep its matching marker. Other cards from this text are edited separately.</p>}
     <label className="block text-xs text-muted">Review mode <select aria-label="Edit card review mode" value={cloze ?? ''} onChange={(e) => setCloze(e.target.value ? Number(e.target.value) : null)} className="rounded border border-panel-border bg-background p-2"><option value="">Basic</option>{[...new Set([...clozeNumbers(question), ...(cloze ? [cloze] : [])])].map((n) => <option key={n} value={n}>Cloze c{n}</option>)}</select></label>

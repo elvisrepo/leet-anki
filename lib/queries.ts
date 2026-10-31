@@ -1,3 +1,4 @@
+import { notebookAssetIds, remapNotebookAssets } from './notebook-assets';
 import { exportRecall, restoreRecall } from './recall-storage';
 import { exportMistakes, restoreMistakes } from './mistake-storage';
 import { exportBehavioral, restoreBehavioral } from './behavioral/backup-storage';
@@ -880,11 +881,7 @@ export async function applyImportPayload(payload: ExportPayload, studyPdfSources
         assetIdMap.set(Number(oldId), row.id);
       }
       for (const entry of payload.journalEntries ?? []) {
-        const blocks = entry.blocks.map((block) =>
-          block.type === 'image'
-            ? { ...block, assetId: assetIdMap.get(block.assetId) ?? block.assetId }
-            : block,
-        );
+        const blocks = entry.blocks.map(block => remapNotebookAssets(block, assetIdMap));
         await tx.insert(journalEntries).values({
           ...(entry.id !== undefined ? { id: entry.id } : {}),
           entryDate: entry.entryDate,
@@ -899,13 +896,12 @@ export async function applyImportPayload(payload: ExportPayload, studyPdfSources
       for (const note of payload.solutionNotes ?? []) {
         const problemId = idBySlug.get(note.problemSlug);
         if (!problemId) { skipped.add(note.problemSlug); continue; }
-        const blocks = note.blocks.map((block) => block.type === 'image'
-          ? { ...block, assetId: assetIdMap.get(block.assetId) ?? block.assetId } : block);
+        const blocks = note.blocks.map(block => remapNotebookAssets(block, assetIdMap));
         await tx.insert(problemSolutionNotes).values({ problemId, blocks, updatedAt: new Date(note.updatedAt) });
         solutionCount++;
       }
       for (const note of payload.knowledgeNotes ?? []) {
-        const blocks = note.blocks.map((block) => block.type === 'image' ? { ...block, assetId: assetIdMap.get(block.assetId) ?? block.assetId } : block);
+        const blocks = note.blocks.map(block => remapNotebookAssets(block, assetIdMap));
         const { pinned, deletedAt, ...metadata } = note;
         await tx.insert(knowledgeNotes).values({ ...metadata, deletedAt: deletedAt ? new Date(deletedAt) : null, blocks, createdAt: new Date(note.createdAt), updatedAt: new Date(note.updatedAt) });
         if (pinned) await tx.insert(knowledgeNotePins).values({ noteId: note.id });
@@ -1408,7 +1404,7 @@ async function writeJournalEntry(id: number, input: JournalSnapshot, version?: s
     .returning({ version: journalEntryVersion });
   if (!rows.length) return null;
   if (existing) {
-    const before = imageAssetIds(existing.blocks), after = imageAssetIds(input.blocks);
+    const before = notebookAssetIds(existing.blocks), after = notebookAssetIds(input.blocks);
     if ([...before].some((assetId) => !after.has(assetId))) await deleteOrphanJournalAssets();
   }
   await flushKnowledgeIndex();
@@ -1505,13 +1501,6 @@ export async function deleteJournalEntry(id: number): Promise<void> {
   await flushKnowledgeIndex();
 }
 
-function imageAssetIds(blocks: JournalBlock[]): Set<number> {
-  const ids = new Set<number>();
-  for (const block of blocks) {
-    if (block.type === 'image') ids.add(block.assetId);
-  }
-  return ids;
-}
 
 /**
  * Collect unreferenced images only after a 24-hour upload grace period.
@@ -1527,21 +1516,19 @@ export async function deleteOrphanJournalAssets(): Promise<number> {
       select 1
       from journal_entries
       cross join lateral jsonb_array_elements(journal_entries.blocks) as b
-      where b->>'type' = 'image'
-        and (b->>'assetId')::int = journal_assets.id
+      where (b->>'type' = 'image' and (b->>'assetId')::int = journal_assets.id) or (b->>'type' = 'text' and b->>'text' ~ ('/api/assets/' || journal_assets.id::text || '([^0-9]|$)'))
     ) and not exists (
       select 1 from problem_solution_notes
       cross join lateral jsonb_array_elements(problem_solution_notes.blocks) as b
-      where b->>'type' = 'image'
-        and (b->>'assetId')::int = journal_assets.id
+      where (b->>'type' = 'image' and (b->>'assetId')::int = journal_assets.id) or (b->>'type' = 'text' and b->>'text' ~ ('/api/assets/' || journal_assets.id::text || '([^0-9]|$)'))
     ) and not exists (
       select 1 from knowledge_notes
       cross join lateral jsonb_array_elements(knowledge_notes.blocks) as b
-      where b->>'type' = 'image' and (b->>'assetId')::int = journal_assets.id
+      where (b->>'type' = 'image' and (b->>'assetId')::int = journal_assets.id) or (b->>'type' = 'text' and b->>'text' ~ ('/api/assets/' || journal_assets.id::text || '([^0-9]|$)'))
     ) and not exists (
       select 1 from behavioral_attempts cross join lateral jsonb_array_elements(coalesce(behavioral_attempts.story_snapshot->'blocks', '[]'::jsonb)) as b
-      where b->>'type' = 'image' and (b->>'assetId')::int = journal_assets.id
-    ) and not exists (select 1 from study_units cross join lateral jsonb_array_elements(study_units.blocks) as b where b->>'type' = 'image' and (b->>'assetId')::int = journal_assets.id)
+      where (b->>'type' = 'image' and (b->>'assetId')::int = journal_assets.id) or (b->>'type' = 'text' and b->>'text' ~ ('/api/assets/' || journal_assets.id::text || '([^0-9]|$)'))
+    ) and not exists (select 1 from study_units cross join lateral jsonb_array_elements(study_units.blocks) as b where (b->>'type' = 'image' and (b->>'assetId')::int = journal_assets.id) or (b->>'type' = 'text' and b->>'text' ~ ('/api/assets/' || journal_assets.id::text || '([^0-9]|$)')))
     and not exists (
       select 1 from recall_cards
       where (question || E'\n' || answer) ~ ('/api/assets/' || journal_assets.id::text || '([^0-9]|$)')

@@ -1,3 +1,4 @@
+import { notebookAssetIds } from '../notebook-assets';
 import { LEVELS, QUESTIONS, validFocus, validReview, MAX_BEHAVIORAL_SECONDS, MAX_BEHAVIORAL_AUDIO_BYTES, type SelfReview, type StorySnapshot } from './catalog';
 import { validateBlocks } from '../journal';
 import { isSupportedAudioMime } from '../recording';
@@ -34,7 +35,7 @@ export function validateBehavioralBackup(value: unknown, notes: unknown, assets:
       if (!object(s) || !id(s.id) || !text(s.title, 200) || !Array.isArray(s.tags) || s.tags.length > 30 || s.tags.some((t) => !text(t, 50)) || !(s.version === null || typeof s.version === 'string' && /^[a-f0-9]{32}$/.test(s.version))) { errors.push('behavioral contains an invalid story snapshot'); continue; }
       const blocks = validateBlocks(s.blocks);
       if (!blocks.ok) { errors.push('behavioral contains invalid snapshot blocks'); continue; }
-      for (const block of blocks.blocks) if (block.type === 'image' && (!object(assets) || !object(assets[String(block.assetId)]))) errors.push('behavioral snapshot references a missing image asset');
+      for (const id of notebookAssetIds(blocks.blocks)) if (!object(assets) || !object(assets[String(id)])) errors.push('behavioral snapshot references a missing image asset');
     }
   }
   return errors;

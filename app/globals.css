@@ -591,3 +591,5 @@ details[data-notebook-section][open] > summary { margin-bottom: .6rem; }
 .journal-prose li[data-type='taskItem'] > label > input { accent-color: #8b7cf7; margin-right: .45rem; }
 .journal-prose .selectedCell { background: rgba(139,124,247,.14); }
 .journal-prose td p, .journal-prose th p { margin: .15rem 0; }
+
+[data-journal-block-id] img { max-width: 100%; height: auto; }

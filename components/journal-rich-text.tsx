@@ -1,6 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useRichTextImages } from './use-rich-text-images';
+import { RichImagePlaceholders } from '@/lib/rich-text-image-placeholders';
+import { richTextSlash, type RichBlockKind } from '@/lib/rich-text-slash';
 import { useRouter } from 'next/navigation';
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
@@ -19,7 +22,6 @@ import { isMissingDocumentLink, MISSING_DOCUMENT_LABEL } from '@/lib/document-li
 import { cn } from '@/lib/cn';
 import { wikiSuggestion } from '@/lib/wiki-suggestion';
 import { useKnowledge, notifyKnowledgeChanged } from './knowledge-context';
-import { uploadJournalAsset } from '@/app/actions';
 import dynamic from 'next/dynamic';
 const RecallContent = dynamic(() => import('./recall/content').then((m) => m.RecallContent));
 import { KnowledgeMarkdown } from './knowledge-markdown';
@@ -38,6 +40,7 @@ const EXTENSIONS = [
     },
   }),
   Placeholder.configure({ placeholder: PLACEHOLDER }),
+  RichImagePlaceholders,
   Image.configure({ allowBase64: false, inline: true }),
   TableKit.configure({ table: false }),
   NotebookTable,
@@ -97,9 +100,7 @@ function ToolbarButton({
   );
 }
 
-function Toolbar({ editor, recallTools = false }: { editor: Editor; recallTools?: boolean }) {
-  const [uploading, setUploading] = useState(false), [imageError, setImageError] = useState('');
-  const imageInput = useRef<HTMLInputElement>(null);
+function Toolbar({ editor, recallTools = false, onImage, uploading }: { editor: Editor; recallTools?: boolean; onImage: () => void; uploading: boolean }) {
   const [tableTools, setTableTools] = useState(false);
   const [tableSize, setTableSize] = useState({ rows: 3, cols: 3 });
   const [sectionEditor, setSectionEditor] = useState<{ title: string; rename: boolean } | null>(null);
@@ -220,15 +221,8 @@ function Toolbar({ editor, recallTools = false }: { editor: Editor; recallTools?
           editor.chain().focus().insertContent({ type: 'text', text: `{{c${Math.min(number, 99)}::${text || 'answer'}}}` }).run();
         }} />
         <ToolbarButton label="Math" title="Insert LaTeX formula" onClick={() => { const text = prompt('LaTeX formula (without dollar signs)', 'O(n \\log n)'); if (text) editor.chain().focus().insertContent({ type: 'text', text: `$${text}$` }).run(); }} />
-        <ToolbarButton label={uploading ? 'Uploading…' : 'Image'} title="Upload card image (up to 5 MB)" onClick={() => { if (!uploading) imageInput.current?.click(); }} />
-        <input ref={imageInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" className="hidden" aria-label="Upload card image" onChange={async (event) => {
-          const file = event.target.files?.[0]; event.target.value = ''; if (!file || uploading) return;
-          setUploading(true); setImageError('');
-          try { const data = new FormData(); data.set('file', file); const result = await uploadJournalAsset(data); if (result.ok) editor.chain().focus().setImage({ src: `/api/assets/${result.assetId}`, alt: file.name }).run(); else setImageError(result.error); }
-          catch { setImageError('Image upload failed. Try again.'); } finally { setUploading(false); }
-        }} />
-        {imageError && <span role="alert" className="text-rose-300">{imageError}</span>}
       </>}
+      <ToolbarButton label={uploading ? 'Uploading…' : 'Image'} title="Upload inline image" onClick={onImage} />
       <ToolbarButton
         label="Clear"
         title="Clear formatting"
@@ -291,16 +285,20 @@ export function JournalRichText({
   value,
   onChange,
   autoFocus = false,
+  onInsertBlock,
   recallTools = false,
-  label = 'Text block',
+  label = 'Rich text block',
 }: {
   value: string;
   onChange: (value: string) => void;
   autoFocus?: boolean;
+  onInsertBlock?: (kind: RichBlockKind) => boolean;
   recallTools?: boolean;
   label?: string;
 }) {
   const router = useRouter();
+  const imageInput = useRef<HTMLInputElement>(null);
+  const uploadRef = useRef<(files: File[], position?: number) => void>(() => {});
   const [linkError, setLinkError] = useState('');
   const [mode, setMode] = useState<'write' | 'markdown' | 'preview'>('write');
   const { documents, cursor: knowledgeCursor } = useKnowledge();
@@ -314,11 +312,21 @@ export function JournalRichText({
   }, [onChange]);
 
   const editor = useEditor({
-    extensions: [...EXTENSIONS, wikiSuggestion(notifyKnowledgeChanged, setLinkError)],
+    extensions: [...EXTENSIONS, ...(onInsertBlock ? [richTextSlash()] : []), wikiSuggestion(notifyKnowledgeChanged, setLinkError)],
     content: value,
     immediatelyRender: false,
     autofocus: autoFocus ? 'end' : false,
     editorProps: {
+      handlePaste: (_view, event) => {
+        const files = Array.from(event.clipboardData?.files ?? []).filter(file => file.type.startsWith('image/'));
+        if (!files.length) return false;
+        event.preventDefault(); event.stopPropagation(); uploadRef.current(files); return true;
+      },
+      handleDrop: (view, event) => {
+        const files = Array.from(event.dataTransfer?.files ?? []).filter(file => file.type.startsWith('image/'));
+        if (!files.length) return false;
+        event.preventDefault(); event.stopPropagation(); uploadRef.current(files, view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos); return true;
+      },
       handleClick: (_view, _position, event) => {
         if (!event.ctrlKey && !event.metaKey) return false;
         const anchor = event.target instanceof Element ? event.target.closest('a[href]') : null;
@@ -339,6 +347,11 @@ export function JournalRichText({
   });
 
   useEffect(() => {
+    if (editor && onInsertBlock) editor.commands.setRichBlockHandlers(onInsertBlock, () => imageInput.current?.click());
+  }, [editor, onInsertBlock]);
+  const images = useRichTextImages(editor, () => { if (editor) onChangeRef.current(markdownOf(editor)); });
+  useEffect(() => { uploadRef.current = images.upload; });
+  useEffect(() => {
     if (editor && autoFocus && !editor.isFocused) editor.commands.focus();
   }, [editor, autoFocus]);
 
@@ -347,6 +360,7 @@ export function JournalRichText({
   }, [editor, documents, catalogReady]);
 
   const switchMode = (next: typeof mode) => {
+    if (images.pending) return;
     if (mode !== 'write' && next === 'write') editor?.commands.setContent(value, { emitUpdate: false });
     setMode(next);
   };
@@ -354,12 +368,15 @@ export function JournalRichText({
   return (
     <div data-testid="journal-rich-text" className="overflow-hidden rounded-lg border border-panel-border bg-[#0b0d12] focus-within:border-accent">
       <div className="flex flex-wrap items-center gap-1 border-b border-panel-border px-2 py-1 text-[11px]">
-        {(['write', 'markdown', 'preview'] as const).map((item) => <button key={item} type="button" aria-pressed={mode === item} onClick={() => switchMode(item)} className={cn('cursor-pointer rounded px-2 py-1 capitalize', mode === item ? 'bg-accent/15 text-accent' : 'text-muted hover:text-white')}>{item}</button>)}
-        <span className="ml-auto text-muted">{recallTools ? 'Markdown · $math$ · {{c1::cloze}}' : '[[link a note]]'}</span>
+        {(['write', 'markdown', 'preview'] as const).map((item) => <button key={item} type="button" aria-pressed={mode === item} disabled={images.pending > 0} onClick={() => switchMode(item)} className={cn('cursor-pointer rounded px-2 py-1 capitalize', mode === item ? 'bg-accent/15 text-accent' : 'text-muted hover:text-white')}>{item}</button>)}
+        <span className="ml-auto text-muted">{recallTools ? 'Markdown · $math$ · {{c1::cloze}}' : onInsertBlock ? '/ insert · [[link a note]]' : '[[link a note]]'}</span>
       </div>
+      <input ref={imageInput} type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif,image/avif" aria-label="Choose inline images" className="hidden" onChange={event => { const files = Array.from(event.target.files ?? []); event.target.value = ''; if (files.length) images.upload(files); }} />
+      {images.pending > 0 && <p role="status" className="px-3 py-2 text-xs text-accent">Uploading {images.pending} image{images.pending === 1 ? '' : 's'}… Saving waits for the upload.</p>}
+      {images.error && <p role="alert" className="px-3 py-2 text-xs text-rose-300">{images.error}</p>}
       {linkError && <p role="alert" className="px-3 py-2 text-xs text-rose-300">{linkError}</p>}
       <div hidden={mode !== 'write'}>
-        {editor ? <Toolbar editor={editor} recallTools={recallTools} /> : <div className="h-[31px] border-b border-panel-border bg-[#12141a]" />}
+        {editor ? <Toolbar editor={editor} recallTools={recallTools} onImage={() => imageInput.current?.click()} uploading={images.pending > 0} /> : <div className="h-[31px] border-b border-panel-border bg-[#12141a]" />}
         <EditorContent editor={editor} />
       </div>
       {mode === 'markdown' && <div className="grid min-w-0 grid-cols-1 divide-y divide-panel-border xl:grid-cols-2 xl:divide-x xl:divide-y-0">

@@ -1,3 +1,4 @@
+import { remapNotebookAssets } from '../notebook-assets';
 import { db } from '../db/client';
 import { behavioralAttempts, behavioralQuestions, behavioralStories, behavioralStoryQuestions } from '../db/schema';
 import type { BehavioralBackup } from './backup';
@@ -13,7 +14,7 @@ export async function restoreBehavioral(tx: Transaction, backup: BehavioralBacku
   for (const row of backup.stories) await tx.insert(behavioralStories).values(row);
   for (const row of backup.links) await tx.insert(behavioralStoryQuestions).values(row);
   for (const row of backup.attempts) {
-    const storySnapshot = row.storySnapshot ? { ...row.storySnapshot, blocks: row.storySnapshot.blocks.map((block) => block.type === 'image' ? { ...block, assetId: assetIds.get(block.assetId) ?? block.assetId } : block) } : null;
+    const storySnapshot = row.storySnapshot ? { ...row.storySnapshot, blocks: row.storySnapshot.blocks.map(block => remapNotebookAssets(block, assetIds)) } : null;
     await tx.insert(behavioralAttempts).values({ ...row, storySnapshot, fileName: recordings?.get(row.id)?.fileName ?? null, createdAt: new Date(row.createdAt) });
   }
   return removed.flatMap((row) => row.fileName ?? []);
