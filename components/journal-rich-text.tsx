@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
+import { TextColor, TextHighlight } from '@/lib/text-color-marks';
+import { TEXT_COLORS, type TextColorKind } from '@/lib/text-colors';
 import Image from '@tiptap/extension-image';
 import Placeholder from '@tiptap/extension-placeholder';
 import { TableKit } from '@tiptap/extension-table';
@@ -35,6 +37,8 @@ const EXTENSIONS = [
   Placeholder.configure({ placeholder: PLACEHOLDER }),
   Image.configure({ allowBase64: false, inline: true }),
   TableKit.configure({ table: { resizable: false } }),
+  TextColor,
+  TextHighlight,
   TaskList,
   TaskItem.configure({ nested: true }),
   Markdown.configure({
@@ -87,6 +91,7 @@ function ToolbarButton({
 function Toolbar({ editor, recallTools = false }: { editor: Editor; recallTools?: boolean }) {
   const [uploading, setUploading] = useState(false), [imageError, setImageError] = useState('');
   const imageInput = useRef<HTMLInputElement>(null);
+  const [palette, setPalette] = useState<TextColorKind | null>(null);
   const state = useEditorState({
     editor,
     selector: ({ editor }) => ({
@@ -99,6 +104,8 @@ function Toolbar({ editor, recallTools = false }: { editor: Editor; recallTools?
       blockquote: editor.isActive('blockquote'),
       code: editor.isActive('code'),
       link: editor.isActive('link'),
+      textColor: editor.getAttributes('textColor').color as string | undefined,
+      highlight: editor.getAttributes('textHighlight').color as string | undefined,
     }),
   });
 
@@ -172,6 +179,8 @@ function Toolbar({ editor, recallTools = false }: { editor: Editor; recallTools?
         onClick={() => editor.chain().focus().toggleCode().run()}
       />
       <ToolbarButton active={state.link} label="Link" title="Link" onClick={setLink} />
+      <ToolbarButton active={palette === 'text' || Boolean(state.textColor)} label="Text color ▾" title="Text color" onClick={() => setPalette(before => before === 'text' ? null : 'text')} />
+      <ToolbarButton active={palette === 'highlight' || Boolean(state.highlight)} label="Highlight ▾" title="Highlight color" onClick={() => setPalette(before => before === 'highlight' ? null : 'highlight')} />
       {recallTools && <>
         <ToolbarButton label="Code block" title="Code block" onClick={() => editor.chain().focus().toggleCodeBlock().run()} />
         <ToolbarButton label="Cloze" title="Hide selected text (cloze)" onClick={() => {
@@ -195,6 +204,12 @@ function Toolbar({ editor, recallTools = false }: { editor: Editor; recallTools?
         title="Clear formatting"
         onClick={() => editor.chain().focus().unsetAllMarks().clearNodes().run()}
       />
+      {palette && <div role="group" aria-label={palette === 'text' ? 'Text colors' : 'Highlight colors'} className="mt-1 flex w-full flex-wrap items-center gap-2 border-t border-panel-border px-1 py-2">
+        <span className="mr-1 text-[11px] text-muted">{palette === 'text' ? 'Text' : 'Highlight'}</span>
+        {TEXT_COLORS.map(color => <button key={color.name} type="button" title={color.label} aria-label={`${color.label} ${palette === 'text' ? 'text' : 'highlight'}`} aria-pressed={(palette === 'text' ? state.textColor : state.highlight) === color.name} onMouseDown={event => event.preventDefault()} onClick={() => editor.chain().focus().setMark(palette === 'text' ? 'textColor' : 'textHighlight', { color: color.name }).run()} className="flex h-7 w-7 cursor-pointer items-center justify-center rounded border border-white/20 font-semibold aria-pressed:outline-2 aria-pressed:outline-offset-2 aria-pressed:outline-accent" style={palette === 'text' ? { color: color.text, backgroundColor: '#0b0d12' } : { color: '#111827', backgroundColor: color.highlight }}>A</button>)}
+        <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => editor.chain().focus().unsetMark(palette === 'text' ? 'textColor' : 'textHighlight').run()} className="cursor-pointer rounded px-2 py-1 text-[11px] text-muted hover:text-white">{palette === 'text' ? 'Default text' : 'No highlight'}</button>
+        <button type="button" aria-label="Close color palette" onClick={() => setPalette(null)} className="ml-auto cursor-pointer px-2 text-muted">×</button>
+      </div>}
     </div>
   );
 }

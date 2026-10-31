@@ -27,3 +27,11 @@ After editing `lib/monaco-editor.ts` during development, run `npm run prepare:py
 ## Verification
 
 Pure navigation checks cover ordering, type/language continuation, aliases, and document limits. Browser checks cover preview defaults, isolated text/code editing, keyboard focus, Python completions/diagnostics, save-failure retention, retry, model disposal, and both Notes and Journal end-of-document insertion. Existing persistence checks run in disposable databases.
+
+## Text colors and highlights
+
+In a text block's Write toolbar, Text color and Highlight open independent seven-color palettes. Select text, choose a swatch, and save as usual; without a selection the choice applies to subsequent typing. Default text and No highlight remove only that mark, while Clear removes all formatting. The shared editor exposes the same controls in Notes, Journal, Study, Solutions, behavioral stories, and recall card fields.
+
+`lib/text-color-marks.ts` defines two small Tiptap marks using the existing editor dependencies. Stored Markdown retains inline `<span data-text-color="blue">…</span>` and `<mark data-highlight-color="yellow">…</mark>` wrappers. The parser recognizes only these palette-constrained tokens while keeping general HTML disabled. Preview uses the same fixed palette through `rehypeTextColors`; it does not enable arbitrary HTML or user CSS. Fenced and inline code remain literal. Marks survive Write/Markdown/Preview switches and normal note saves, drafts, backups and Markdown export without a database migration.
+
+Recall Markdown previews share the rendering path. Anki HTML export writes the palette's inline colors, and import recognizes these tagged spans/marks while discarding untrusted attributes and styles. This preserves formatting on app → Anki → app round trips; arbitrary imported Anki styling is not mapped to the palette.

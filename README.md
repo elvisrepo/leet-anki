@@ -356,3 +356,5 @@ for limits, consistency, and recovery details. Raw database snapshots remain a
 separate advanced option.
 
 System Design’s **Framework** pane now includes a nine-phase runbook, detailed output checklists, spoken prompts, pitfalls, an inline Playbook, and a Scale gate calculator. Its timer remains connected to the workspace and attempt logging. Older seven-phase reviews remain readable. See [Design runbook](docs/system-design/design-runbook.md).
+
+Text blocks support **Text color** and **Highlight** in the Write toolbar. Select text and choose one of seven colors. Use **Default text** or **No highlight** to reset either independently. Formatting is retained in saved blocks, previews, Markdown export, and tagged recall-card Anki round trips.

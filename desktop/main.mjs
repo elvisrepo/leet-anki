@@ -634,6 +634,14 @@ async function captureSmokeTest() {
   closing = true; appView.webContents.close(); win.close();
 }
 async function smokeTest() {
+  if (process.env.LEETANKI_DESKTOP_SMOKE_ONLY === 'text-colors') {
+    const fixture = process.env.LEETANKI_TEXT_COLORS_FIXTURE;
+    if (!process.env.KNOWLEDGE_ISOLATED_DB || !/^[a-f0-9-]{36}$/i.test(fixture || '')) throw new Error('Text colors smoke requires an isolated fixture.');
+    const result = await (await import('./text-colors-smoke.mjs')).textColorsSmoke({ shell: win, appView, origin: appOrigin, fixture });
+    console.log(`DESKTOP_TEXT_COLORS_SMOKE_OK ${JSON.stringify(result)}`);
+    closing = true; appView.webContents.close(); win.close(); return;
+  }
+
   if (process.env.LEETANKI_DESKTOP_SMOKE_ONLY === 'design-runbook') {
     if (!process.env.KNOWLEDGE_ISOLATED_DB) throw new Error('Runbook smoke requires an isolated database.');
     const result = await (await import('./design-runbook-smoke.mjs')).designRunbookSmoke({ shell: win, appView, origin: appOrigin });

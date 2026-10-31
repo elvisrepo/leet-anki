@@ -1,4 +1,5 @@
 'use client';
+import { rehypeTextColors } from '@/lib/text-colors';
 import { useMemo } from 'react';
 import { isMissingDocumentLink, MISSING_DOCUMENT_LABEL } from '@/lib/document-link-state';
 import Markdown, { type Components } from 'react-markdown';
@@ -12,7 +13,7 @@ import 'highlight.js/styles/github-dark.css';
 export function KnowledgeMarkdown({ children, components }: { children: string; components?: Components }) {
   const { documents, cursor } = useKnowledge();
   const availableIds = useMemo(() => new Set(documents.map((doc) => doc.id)), [documents]);
-  return <Markdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]} components={{
+  return <Markdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeTextColors, rehypeHighlight]} components={{
     ...components,
     a: ({ href, children }) => href && isMissingDocumentLink(href, availableIds, Boolean(cursor))
       ? <span data-missing-document-link="" title={MISSING_DOCUMENT_LABEL}>{children}</span>

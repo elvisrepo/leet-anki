@@ -1,3 +1,4 @@
+import { rehypeTextColors, textColor, colorStyle, type TextColorKind } from './text-colors';
 import { unified } from 'unified';
 import remarkParse from 'remark-parse';
 import remarkGfm from 'remark-gfm';
@@ -6,16 +7,25 @@ import remarkRehype from 'remark-rehype';
 import rehypeStringify from 'rehype-stringify';
 import sanitizeHtml from 'sanitize-html';
 import TurndownService from 'turndown';
+const colorTransforms: Record<string, sanitizeHtml.Transformer> = Object.fromEntries((['text', 'highlight'] as TextColorKind[]).map(kind => {
+  const tag = kind === 'text' ? 'span' : 'mark', attribute = kind === 'text' ? 'data-text-color' : 'data-highlight-color';
+  return [tag, (_tag: string, attrs: Record<string, string>) => ({ tagName: tag, attribs: textColor(attrs[attribute]) ? { [attribute]: attrs[attribute], style: colorStyle(kind, attrs[attribute])! } : {} as Record<string, string> })];
+}));
 export function recallMarkdownHtml(value: string, origin: string) {
-  const html = unified().use(remarkParse).use(remarkGfm).use(remarkMath).use(remarkRehype, { handlers: {
+  const html = unified().use(remarkParse).use(remarkGfm).use(remarkMath).use(remarkRehype, { allowDangerousHtml: true, handlers: {
     inlineMath: (_state, node) => ({ type: 'text', value: `\\(${String(node.value)}\\)` }),
     math: (_state, node) => ({ type: 'text', value: `\\[${String(node.value)}\\]` }),
-  } }).use(rehypeStringify).processSync(value).toString();
-  return sanitizeHtml(html, { allowedTags: [...sanitizeHtml.defaults.allowedTags, 'img'], allowedAttributes: { a: ['href', 'title'], img: ['src', 'alt', 'title'] }, allowedSchemes: ['http', 'https'], transformTags: { img: (_tag, attrs) => { let src = ''; try { const url = new URL(attrs.src, origin); if (['http:', 'https:'].includes(url.protocol)) src = url.href; } catch {} return { tagName: 'img', attribs: { ...attrs, src } }; } } });
+  } }).use(rehypeTextColors).use(rehypeStringify).processSync(value).toString();
+  return sanitizeHtml(html, { allowedTags: [...sanitizeHtml.defaults.allowedTags, 'img', 'mark'], allowedAttributes: { a: ['href', 'title'], img: ['src', 'alt', 'title'], span: ['data-text-color', 'style'], mark: ['data-highlight-color', 'style'] }, allowedSchemes: ['http', 'https'], transformTags: { ...colorTransforms, img: (_tag, attrs) => { let src = ''; try { const url = new URL(attrs.src, origin); if (['http:', 'https:'].includes(url.protocol)) src = url.href; } catch {} return { tagName: 'img', attribs: { ...attrs, src } }; } } });
 }
 export function recallHtmlMarkdown(value: string) {
-  const clean = sanitizeHtml(value.replace(/<div data-leetanki-source="true">[\s\S]*?<\/div>/g, ''), { allowedTags: [...sanitizeHtml.defaults.allowedTags, 'img'], allowedAttributes: { a: ['href', 'title'], img: ['src', 'alt', 'title'] }, allowedSchemes: ['http', 'https'] });
-  return new TurndownService({ headingStyle: 'atx', codeBlockStyle: 'fenced' }).turndown(clean)
+  const clean = sanitizeHtml(value.replace(/<div data-leetanki-source="true">[\s\S]*?<\/div>/g, ''), { allowedTags: [...sanitizeHtml.defaults.allowedTags, 'img', 'mark'], allowedAttributes: { a: ['href', 'title'], img: ['src', 'alt', 'title'], span: ['data-text-color', 'style'], mark: ['data-highlight-color', 'style'] }, allowedSchemes: ['http', 'https'], transformTags: colorTransforms });
+  const turndown = new TurndownService({ headingStyle: 'atx', codeBlockStyle: 'fenced' });
+  turndown.addRule('text-colors', { filter: node => Boolean(node.nodeName === 'SPAN' && textColor(node.getAttribute('data-text-color')) || node.nodeName === 'MARK' && textColor(node.getAttribute('data-highlight-color'))), replacement: (content, node) => {
+    const element = node as HTMLElement, tag = element.nodeName.toLowerCase(), attribute = tag === 'span' ? 'data-text-color' : 'data-highlight-color';
+    return `<${tag} ${attribute}="${element.getAttribute(attribute)}">${content}</${tag}>`;
+  } });
+  return turndown.turndown(clean)
     .replace(/\\+\(/g, '$').replace(/\\+\)/g, '$')
     .replace(/\\+\[/g, () => '\n\n$$\n').replace(/\\+\]/g, () => '\n$$\n\n').trim();
 }
