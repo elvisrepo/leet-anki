@@ -11,7 +11,7 @@ const JournalRichText = dynamic(() => import('./journal-rich-text').then((m) => 
 const CodeEditor = dynamic(() => import('./notebook-code-editor').then((m) => m.NotebookCodeEditor), { ssr: false, loading: () => <p className="p-3 text-xs text-muted">Loading code editor…</p> });
 const labels = { text: 'Text', code: 'Code', board: 'Drawing', image: 'Image', embed: 'Video', problem: 'Problem' };
 const control = 'rounded px-1.5 py-0.5 text-[11px] text-muted hover:bg-white/10 hover:text-white disabled:opacity-30';
-const interactive = 'a,button,input,textarea,select,iframe';
+const interactive = 'a,button,input,textarea,select,iframe,summary';
 export function NotebookBlock({ block, index, total, cards, actions, editing, focused, saving, onEdit, onFinish, onFocus, onAdvance, onInsert }: {
   block: JournalBlock; index: number; total: number; cards: Record<number, ProblemCard>; actions: JournalEditorActions;
   onInsert: (position: 'before' | 'after', block: JournalBlock, cards?: ProblemCard[]) => void;

@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
+import { Callout, CollapsibleSection, unwrapNotebookContainer } from '@/lib/notebook-container-nodes';
+import { CALLOUTS } from '@/lib/notebook-containers';
 import { TextColor, TextHighlight } from '@/lib/text-color-marks';
 import { TEXT_COLORS, type TextColorKind } from '@/lib/text-colors';
 import Image from '@tiptap/extension-image';
@@ -37,6 +39,8 @@ const EXTENSIONS = [
   Placeholder.configure({ placeholder: PLACEHOLDER }),
   Image.configure({ allowBase64: false, inline: true }),
   TableKit.configure({ table: { resizable: false } }),
+  Callout,
+  CollapsibleSection,
   TextColor,
   TextHighlight,
   TaskList,
@@ -91,10 +95,15 @@ function ToolbarButton({
 function Toolbar({ editor, recallTools = false }: { editor: Editor; recallTools?: boolean }) {
   const [uploading, setUploading] = useState(false), [imageError, setImageError] = useState('');
   const imageInput = useRef<HTMLInputElement>(null);
+  const [sectionEditor, setSectionEditor] = useState<{ title: string; rename: boolean } | null>(null);
+  const [calloutsOpen, setCalloutsOpen] = useState(false);
   const [palette, setPalette] = useState<TextColorKind | null>(null);
   const state = useEditorState({
     editor,
     selector: ({ editor }) => ({
+      callout: editor.isActive('callout'),
+      calloutKind: editor.getAttributes('callout').kind as string | undefined,
+      section: editor.isActive('collapsibleSection'),
       bold: editor.isActive('bold'),
       italic: editor.isActive('italic'),
       strike: editor.isActive('strike'),
@@ -179,6 +188,14 @@ function Toolbar({ editor, recallTools = false }: { editor: Editor; recallTools?
         onClick={() => editor.chain().focus().toggleCode().run()}
       />
       <ToolbarButton active={state.link} label="Link" title="Link" onClick={setLink} />
+      <ToolbarButton active={state.callout || calloutsOpen} label="Callout ▾" title="Callout styles" onClick={() => { setCalloutsOpen(before => !before); setPalette(null); }} />
+      <ToolbarButton active={state.section} label={state.section ? 'Unwrap section' : 'Section'} title="Collapsible section" onClick={() => {
+        if (state.section) { editor.chain().focus().command(unwrapNotebookContainer('collapsibleSection')).run(); return; }
+        setSectionEditor({ title: 'Details', rename: false }); setPalette(null); setCalloutsOpen(false);
+      }} />
+      {state.section && <ToolbarButton label="Rename section" title="Rename section" onClick={() => {
+        setSectionEditor({ title: editor.getAttributes('collapsibleSection').title || 'Details', rename: true }); setPalette(null); setCalloutsOpen(false);
+      }} />}
       <ToolbarButton active={palette === 'text' || Boolean(state.textColor)} label="Text color ▾" title="Text color" onClick={() => setPalette(before => before === 'text' ? null : 'text')} />
       <ToolbarButton active={palette === 'highlight' || Boolean(state.highlight)} label="Highlight ▾" title="Highlight color" onClick={() => setPalette(before => before === 'highlight' ? null : 'highlight')} />
       {recallTools && <>
@@ -204,6 +221,27 @@ function Toolbar({ editor, recallTools = false }: { editor: Editor; recallTools?
         title="Clear formatting"
         onClick={() => editor.chain().focus().unsetAllMarks().clearNodes().run()}
       />
+      {sectionEditor && <div role="group" aria-label="Section settings" className="mt-1 flex w-full flex-wrap items-center gap-2 border-t border-panel-border pt-2">
+        <label className="flex min-w-0 flex-1 items-center gap-2 text-[11px] text-muted">Title<input aria-label="Section title" autoFocus maxLength={160} value={sectionEditor.title} onChange={event => setSectionEditor({ ...sectionEditor, title: event.target.value })} onKeyDown={event => {
+          if (event.key === 'Escape') { event.preventDefault(); setSectionEditor(null); editor.commands.focus(); }
+          if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.parentElement?.parentElement?.querySelector<HTMLButtonElement>('[aria-label="Save section"]')?.click(); }
+        }} className="min-w-24 flex-1 rounded border border-panel-border bg-transparent px-2 py-1.5 text-xs text-white outline-none focus:border-accent" /></label>
+        <ToolbarButton label={sectionEditor.rename ? 'Rename' : 'Add section'} title="Save section" onClick={() => {
+          const title = sectionEditor.title.trim() || 'Details';
+          if (sectionEditor.rename) editor.chain().focus().updateAttributes('collapsibleSection', { title }).run();
+          else editor.chain().focus().wrapIn('collapsibleSection', { title }).run();
+          setSectionEditor(null);
+        }} />
+        <ToolbarButton label="Cancel" title="Cancel section settings" onClick={() => { setSectionEditor(null); editor.commands.focus(); }} />
+      </div>}
+      {calloutsOpen && <div role="group" aria-label="Callout styles" className="mt-1 flex w-full flex-wrap items-center gap-1 border-t border-panel-border pt-2">
+        {CALLOUTS.map(item => <button key={item.kind} type="button" aria-label={`${item.label} callout`} aria-pressed={state.callout && state.calloutKind === item.kind} onMouseDown={event => event.preventDefault()} onClick={() => {
+          const chain = editor.chain().focus();
+          if (state.callout) chain.updateAttributes('callout', { kind: item.kind }).run(); else chain.wrapIn('callout', { kind: item.kind }).run();
+        }} className="cursor-pointer rounded border border-panel-border px-2 py-1 text-[11px] aria-pressed:bg-white/10" style={{ color: item.color }}>{item.label}</button>)}
+        {state.callout && <ToolbarButton label="Remove callout" title="Remove callout" onClick={() => editor.chain().focus().command(unwrapNotebookContainer('callout')).run()} />}
+        <ToolbarButton label="×" title="Close callout styles" onClick={() => setCalloutsOpen(false)} />
+      </div>}
       {palette && <div role="group" aria-label={palette === 'text' ? 'Text colors' : 'Highlight colors'} className="mt-1 flex w-full flex-wrap items-center gap-2 border-t border-panel-border px-1 py-2">
         <span className="mr-1 text-[11px] text-muted">{palette === 'text' ? 'Text' : 'Highlight'}</span>
         {TEXT_COLORS.map(color => <button key={color.name} type="button" title={color.label} aria-label={`${color.label} ${palette === 'text' ? 'text' : 'highlight'}`} aria-pressed={(palette === 'text' ? state.textColor : state.highlight) === color.name} onMouseDown={event => event.preventDefault()} onClick={() => editor.chain().focus().setMark(palette === 'text' ? 'textColor' : 'textHighlight', { color: color.name }).run()} className="flex h-7 w-7 cursor-pointer items-center justify-center rounded border border-white/20 font-semibold aria-pressed:outline-2 aria-pressed:outline-offset-2 aria-pressed:outline-accent" style={palette === 'text' ? { color: color.text, backgroundColor: '#0b0d12' } : { color: '#111827', backgroundColor: color.highlight }}>A</button>)}

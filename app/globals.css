@@ -556,3 +556,30 @@ main:has([data-design-workspace]) {
     padding-bottom: calc(7.5rem + env(safe-area-inset-bottom));
   }
 }
+
+/* Structured text containers share their appearance in Write and Preview. */
+[data-notebook-callout],
+details[data-notebook-section] {
+  margin: .8rem 0;
+  padding: .8rem 1rem;
+  border: 1px solid var(--panel-border);
+  border-radius: .65rem;
+  background: rgba(147, 197, 253, .055);
+  font-style: normal;
+  color: #e2e8f0;
+  min-width: 0;
+}
+[data-notebook-callout] { border-left: 3px solid #93c5fd; }
+[data-notebook-callout="tip"] { border-left-color: #86efac; background: rgba(134,239,172,.055); }
+[data-notebook-callout="warning"] { border-left-color: #fde047; background: rgba(253,224,71,.055); }
+[data-notebook-callout="example"] { border-left-color: #c4b5fd; background: rgba(196,181,253,.055); }
+[data-notebook-callout="mistake"] { border-left-color: #fca5a5; background: rgba(252,165,165,.055); }
+.notebook-container-title { font-size: .9em; font-weight: 600; color: #93c5fd; }
+[data-notebook-callout="tip"] > .notebook-container-title { color: #86efac; }
+[data-notebook-callout="warning"] > .notebook-container-title { color: #fde047; }
+[data-notebook-callout="example"] > .notebook-container-title { color: #c4b5fd; }
+[data-notebook-callout="mistake"] > .notebook-container-title { color: #fca5a5; }
+details[data-notebook-section] { background: rgba(255,255,255,.02); }
+details[data-notebook-section] > summary { cursor: pointer; color: #c4b5fd; }
+details[data-notebook-section][open] > summary { margin-bottom: .6rem; }
+[data-container-body] > :first-child { margin-top: .4rem; }

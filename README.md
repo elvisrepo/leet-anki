@@ -358,3 +358,5 @@ separate advanced option.
 System Design’s **Framework** pane now includes a nine-phase runbook, detailed output checklists, spoken prompts, pitfalls, an inline Playbook, and a Scale gate calculator. Its timer remains connected to the workspace and attempt logging. Older seven-phase reviews remain readable. See [Design runbook](docs/system-design/design-runbook.md).
 
 Text blocks support **Text color** and **Highlight** in the Write toolbar. Select text and choose one of seven colors. Use **Default text** or **No highlight** to reset either independently. Formatting is retained in saved blocks, previews, Markdown export, and tagged recall-card Anki round trips.
+
+Text blocks also support **Callout ▾** (Note, Tip, Warning, Example, Mistake) and **Section**. Select paragraphs to wrap them, name a section in the inline title field, and save. Preview sections fold by clicking their title. **Rename section**, **Unwrap section**, and **Remove callout** retain the body text. These sections organize content inside a text block.

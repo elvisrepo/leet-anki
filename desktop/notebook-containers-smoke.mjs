@@ -1,0 +1,42 @@
+import { writeFile } from 'node:fs/promises';
+
+export async function notebookContainersSmoke({ shell, appView, origin, fixture }) {
+  shell.show(); shell.focus(); const contents = appView.webContents;
+  const wait = async expression => { const end = Date.now() + 15000; while (Date.now() < end) { if (await contents.executeJavaScript(expression)) return; await new Promise(resolve => setTimeout(resolve, 100)); } throw new Error(`Containers did not settle: ${expression}`); };
+  const click = label => contents.executeJavaScript(`document.querySelector(${JSON.stringify(`button[aria-label=${JSON.stringify(label)}]`)}).click()`);
+  const select = (all = false) => contents.executeJavaScript(`(() => { const editor = document.querySelector('[contenteditable=true]'); editor.focus(); const range = document.createRange(); range.selectNodeContents(${all ? 'editor' : "editor.querySelector('p')"}); const selection = window.getSelection(); selection.removeAllRanges(); selection.addRange(range); })()`);
+  const state = await shell.webContents.executeJavaScript('window.desktop.state()');
+  if (state.visible) await shell.webContents.executeJavaScript("window.desktop.command({ type: 'toggle' })");
+  await contents.loadURL(`${origin}/study/${fixture}`);
+  await wait("!!document.querySelector('[aria-label=\"Edit block 1\"]')");
+  await click('Edit block 1'); await wait("!!document.querySelector('[contenteditable=true]')");
+  await select(); await click('Callout styles'); await click('Warning callout');
+  await wait("!!document.querySelector('[contenteditable] aside[data-notebook-callout=warning]')");
+  await select(true); await click('Collapsible section');
+  await wait("!!document.querySelector('[aria-label=\"Section title\"]')");
+  await contents.executeJavaScript("document.querySelector('[aria-label=\"Section title\"]').select()");
+  contents.focus(); await contents.insertText('Why this works'); await click('Save section');
+  await wait("!!document.querySelector('[contenteditable] details aside[data-notebook-callout=warning]')");
+  await click('Finish editing block 1');
+  await wait("!!document.querySelector('[data-block-mode=preview] details summary')");
+  if (!await contents.executeJavaScript("!document.querySelector('[data-block-mode=preview] details').open")) throw new Error('Saved sections must start collapsed.');
+  await contents.executeJavaScript("document.querySelector('[data-block-mode=preview] summary').click()");
+  await wait("document.querySelector('[data-block-mode=preview] details').open");
+  await contents.executeJavaScript("document.querySelector('[data-block-mode=preview] summary').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))");
+  if (!await contents.executeJavaScript("!!document.querySelector('[data-block-mode=preview]')")) throw new Error('Toggling a summary must not enter edit mode.');
+  if (!await contents.executeJavaScript("getComputedStyle(document.querySelector('[data-block-mode=preview] aside')).borderLeftWidth === '3px'")) throw new Error('Callout styling must also apply in block previews.');
+  await contents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+  await writeFile('/tmp/leetanki-notebook-containers.png', (await contents.capturePage()).toPNG());
+  await contents.loadURL(`${origin}/study/${fixture}`);
+  await wait("!!document.querySelector('[data-block-mode=preview] details aside[data-notebook-callout=warning]')");
+  await click('Edit block 1'); await wait("!!document.querySelector('[contenteditable] details aside[data-notebook-callout=warning]')");
+  await select(); await click('Collapsible section');
+  await wait("!document.querySelector('[contenteditable] details') && !!document.querySelector('[contenteditable] aside[data-notebook-callout=warning]')");
+  await select(); await click('Callout styles'); await click('Remove callout');
+  await wait("!document.querySelector('[contenteditable] aside') && document.querySelector('[contenteditable]').textContent.includes('A second paragraph')");
+  await contents.executeJavaScript("Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'markdown').click()");
+  await wait("document.querySelector('[aria-label=\"Markdown source\"]').value.includes('**carefully**') && !document.querySelector('[aria-label=\"Markdown source\"]').value.includes('[!')");
+  await click('Finish editing block 1');
+  await wait("!!document.querySelector('[data-block-mode=preview] strong')");
+  return { wrapped: true, saved: true, reopened: true, foldable: true, unwrapPreservesNestedContent: true };
+}
