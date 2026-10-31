@@ -583,3 +583,11 @@ details[data-notebook-section] { background: rgba(255,255,255,.02); }
 details[data-notebook-section] > summary { cursor: pointer; color: #c4b5fd; }
 details[data-notebook-section][open] > summary { margin-bottom: .6rem; }
 [data-container-body] > :first-child { margin-top: .4rem; }
+
+/* Checklists in the editor and saved Markdown previews. */
+.contains-task-list { list-style: none !important; padding-left: .25rem !important; }
+.contains-task-list .task-list-item { list-style: none; }
+.task-list-item > input[type='checkbox'],
+.journal-prose li[data-type='taskItem'] > label > input { accent-color: #8b7cf7; margin-right: .45rem; }
+.journal-prose .selectedCell { background: rgba(139,124,247,.14); }
+.journal-prose td p, .journal-prose th p { margin: .15rem 0; }

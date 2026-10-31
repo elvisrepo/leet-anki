@@ -10,6 +10,7 @@ import { TextColor, TextHighlight } from '@/lib/text-color-marks';
 import { TEXT_COLORS, type TextColorKind } from '@/lib/text-colors';
 import Image from '@tiptap/extension-image';
 import Placeholder from '@tiptap/extension-placeholder';
+import { NotebookTable } from '@/lib/notebook-tables';
 import { TableKit } from '@tiptap/extension-table';
 import TaskItem from '@tiptap/extension-task-item';
 import TaskList from '@tiptap/extension-task-list';
@@ -38,7 +39,8 @@ const EXTENSIONS = [
   }),
   Placeholder.configure({ placeholder: PLACEHOLDER }),
   Image.configure({ allowBase64: false, inline: true }),
-  TableKit.configure({ table: { resizable: false } }),
+  TableKit.configure({ table: false }),
+  NotebookTable,
   Callout,
   CollapsibleSection,
   TextColor,
@@ -66,7 +68,9 @@ function ToolbarButton({
   label,
   title,
   onClick,
+  disabled = false,
 }: {
+  disabled?: boolean;
   active?: boolean;
   label: string;
   title: string;
@@ -75,13 +79,14 @@ function ToolbarButton({
   return (
     <button
       type="button"
+      disabled={disabled}
       title={title}
       aria-label={title}
       aria-pressed={active}
       onMouseDown={(event) => event.preventDefault()}
       onClick={onClick}
       className={cn(
-        'cursor-pointer rounded px-2 py-1 text-[11px] transition-colors',
+        'cursor-pointer rounded px-2 py-1 text-[11px] transition-colors disabled:cursor-not-allowed disabled:opacity-40',
         active
           ? 'bg-white/15 text-white'
           : 'text-muted hover:bg-white/10 hover:text-slate-200',
@@ -95,12 +100,18 @@ function ToolbarButton({
 function Toolbar({ editor, recallTools = false }: { editor: Editor; recallTools?: boolean }) {
   const [uploading, setUploading] = useState(false), [imageError, setImageError] = useState('');
   const imageInput = useRef<HTMLInputElement>(null);
+  const [tableTools, setTableTools] = useState(false);
+  const [tableSize, setTableSize] = useState({ rows: 3, cols: 3 });
   const [sectionEditor, setSectionEditor] = useState<{ title: string; rename: boolean } | null>(null);
   const [calloutsOpen, setCalloutsOpen] = useState(false);
   const [palette, setPalette] = useState<TextColorKind | null>(null);
   const state = useEditorState({
     editor,
     selector: ({ editor }) => ({
+      table: editor.isActive('table'),
+      taskList: editor.isActive('taskList'),
+      canDeleteRow: editor.can().deleteRow(),
+      canDeleteColumn: editor.can().deleteColumn(),
       callout: editor.isActive('callout'),
       calloutKind: editor.getAttributes('callout').kind as string | undefined,
       section: editor.isActive('collapsibleSection'),
@@ -174,6 +185,8 @@ function Toolbar({ editor, recallTools = false }: { editor: Editor; recallTools?
         title="Numbered list"
         onClick={() => editor.chain().focus().toggleOrderedList().run()}
       />
+      <ToolbarButton active={state.taskList} label="☑ Checklist" title="Checklist" onClick={() => editor.chain().focus().toggleTaskList().run()} />
+      <ToolbarButton active={state.table || tableTools} label="Table ▾" title="Table tools" onClick={() => { setTableTools(before => !before); setPalette(null); setCalloutsOpen(false); }} />
       <ToolbarButton
         active={state.blockquote}
         label="Quote"
@@ -221,6 +234,28 @@ function Toolbar({ editor, recallTools = false }: { editor: Editor; recallTools?
         title="Clear formatting"
         onClick={() => editor.chain().focus().unsetAllMarks().clearNodes().run()}
       />
+      {tableTools && <div role="group" aria-label="Table tools" className="mt-1 flex w-full flex-wrap items-center gap-1 border-t border-panel-border py-2">
+        {state.table ? <>
+          <ToolbarButton label="Row above" title="Insert row above" onClick={() => editor.chain().focus().addRowBefore().run()} />
+          <ToolbarButton label="Row below" title="Insert row below" onClick={() => editor.chain().focus().addRowAfter().run()} />
+          <ToolbarButton label="Column left" title="Insert column left" onClick={() => editor.chain().focus().addColumnBefore().run()} />
+          <ToolbarButton label="Column right" title="Insert column right" onClick={() => editor.chain().focus().addColumnAfter().run()} />
+          <ToolbarButton label="Delete row" title="Delete row" disabled={!state.canDeleteRow} onClick={() => editor.chain().focus().deleteRow().run()} />
+          <ToolbarButton label="Delete column" title="Delete column" disabled={!state.canDeleteColumn} onClick={() => editor.chain().focus().deleteColumn().run()} />
+          <ToolbarButton label="Delete table" title="Delete table" onClick={() => editor.chain().focus().deleteTable().run()} />
+          <ToolbarButton label="Continue below" title="Continue below table" onClick={() => editor.chain().focus().command(({ state, commands }) => {
+            const { $from } = state.selection;
+            for (let depth = $from.depth; depth > 0; depth--) if ($from.node(depth).type.name === 'table') return commands.insertContentAt($from.after(depth), { type: 'paragraph' });
+            return false;
+          }).run()} />
+        </> : <>
+          <label className="flex items-center gap-1 px-1 text-[11px] text-muted">Rows<input aria-label="Table rows" type="number" min={2} max={12} value={tableSize.rows} onChange={event => setTableSize(before => ({ ...before, rows: Number(event.target.value) }))} className="w-14 rounded border border-panel-border bg-transparent px-1 py-1 text-white" /></label>
+          <label className="flex items-center gap-1 px-1 text-[11px] text-muted">Columns<input aria-label="Table columns" type="number" min={1} max={8} value={tableSize.cols} onChange={event => setTableSize(before => ({ ...before, cols: Number(event.target.value) }))} className="w-14 rounded border border-panel-border bg-transparent px-1 py-1 text-white" /></label>
+          <ToolbarButton label="Insert table" title="Insert table" disabled={!Number.isInteger(tableSize.rows) || tableSize.rows < 2 || tableSize.rows > 12 || !Number.isInteger(tableSize.cols) || tableSize.cols < 1 || tableSize.cols > 8} onClick={() => editor.chain().focus().insertTable({ ...tableSize, withHeaderRow: true }).run()} />
+        </>}
+        <ToolbarButton label="×" title="Close table tools" onClick={() => setTableTools(false)} />
+        <span className="w-full px-1 text-[10px] text-muted">Tab / Shift+Tab move between cells. The first row is saved as the header.</span>
+      </div>}
       {sectionEditor && <div role="group" aria-label="Section settings" className="mt-1 flex w-full flex-wrap items-center gap-2 border-t border-panel-border pt-2">
         <label className="flex min-w-0 flex-1 items-center gap-2 text-[11px] text-muted">Title<input aria-label="Section title" autoFocus maxLength={160} value={sectionEditor.title} onChange={event => setSectionEditor({ ...sectionEditor, title: event.target.value })} onKeyDown={event => {
           if (event.key === 'Escape') { event.preventDefault(); setSectionEditor(null); editor.commands.focus(); }

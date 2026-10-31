@@ -12,7 +12,7 @@ import { db } from './db/client';
 import { journalAssets } from './db/schema';
 import { listRecallCards } from './recall-storage';
 import { recallAssetReferences } from './recall-assets';
-import { recallMarkdownHtml, recallHtmlMarkdown } from './recall-html';
+import { recallMarkdownHtml, recallHtmlMarkdown, recallFormattingTags, recallFormattingAttributes, recallFormattingTransforms } from './recall-html';
 import { isolateRecallCloze } from './recall-presentation';
 import { escapeRecallHtml, parseRecallText } from './recall-text';
 import { previewRecallImport, importRecallText } from './recall-import-storage';
@@ -40,7 +40,7 @@ export async function exportAnkiPackage(deck: string | undefined, origin: string
   if (assets.length !== ids.length) throw new Error('A card image is missing. Restore the attachment before exporting.');
   if (assets.reduce((sum, file) => sum + file.bytes.length, 0) > MAX_ANKI_PACKAGE) throw new Error('Bundled images exceed 50 MB. Choose a smaller deck.');
   const assetNames = Object.fromEntries(assets.map((file) => [String(file.id), `leetanki-${hash(file.bytes.toString('base64'))}.${extensions[file.mimeType] || 'png'}`]));
-  const imageHtml = (html: string) => sanitizeHtml(html, { allowedTags: [...sanitizeHtml.defaults.allowedTags, 'img'], allowedAttributes: { a: ['href', 'title'], img: ['src', 'alt', 'title'] }, transformTags: { img: (_tag, attrs) => { try { const url = new URL(attrs.src, origin); const id = /^\/api\/assets\/(\d+)$/.exec(url.pathname)?.[1]; if (url.origin === origin && id && assetNames[id]) attrs.src = assetNames[id]; } catch {} return { tagName: 'img', attribs: attrs }; } } });
+  const imageHtml = (html: string) => sanitizeHtml(html, { allowedTags: [...sanitizeHtml.defaults.allowedTags, ...recallFormattingTags, 'img'], allowedAttributes: { ...recallFormattingAttributes, a: ['href', 'title'], img: ['src', 'alt', 'title'] }, transformTags: { ...recallFormattingTransforms, img: (_tag, attrs) => { try { const url = new URL(attrs.src, origin); const id = /^\/api\/assets\/(\d+)$/.exec(url.pathname)?.[1]; if (url.origin === origin && id && assetNames[id]) attrs.src = assetNames[id]; } catch {} return { tagName: 'img', attribs: attrs }; } } });
   const payload = { media: assets.map((file) => ({ name: assetNames[file.id], bytes: file.bytes.toString('base64') })), cards: cards.map((card) => {
     const cloze = card.presentation.cloze;
     const render = (text: string) => imageHtml(card.presentation.format === 'markdown' ? recallMarkdownHtml(text, origin) : `<div>${escapeRecallHtml(text)}</div>`);
@@ -63,7 +63,7 @@ function packageText(data: PackageData) {
     media.set(`https://anki.invalid/media/${hash(file.name)}`, { mimeType, bytes });
   }
   const mediaUrl = (name: string) => { let decoded = name; try { decoded = decodeURIComponent(name); } catch {} const url = `https://anki.invalid/media/${hash(decoded)}`; return media.has(url) ? url : name; };
-  const html = (value: string) => sanitizeHtml(value, { allowedTags: [...sanitizeHtml.defaults.allowedTags, 'img', 'audio', 'video'], allowedAttributes: { a: ['href', 'title'], img: ['src', 'alt', 'title'], audio: ['src'], video: ['src'] }, transformTags: { img: (_tag, attrs) => ({ tagName: 'img', attribs: { ...attrs, src: mediaUrl(attrs.src || '') } }) } });
+  const html = (value: string) => sanitizeHtml(value, { allowedTags: [...sanitizeHtml.defaults.allowedTags, ...recallFormattingTags, 'img', 'audio', 'video'], allowedAttributes: { ...recallFormattingAttributes, a: ['href', 'title'], img: ['src', 'alt', 'title'], audio: ['src'], video: ['src'] }, transformTags: { ...recallFormattingTransforms, img: (_tag, attrs) => ({ tagName: 'img', attribs: { ...attrs, src: mediaUrl(attrs.src || '') } }) } });
   const rows = data.cards.map((card) => {
     const identity = z.object({ id: z.uuid(), cloze: z.number().int().min(1).max(99).nullable() }).safeParse(card.appIdentity);
     const localIdentity = identity.success ? identity.data : null;

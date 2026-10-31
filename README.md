@@ -360,3 +360,5 @@ System Design’s **Framework** pane now includes a nine-phase runbook, detailed
 Text blocks support **Text color** and **Highlight** in the Write toolbar. Select text and choose one of seven colors. Use **Default text** or **No highlight** to reset either independently. Formatting is retained in saved blocks, previews, Markdown export, and tagged recall-card Anki round trips.
 
 Text blocks also support **Callout ▾** (Note, Tip, Warning, Example, Mistake) and **Section**. Select paragraphs to wrap them, name a section in the inline title field, and save. Preview sections fold by clicking their title. **Rename section**, **Unwrap section**, and **Remove callout** retain the body text. These sections organize content inside a text block.
+
+The text toolbar now includes **☑ Checklist** and **Table ▾**. Choose table dimensions, then use Table tools inside a cell to add/delete rows or columns, remove the table, or continue writing below it. Tab and Shift+Tab move between cells. Checklist states and tables are retained in saves, previews, Markdown exports, and Anki HTML round trips; edit a block to change its checklist items.
