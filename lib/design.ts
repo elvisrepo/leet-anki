@@ -1,3 +1,5 @@
+import runbook from './design-runbook.json';
+
 export interface DesignReferenceImage {
   label: string;
   url: string;
@@ -10,66 +12,14 @@ export interface DesignPhase {
   prompt: string;
   deliverables: string[];
   optional?: boolean;
+  say: string;
+  ask: string[];
+  avoid: string[];
+  color: string;
+  refs: string[];
 }
 
-export const DESIGN_PHASES: DesignPhase[] = [
-  {
-    key: 'requirements',
-    label: 'Requirements',
-    minutes: 5,
-    prompt:
-      'Clarify functional and non-functional requirements, scale assumptions, and what is explicitly out of scope.',
-    deliverables: ['Functional requirements', 'Scale + latency targets', 'Out of scope'],
-  },
-  {
-    key: 'entities',
-    label: 'Core entities',
-    minutes: 2,
-    prompt: 'Name the core entities, their fields, and the storage that owns each one.',
-    deliverables: ['Core entities + fields', 'Storage choice per entity'],
-  },
-  {
-    key: 'api',
-    label: 'API design',
-    minutes: 5,
-    prompt:
-      'Define the API surface and request/response shapes. Cover auth, validation, and rate limits.',
-    deliverables: ['Endpoints + payloads', 'Auth and rate limits'],
-  },
-  {
-    key: 'flows',
-    label: 'Data flow',
-    minutes: 4,
-    prompt:
-      'Trace the main write and read paths end to end. Mark where caching, queues, or indexes enter.',
-    deliverables: ['Write path', 'Read path + cache'],
-    optional: true,
-  },
-  {
-    key: 'high-level',
-    label: 'High-level design',
-    minutes: 12,
-    prompt:
-      'Draw the boxes and arrows: clients, API, services, storage, caches, and queues. Add capacity estimates.',
-    deliverables: ['Client → API → services', 'Storage / cache / queue boxes', 'QPS + storage estimates'],
-  },
-  {
-    key: 'deep-dive',
-    label: 'Deep dives',
-    minutes: 10,
-    prompt:
-      'Pick the one or two components that decide the design. Go deep on schema, ID generation, fanout, or consistency.',
-    deliverables: ['Schema or index design', 'Hot path or bottleneck detail', 'Tradeoffs defended'],
-  },
-  {
-    key: 'wrap-up',
-    label: 'Wrap-up',
-    minutes: 2,
-    prompt:
-      'Name failure modes, what changes at 10x traffic, and the open questions you would ask next.',
-    deliverables: ['Failure modes', '10x scaling changes', 'Open questions'],
-  },
-];
+export const DESIGN_PHASES: DesignPhase[] = runbook.phases;
 
 export type DesignRubricKey = 'navigation' | 'design' | 'tech' | 'comms';
 
@@ -119,6 +69,8 @@ export type DesignRubricScores = Record<DesignRubricKey, number>;
 export interface DesignReview {
   rubric: DesignRubricScores;
   phaseTimes: number[];
+  /** Absent on saved seven-phase reviews. */
+  frameworkVersion?: 2;
   phasesCompleted: number;
 }
 
@@ -163,8 +115,9 @@ export function isDesignReview(value: unknown): value is DesignReview {
       return false;
     }
   }
+  if (review.frameworkVersion !== undefined && review.frameworkVersion !== 2) return false;
   if (!Array.isArray(review.phaseTimes)) return false;
-  if (review.phaseTimes.length > DESIGN_PHASES.length) return false;
+  if (review.phaseTimes.length > (review.frameworkVersion === 2 ? DESIGN_PHASES.length : 7)) return false;
   if (
     !review.phaseTimes.every(
       (time) =>
@@ -180,7 +133,7 @@ export function isDesignReview(value: unknown): value is DesignReview {
     typeof review.phasesCompleted !== 'number' ||
     !Number.isInteger(review.phasesCompleted) ||
     review.phasesCompleted < 0 ||
-    review.phasesCompleted > DESIGN_PHASES.length
+    review.phasesCompleted > (review.frameworkVersion === 2 ? DESIGN_PHASES.length : 7)
   ) {
     return false;
   }

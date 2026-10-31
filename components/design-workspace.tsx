@@ -565,6 +565,7 @@ export function DesignWorkspace({
                 }
                 getDesignReview={() => ({
                   rubric,
+                  frameworkVersion: 2,
                   phaseTimes: phaseSeconds,
                   phasesCompleted: completedPhases.size,
                 })}

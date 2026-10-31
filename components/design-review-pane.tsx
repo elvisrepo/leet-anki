@@ -319,7 +319,7 @@ export function DesignReviewPane({
                           </span>
                         ))}
                         <span className="rounded bg-white/[0.04] px-1.5 py-0.5 font-mono text-[9px] text-muted">
-                          {attempt.designReview.phasesCompleted}/7 phases
+                          {attempt.designReview.phasesCompleted}/{attempt.designReview.frameworkVersion === 2 ? 9 : 7} phases
                         </span>
                       </div>
                     )}

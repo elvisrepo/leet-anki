@@ -354,3 +354,5 @@ Save your work and log active recordings before export. Browser sign-ins, connec
 secrets and unsaved drafts are excluded. See [workspace backups](docs/system-design/workspace-backups.md)
 for limits, consistency, and recovery details. Raw database snapshots remain a
 separate advanced option.
+
+System Design’s **Framework** pane now includes a nine-phase runbook, detailed output checklists, spoken prompts, pitfalls, an inline Playbook, and a Scale gate calculator. Its timer remains connected to the workspace and attempt logging. Older seven-phase reviews remain readable. See [Design runbook](docs/system-design/design-runbook.md).

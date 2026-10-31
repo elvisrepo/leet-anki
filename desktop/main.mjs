@@ -634,6 +634,13 @@ async function captureSmokeTest() {
   closing = true; appView.webContents.close(); win.close();
 }
 async function smokeTest() {
+  if (process.env.LEETANKI_DESKTOP_SMOKE_ONLY === 'design-runbook') {
+    if (!process.env.KNOWLEDGE_ISOLATED_DB) throw new Error('Runbook smoke requires an isolated database.');
+    const result = await (await import('./design-runbook-smoke.mjs')).designRunbookSmoke({ shell: win, appView, origin: appOrigin });
+    console.log(`DESKTOP_DESIGN_RUNBOOK_SMOKE_OK ${JSON.stringify(result)}`);
+    closing = true; appView.webContents.close(); win.close(); return;
+  }
+
   if (process.env.LEETANKI_DESKTOP_SMOKE_ONLY === 'study-sequence') {
     if (!process.env.KNOWLEDGE_ISOLATED_DB || !process.env.LEETANKI_STUDY_SEQUENCE_FIXTURE) throw new Error('Study sequence smoke requires an isolated database fixture.');
     const fixture = JSON.parse(process.env.LEETANKI_STUDY_SEQUENCE_FIXTURE);

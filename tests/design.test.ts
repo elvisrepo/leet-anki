@@ -26,7 +26,7 @@ describe('DESIGN_PHASES', () => {
   it('sums to a 40 minute session with unique keys', () => {
     const total = DESIGN_PHASES.reduce((a, p) => a + p.minutes, 0);
     expect(total).toBe(40);
-    expect(DESIGN_PHASES).toHaveLength(7);
+    expect(DESIGN_PHASES).toHaveLength(9);
     expect(new Set(DESIGN_PHASES.map((p) => p.key)).size).toBe(DESIGN_PHASES.length);
     for (const p of DESIGN_PHASES) {
       expect(p.prompt.length).toBeGreaterThan(20);

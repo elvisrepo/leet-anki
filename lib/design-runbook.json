@@ -1,0 +1,504 @@
+{
+  "phases": [
+    {
+      "key": "requirements",
+      "label": "Requirements",
+      "minutes": 5,
+      "prompt": "Agree on what you are building and what good looks like. Spend the time on the three features and the three to five qualities that will shape the architecture.",
+      "deliverables": [
+        "Top 3 functional requirements, written as “Users should be able to…”",
+        "Out of scope (below the line) named and agreed",
+        "Top 3 to 5 non-functional requirements, each quantified and tied to a part of the system",
+        "Consistency stance per path, for example eventual for reads and strong for uniqueness",
+        "Scale assumptions in one line: DAU, read to write ratio, spikes, retention",
+        "Said aloud: capacity math only where it will change a decision"
+      ],
+      "optional": false,
+      "say": "Let me confirm scope before I draw. I’ll list the top three features, what’s out of scope, and the qualities that matter, with numbers.",
+      "ask": [
+        "Which single NFR will shape the architecture most?",
+        "Where is correctness absolute: money, inventory, unique IDs?",
+        "Who are the clients, and where are they?",
+        "What would I cut if I had half the time?"
+      ],
+      "avoid": [
+        "More than three features. A long list hurts.",
+        "“Low latency” with no number. Say “redirect p99 under 100 ms”.",
+        "Arithmetic that ends in “it’s a lot”.",
+        "Two numbers that disagree, such as a record count your write rate would need decades to reach."
+      ],
+      "color": "#6ea8ff",
+      "refs": [
+        "numbers",
+        "cap"
+      ]
+    },
+    {
+      "key": "entities",
+      "label": "Core entities",
+      "minutes": 2,
+      "prompt": "List the nouns the API will exchange and the system will store. A draft is enough. You will find more entities while designing.",
+      "deliverables": [
+        "Actors identified, and whether they overlap (user and creator, for example)",
+        "One entity per noun the requirements need, named in domain terms",
+        "Every functional requirement traces to at least one entity",
+        "No entity without a requirement behind it: add the requirement or drop the entity"
+      ],
+      "optional": false,
+      "say": "Here’s a first draft of the entities. I’ll refine it as the design grows.",
+      "ask": [
+        "Who are the actors?",
+        "Which nouns does each requirement need?",
+        "Which relationships are one-to-many, and which many-to-many? Note them, do not model them yet."
+      ],
+      "avoid": [
+        "Full schemas with columns and types. They go next to the database in the design.",
+        "Generic names like Item, Data or Object.",
+        "Spending more than two minutes."
+      ],
+      "color": "#ffa35c",
+      "refs": [
+        "data"
+      ]
+    },
+    {
+      "key": "api",
+      "label": "API design",
+      "minutes": 4,
+      "prompt": "Define the contract between the system and its clients. Usually one endpoint per functional requirement.",
+      "deliverables": [
+        "One endpoint per functional requirement, four or five at most",
+        "REST with plural nouns for resources and no verbs in paths",
+        "Identity taken from the auth token or header, never from body or path",
+        "Path for required identity, query for filters and paging, body for the payload",
+        "Paging on every growing collection with a page-size cap (cursor if data changes fast)",
+        "Idempotency-Key on side-effecting POSTs that clients may retry",
+        "Error contract: 400, 401 or 403, 404, 409, 429, 5xx, with a stable machine code",
+        "Real-time needs flagged for later (SSE or WebSocket), not designed yet"
+      ],
+      "optional": false,
+      "say": "I’ll use REST over HTTPS. The user comes from the auth token, not the request body. I’ll sketch the main endpoints and move on.",
+      "ask": [
+        "Could a retry duplicate a side effect?",
+        "Which responses can be cached, and for how long?",
+        "Which calls are public and which need authentication?"
+      ],
+      "avoid": [
+        "Still polishing endpoints at minute 10. That is too deep.",
+        "A 200 response with an error inside the body.",
+        "Diagram labels that differ from the API. Keep them identical so the trace is checkable.",
+        "GraphQL or gRPC without a reason."
+      ],
+      "color": "#5fd08a",
+      "refs": [
+        "api",
+        "net"
+      ]
+    },
+    {
+      "key": "flows",
+      "label": "Data flow",
+      "minutes": 3,
+      "prompt": "For pipelines and multi-step backends, write the sequence the data takes before you draw. Skip it for plain request and response systems.",
+      "deliverables": [
+        "Numbered list from input to output (a crawler: fetch seeds, fetch pages, parse, extract links, store, repeat)",
+        "Slow, failure-prone or high-volume steps marked",
+        "Each step has an owning component to draw next"
+      ],
+      "optional": true,
+      "say": "This is a pipeline, so I’ll list the steps the data takes first and use that to place the components.",
+      "ask": [
+        "Which step is slowest or most likely to fail?",
+        "Where does the data change shape?",
+        "Which steps can run asynchronously?"
+      ],
+      "avoid": [
+        "Running this phase for a simple CRUD or lookup system.",
+        "Drawing the architecture here. Keep it a list."
+      ],
+      "color": "#4fd1d1",
+      "refs": [
+        "patterns"
+      ]
+    },
+    {
+      "key": "high-level",
+      "label": "High-level design",
+      "minutes": 10,
+      "prompt": "Draw the simplest design that satisfies every functional requirement. Go endpoint by endpoint and narrate how data moves and what state changes.",
+      "deliverables": [
+        "Every endpoint traced end to end on the diagram: client, gateway or load balancer, service, store",
+        "Data store named with a reason (Postgres by default for product design; DynamoDB or Cassandra for very high write scale)",
+        "Key columns written beside the store: primary key, foreign keys, and the index each main query uses",
+        "State changes narrated per request: what is written, where, in what order",
+        "Each box justified by a requirement, and extras parked in a visible list",
+        "Gate: every functional requirement works on paper before any scaling"
+      ],
+      "optional": false,
+      "say": "I’ll start with the simplest version that works, and park caches, queues and sharding as callouts for the deep dives.",
+      "ask": [
+        "Could this be one service and one database? What forces more?",
+        "What is the source of truth for each piece of data?",
+        "Which paths are synchronous, and which can be async?",
+        "Is any component stateful? What happens when it dies?"
+      ],
+      "avoid": [
+        "Adding cache, queue or microservices before the basic design works.",
+        "Drawing in silence. Narrate the request path.",
+        "Listing obvious columns such as name, email and password hash.",
+        "Passing 60% of the time without a complete working design."
+      ],
+      "color": "#ff7eb6",
+      "refs": [
+        "data",
+        "tech",
+        "index"
+      ]
+    },
+    {
+      "key": "scale",
+      "label": "Scale gate",
+      "minutes": 3,
+      "prompt": "Spend three minutes on the numbers that decide something. Compare them with what one machine can do, then add scaling only where the math demands it.",
+      "deliverables": [
+        "Average and peak requests per second for reads and writes, with the peak multiplier stated",
+        "Storage over the retention period, plus growth",
+        "Hot working set size, if a cache is in play",
+        "Each component compared with single-node limits: database, cache, app servers, queue",
+        "First bottleneck named with the move that fixes it, or “nothing yet”"
+      ],
+      "optional": false,
+      "say": "Peak is about this many reads and writes per second. One database and one cache can handle that, so the first thing to approach its limit is this.",
+      "ask": [
+        "Which number would change the design if it were 10× bigger?",
+        "Read heavy or write heavy?",
+        "Does the hot set fit in memory?",
+        "Do my numbers agree with each other?"
+      ],
+      "avoid": [
+        "Per-server throughput guesses that are too low. Modern machines do far more than most candidates assume.",
+        "Sharding at 500 GB or 10k writes per second.",
+        "Splitting into services without a number to justify it."
+      ],
+      "color": "#f2d06b",
+      "refs": [
+        "numbers"
+      ]
+    },
+    {
+      "key": "deep-dive",
+      "label": "Deep dives",
+      "minutes": 8,
+      "prompt": "Harden the design where it is most likely to break. Pick dives from your non-functional requirements, not from topics you enjoy.",
+      "deliverables": [
+        "Two or three dives chosen from the NFR list, ordered by risk",
+        "For each dive: bottleneck quantified, two or three options, one chosen, cost named, failure mode stated",
+        "Diagram updated after each dive",
+        "Every NFR from phase 1 checked against the design, one by one",
+        "Interviewer probes answered before moving on"
+      ],
+      "optional": false,
+      "say": "The requirement most at risk is this one. Let me look at the options, pick one, and say what it costs.",
+      "ask": [
+        "What breaks first, and at what number?",
+        "What does this choice cost in consistency, latency, complexity or money?",
+        "What happens when this component fails?",
+        "Is there a simpler option I dismissed too early?"
+      ],
+      "avoid": [
+        "Ten shallow dives instead of two solid ones.",
+        "Talking over the interviewer. Leave room for probes.",
+        "Introducing a technology without naming the trade-off.",
+        "Sharding or microservices before showing the single-node limit."
+      ],
+      "color": "#a99bff",
+      "refs": [
+        "patterns",
+        "cache",
+        "shard",
+        "hash",
+        "index",
+        "cap"
+      ]
+    },
+    {
+      "key": "reliability",
+      "label": "Reliability sweep",
+      "minutes": 3,
+      "prompt": "Walk the diagram once and ask what happens when each part fails, slows down or gets abused.",
+      "deliverables": [
+        "Single points of failure listed, each with a fix: replica, failover, multi-zone, backups or snapshots",
+        "Retry story: timeouts, exponential backoff with jitter, idempotency keys",
+        "Cascading-failure guard: circuit breaker, graceful degradation, load shedding or backpressure",
+        "Cache and queue outage behavior stated",
+        "Top monitoring signals: latency p99, error rate, saturation, plus one domain signal (cache hit rate, replication lag, consumer lag)",
+        "Security and abuse: authN and authZ, rate limiting (429), input validation, encryption"
+      ],
+      "optional": false,
+      "say": "Let me walk the diagram for single points of failure, retries, and what we’d watch in production.",
+      "ask": [
+        "What is the blast radius if this box dies?",
+        "What happens to in-flight requests?",
+        "How would I know it broke before users tell me?",
+        "What can a malicious client do here?"
+      ],
+      "avoid": [
+        "Listing tools without saying what each protects.",
+        "Treating a replica as a backup. It copies mistakes too."
+      ],
+      "color": "#ff7a6b",
+      "refs": [
+        "net",
+        "cache"
+      ]
+    },
+    {
+      "key": "wrap-up",
+      "label": "Wrap-up",
+      "minutes": 2,
+      "prompt": "Close the loop. Show the design meets the requirements you agreed in phase 1 and be straight about what is weak.",
+      "deliverables": [
+        "Each functional requirement mapped to the component that serves it",
+        "Each NFR mapped to the mechanism that meets it",
+        "Top three trade-offs restated, with what you gave up",
+        "Known weaknesses and what you would do with more time",
+        "What you would monitor first in production",
+        "Questions invited"
+      ],
+      "optional": false,
+      "say": "To recap: each requirement maps to these components. The three trade-offs were these. With more time I’d look at this.",
+      "ask": [
+        "Which requirement is met least convincingly?",
+        "What would I change first at 10× scale?"
+      ],
+      "avoid": [
+        "Introducing new components in the recap.",
+        "Skipping this when time is short. Two minutes is enough."
+      ],
+      "color": "#c4c9d4",
+      "refs": []
+    }
+  ],
+  "nfr": [
+    [
+      "CAP",
+      "Consistency or availability during a partition? Default to availability."
+    ],
+    [
+      "Scalability",
+      "DAU, bursts, seasonal spikes, read to write ratio."
+    ],
+    [
+      "Latency",
+      "Which request needs a number? Name the p99."
+    ],
+    [
+      "Durability",
+      "What data can never be lost?"
+    ],
+    [
+      "Fault tolerance",
+      "What must survive a node, zone or region failing?"
+    ],
+    [
+      "Security",
+      "Who may do what? What data needs protection?"
+    ],
+    [
+      "Environment",
+      "Mobile battery, bandwidth, memory limits."
+    ],
+    [
+      "Compliance",
+      "Legal, regional and retention rules."
+    ]
+  ],
+  "diveSteps": [
+    [
+      "Pick",
+      "The NFR most at risk"
+    ],
+    [
+      "Quantify",
+      "The number that breaks it"
+    ],
+    [
+      "Options",
+      "Two or three, one line each"
+    ],
+    [
+      "Choose",
+      "Name what it costs"
+    ],
+    [
+      "Failure",
+      "What happens when it dies"
+    ],
+    [
+      "Redraw",
+      "Update the diagram"
+    ]
+  ],
+  "diveMenu": [
+    [
+      "Reads must be fast",
+      "Index on the lookup key, read replicas, cache (aside or read-through, LRU plus TTL, stampede, hot keys), CDN"
+    ],
+    [
+      "Writes are heavy or bursty",
+      "Batching, write queue, load shedding, then sharding with a deliberate key"
+    ],
+    [
+      "IDs or codes must be unique",
+      "Counter (Redis INCR or ID ranges), hash plus collision check, random plus retry, unique constraint"
+    ],
+    [
+      "Many users fight for one resource",
+      "Single-database transactions, optimistic or pessimistic locking, then a distributed lock with expiry"
+    ],
+    [
+      "Live updates",
+      "Polling, SSE, WebSockets, pub/sub. L4 load balancer for sockets"
+    ],
+    [
+      "Large files",
+      "Presigned upload to blob storage, CDN download, keep metadata in sync"
+    ],
+    [
+      "Slow work",
+      "Queue, workers, job ID, retries, dead letter queue"
+    ],
+    [
+      "Search or nearby",
+      "Inverted index (Elasticsearch), geospatial index (PostGIS, geohash)"
+    ],
+    [
+      "Must stay up",
+      "Replicas, failover, multi-zone, snapshots, graceful degradation"
+    ],
+    [
+      "Users worldwide",
+      "CDN, regional deployment, regional partitioning of data"
+    ]
+  ],
+  "cards": [
+    {
+      "id": "rule",
+      "title": "Trade-off sentence",
+      "kicker": "Say it every time you choose",
+      "html": "<p>I’ll use <b>X</b> over <b>Y</b> because <b>A</b>. It costs <b>B</b>, which is fine here because <b>C</b>.</p><p>Example: “I’ll use a 302 over a 301 because links can expire or be revoked, and a cached 301 can’t. It costs a request to our servers per click, which is fine at about 1,000 requests per second.”</p><p>Interviewers score the reasoning, not the product name. Sensible defaults are fine when the reasoning is stated.</p>"
+    },
+    {
+      "id": "numbers",
+      "title": "Numbers to know",
+      "kicker": "Modern hardware does more than most candidates assume",
+      "html": "<div><table><thead><tr><th>Component</th><th>One node can do</th><th>Act when</th></tr></thead><tbody><tr><td>Cache (Redis)</td><td>About 1 ms per hit, 100k+ ops/s, memory up to about 1 TB</td><td>Hit rate under 80%, memory over 80%, latency over 1 ms</td></tr><tr><td>Database</td><td>Up to about 50k TPS, 64 TiB+ on managed engines, a few TB comfortably on Postgres</td><td>Writes over 10k TPS, uncached reads over 5 ms, users spread across regions</td></tr><tr><td>App server</td><td>100k+ connections, 8 to 64 cores, 64 to 512 GB RAM</td><td>CPU over 70%, memory over 80%, latency over SLA</td></tr><tr><td>Queue or stream broker</td><td>Up to about 1M msgs/s per broker, under 5 ms end to end</td><td>Near 800k msgs/s, consumer lag growing</td></tr></tbody></table></div><h5>Latency ladder</h5><ul><li>Memory: nanoseconds. SSD read: microseconds. Same data center: 1 to 10 ms.</li><li>Redis hit about 1 ms versus a database query of 20 to 50 ms.</li><li>New York to London: about 56 ms round trip in fiber at best, 80 ms or more in practice.</li><li>Origin in Virginia to a user in India: 250 to 300 ms. A nearby CDN edge: 20 to 40 ms.</li></ul><h5>Quick conversions</h5><ul><li>A day is about 10<sup>5</sup> seconds (86,400). 1M requests a day is about 12 per second. 100M is about 1.2k. 1B is about 12k.</li><li>Peak is usually 2× to 10× average unless you can name a spike.</li><li>1B rows × 500 bytes is 500 GB, which fits on one database node. Blob storage costs far less per GB than database storage (S3 is roughly $0.023 per GB-month at the first tier; check current prices before quoting them).</li></ul><p>Do the math when it makes a decision: shard or not, does one Redis hold the load. Say the answer aloud.</p>"
+    },
+    {
+      "id": "tech",
+      "title": "Technology picker",
+      "kicker": "Need, reach for, what to say",
+      "html": "<div><table><thead><tr><th>Need</th><th>Reach for</th><th>Say and watch</th></tr></thead><tbody><tr><td>Transactional product data</td><td>Postgres or MySQL</td><td>Default for product design. Transactions, joins, indexes. Keep joins few at scale.</td></tr><tr><td>Infra-style or huge write volume</td><td>DynamoDB, Cassandra</td><td>Key-value or wide-column. Design keys around access patterns. Cassandra suits write-heavy loads.</td></tr><tr><td>Large files</td><td>S3 plus presigned URLs plus CDN</td><td>Keep blobs out of the database. Store the URL and metadata. Client uploads directly.</td></tr><tr><td>Full-text search</td><td>Elasticsearch, or Postgres GIN</td><td>Inverted index. Syncs from the primary through change data capture, so it lags slightly.</td></tr><tr><td>Single entry point</td><td>API gateway</td><td>Routing, auth, rate limiting, logging. Include it. It is rarely probed.</td></tr><tr><td>Spread traffic</td><td>Load balancer</td><td>L4 for WebSockets, L7 for everything else.</td></tr><tr><td>Buffer bursts, feed workers</td><td>Queue (SQS, Kafka)</td><td>Retries, dead letter queue, partition key. Avoid on strict synchronous paths under about 500 ms. Watch backpressure.</td></tr><tr><td>Replay, many consumers, live processing</td><td>Stream (Kafka, Flink, Kinesis)</td><td>Retention, consumer groups, one consumer per partition, windowing.</td></tr><tr><td>Time-bound exclusive access</td><td>Distributed lock (Redis SET with expiry, Redlock, ZooKeeper)</td><td>Ticket holds, driver matching, one cron runner. Expiry stops a crashed holder from blocking forever.</td></tr><tr><td>Hot reads, top-N, sessions</td><td>Redis or Memcached</td><td>Name the structure: sorted set for top events, hash for objects. LRU plus TTL.</td></tr><tr><td>Counters and unique IDs</td><td>Redis INCR</td><td>Single threaded, so one increment at a time. Hand servers ID ranges to avoid a call per write.</td></tr><tr><td>Static media at scale</td><td>CDN</td><td>Edge cache with TTL or explicit invalidation.</td></tr><tr><td>Multi-step workflows</td><td>Temporal, Step Functions</td><td>Start with single-server orchestration. Move to durable execution when failures and retries matter.</td></tr><tr><td>Nearby search</td><td>PostGIS, Redis geo, Elasticsearch geo</td><td>Skip the index for about 1,000 items. Index for hundreds of thousands or more.</td></tr></tbody></table></div>"
+    },
+    {
+      "id": "patterns",
+      "title": "Eight patterns",
+      "kicker": "Trigger, move, watch for",
+      "html": "<div><div><h5>Pushing real-time updates</h5><p><em>Trigger</em>Chat, notifications, live dashboards, live progress.</p><p><em>Move</em>Start with polling. Then SSE (server to client) or WebSockets (both ways). Pub/sub to decouple. Stateful servers on a hash ring for heavy per-connection work.</p><p><em>Watch</em>Stateful connections, reconnects, L4 balancing.</p></div><div><h5>Long-running tasks</h5><p><em>Trigger</em>Work that takes more than a few seconds.</p><p><em>Move</em>Validate, enqueue, return a job ID, let workers process. Status endpoint.</p><p><em>Watch</em>Retries, dead letter queue. A queue is a poor default for short jobs.</p></div><div><h5>Dealing with contention</h5><p><em>Trigger</em>The last ticket, auction bids, shared counters.</p><p><em>Move</em>One database first: atomic operations, transactions, pessimistic or optimistic locking. Then distributed locks, two-phase commit or queue serialization.</p><p><em>Watch</em>Splitting data gives up guarantees the database already provides.</p></div><div><h5>Scaling reads</h5><p><em>Trigger</em>Read to write ratio of 10:1, often 100:1.</p><p><em>Move</em>Index and denormalize, then read replicas, then Redis and CDN.</p><p><em>Watch</em>Invalidation, replication lag, hot keys.</p></div><div><h5>Scaling writes</h5><p><em>Trigger</em>Very high or bursty write throughput.</p><p><em>Move</em>Shard with a key that spreads load and keeps related data together. Vertical partitioning, write queues, load shedding, batching.</p><p><em>Watch</em>Hot shards, cross-shard queries.</p></div><div><h5>Handling large blobs</h5><p><em>Trigger</em>Uploading or downloading big files.</p><p><em>Move</em>Presigned URL, direct upload to blob storage, CDN with signed URLs for download.</p><p><em>Watch</em>Metadata in sync with the blob, failed uploads, lifecycle rules.</p></div><div><h5>Multi-step processes</h5><p><em>Trigger</em>Orders, onboarding, payments across services.</p><p><em>Move</em>Single-server orchestration first. Then Temporal or Step Functions. Event sourcing when steps trigger steps.</p><p><em>Watch</em>Recovery, retries, audit trail.</p></div><div><h5>Proximity-based services</h5><p><em>Trigger</em>Find things near a location.</p><p><em>Move</em>Geospatial index (PostGIS, Redis geo, Elasticsearch). Divide the map into regions.</p><p><em>Watch</em>Tiny datasets do not need an index. Most searches are local.</p></div></div><p>Patterns combine. A video platform uses large blobs for upload, long-running tasks for transcoding, real-time updates for progress and a multi-step workflow to coordinate them. Start simple and add complexity only when a requirement demands it.</p>"
+    },
+    {
+      "id": "net",
+      "title": "Networking",
+      "kicker": "Protocols, load balancing, failures",
+      "html": "<h5>Defaults</h5><ul><li>HTTP over TCP covers about 90% of cases. REST for external APIs, gRPC between internal services. Say it once and move on.</li><li>Never trust identity in a request body. Take it from the auth token.</li></ul><h5>Real-time and other protocols</h5><ul><li><b>Polling</b> first. <b>SSE</b> for server to client push, with automatic reconnect using the last event ID. <b>WebSockets</b> only for true two-way traffic such as chat or collaboration.</li><li>SSE and WebSockets are stateful. Plan for a server holding thousands of connections dying.</li><li><b>gRPC</b>: binary Protobuf over HTTP/2, fast, not supported by browsers. <b>GraphQL</b>: only when client flexibility is the point. <b>WebRTC</b>: audio and video only. <b>UDP</b>: loss-tolerant and latency-critical traffic, with a fallback for browsers.</li></ul><h5>Load balancing</h5><ul><li><b>L4</b> routes by IP and port, is fast and pins connections: use it for WebSockets. <b>L7</b> reads HTTP and routes by path, header or cookie: use it for everything else, including long polling.</li><li>Round robin or random for stateless services. Least connections for persistent connections. IP hash for stickiness.</li><li>Health checks drop bad servers: a TCP check, or an HTTP request expecting 200.</li><li>If load balancer throughput itself is questioned, hardware load balancers are a fair answer. Client-side balancing (Redis Cluster, gRPC, DNS) suits internal services.</li></ul><h5>Latency and regions</h5><ul><li>Distance sets the floor. Keep data near its users with CDNs for cacheable content and regional deployments. Partition data by region when users rarely cross regions.</li></ul><h5>Failure handling</h5><ul><li>Set timeouts. Retry with exponential backoff and jitter so clients do not retry in waves.</li><li>Retries need idempotent operations. GET, PUT and DELETE are. POST needs an idempotency key.</li><li><b>Circuit breaker:</b> closed, then open once failures cross a threshold (calls fail fast), then half-open after a pause to test recovery. Use it for third-party APIs, database calls and service-to-service calls.</li></ul>"
+    },
+    {
+      "id": "api",
+      "title": "API design",
+      "kicker": "The contract checklist",
+      "html": "<ul><li><b>Protocol:</b> REST by default. GraphQL when varied clients cause over or under-fetching. gRPC for internal calls. Real-time needs SSE or WebSockets.</li><li><b>Resources:</b> plural nouns, no verbs. Nest when the parent is required (<code>/events/{id}/tickets</code>). Use a flat path with a filter when it is optional (<code>/tickets?event_id=123</code>). Prefer <code>PUT /users/{id}</code> over <code>updateUser</code>.</li></ul><div><table><thead><tr><th>Method</th><th>Purpose</th><th>Idempotent</th></tr></thead><tbody><tr><td>GET</td><td>Read</td><td>Yes</td></tr><tr><td>POST</td><td>Create, server assigns ID</td><td>No</td></tr><tr><td>PUT</td><td>Replace the whole object</td><td>Yes</td></tr><tr><td>PATCH</td><td>Partial update</td><td>Depends on the operation</td></tr><tr><td>DELETE</td><td>Remove</td><td>Yes (the status may differ on repeat)</td></tr></tbody></table></div><ul><li><b>Where data goes:</b> path for required identity, query for optional filters, sorting (<code>?sort=-date</code>) and paging, body for payloads, headers for <code>Authorization</code>, <code>Idempotency-Key</code> and version.</li><li><b>Status codes:</b> 200, 201, 301 or 302, 400, 401 (not authenticated), 403 (not allowed), 404, 409 (conflict), 429, 500, 502. A 200 means success. Interviewers care most about 4xx versus 5xx.</li><li><b>Paging:</b> offset is simple but can skip or repeat rows when data changes. Cursor is stable but cannot jump to page 5. Cap the page size.</li><li><b>Idempotency keys:</b> the client generates one per logical operation. The server stores it with the first result and returns that result on retries. Use on bookings, payments, orders.</li><li><b>Errors:</b> one envelope everywhere, with a stable machine <code>code</code> and a human <code>message</code>.</li><li><b>Versioning:</b> <code>/v1</code> in the URL is enough for interviews. Adding fields is safe. Renaming or removing is breaking.</li><li><b>Auth:</b> JWT for user sessions, API keys for server-to-server, roles for permissions. Authenticate every endpoint by default and authorize per resource.</li><li><b>Rate limiting:</b> per user, per IP, per endpoint, at the gateway, answering 429. Mention it. Do not design the algorithm unless asked.</li></ul><p>Five minutes is the budget. Candidates overspend here more often than they underspend.</p>"
+    },
+    {
+      "id": "data",
+      "title": "Data modeling",
+      "kicker": "Choose the store, then the schema",
+      "html": "<ul><li><b>Default:</b> relational (Postgres) for product design. DynamoDB or Cassandra for infrastructure-style problems and very high write volume. Document stores only when the schema truly varies. Key-value for caches and sessions. Wide-column for time series and telemetry (partition key plus clustering key). Graph almost never.</li><li><b>Start from three things:</b> data volume, access patterns (the most important), and consistency needs.</li><li><b>Keys:</b> system-generated IDs, not business data such as email. One-to-many is the common case. Many-to-many goes through a join table.</li><li><b>Foreign keys</b> protect integrity and cost some write time. Very large systems sometimes drop them. Mentioning that trade-off shows depth.</li><li><b>Indexes:</b> one per main query, tied to an endpoint, such as <code>(user_id, created_at)</code> for a user’s recent posts.</li><li><b>Normalize by default.</b> Denormalize a hot read path only when you can name the problem. Better still, keep a normalized source of truth with a denormalized cache in front. Good reasons to denormalize: analytics, event logs, search.</li><li><b>Sharding link:</b> shard by the primary access pattern. Time-range keys create a hot newest shard. Avoid queries that span shards. The key is hard to change later.</li></ul><h5>In the interview</h5><ol><li>Outline entities early.</li><li>Pick the store type when you introduce the database.</li><li>List columns per entity from the requirements.</li><li>Set primary and foreign keys.</li><li>Choose indexes per query.</li><li>Decide on denormalization.</li><li>Decide on sharding and its key.</li></ol><p>Likes can be eventually consistent, so I’ll denormalize the count into the post and keep feeds fast.</p>"
+    },
+    {
+      "id": "index",
+      "title": "Database indexing",
+      "kicker": "What it buys, what it costs",
+      "html": "<ul><li><b>Why:</b> without an index the database scans every row. An index is a separate search structure that finds the rows directly.</li><li><b>Cost:</b> disk space, sometimes close to the table size. Every write updates every index. Poor fit for write-heavy, rarely read tables such as logs. For a few hundred rows a scan can win.</li></ul><div><table><thead><tr><th>Type</th><th>Good for</th><th>Notes</th></tr></thead><tbody><tr><td>B-tree (default)</td><td>Equality, range, ORDER BY</td><td>Sorted and self-balancing. Nodes sized to a disk page (about 8 KB), so a lookup touches a few pages. Postgres keys and unique constraints use it.</td></tr><tr><td>Hash</td><td>Exact match only</td><td>No range queries.</td></tr><tr><td>LSM tree</td><td>Write-heavy ingestion (metrics, time series)</td><td>Writes go to memory, flush to sorted files and merge in the background. Fast writes, reads check several files. Cassandra, RocksDB and DynamoDB-style stores.</td></tr><tr><td>Inverted index</td><td>Full-text search</td><td>Word to documents, with tokenizing and stemming. Elasticsearch (Lucene), or Postgres GIN.</td></tr><tr><td>Geospatial</td><td>Nearby queries</td><td>Geohash, quadtree, R-tree. PostGIS, Redis geo. Skip it for about a thousand items.</td></tr><tr><td>Composite</td><td>Multi-column queries</td><td>Equality columns first, then the range or sort column. <code>(city, date)</code> serves city and city plus date, not date alone.</td></tr><tr><td>Covering</td><td>Hot read paths</td><td>Include the selected columns in the index so the query never touches the table.</td></tr></tbody></table></div><ul><li><b>External indexes</b> (Elasticsearch, PostGIS) sync from the primary through change data capture and lag slightly. That is fine for search.</li><li><b>Say:</b> “I’ll index the columns my endpoints query, and each index serves a named endpoint.” Primary key lookups, like a short code, are already indexed.</li><li><b>Depth by role:</b> product roles need to know when and why. Infrastructure roles and senior levels need types and trade-offs.</li></ul><p>LSM, composite and covering rows are standard background knowledge. The source page is paywalled past the B-tree section.</p>"
+    },
+    {
+      "id": "cache",
+      "title": "Caching",
+      "kicker": "Where, how, and what goes wrong",
+      "html": "<ul><li><b>Why:</b> about 1 ms from Redis against 20 to 50 ms from the database, and less load on the database. Do not start with caching. Show the bottleneck first.</li><li><b>Where:</b> external cache (Redis, Memcached) is the default. CDN for static media. In-process for tiny hot data such as flags and config. Client-side for browser or device.</li></ul><div><table><thead><tr><th>Pattern</th><th>How it works</th><th>Use when</th></tr></thead><tbody><tr><td>Cache-aside</td><td>App checks cache, on a miss reads the database and fills the cache</td><td>Default</td></tr><tr><td>Write-through</td><td>Write goes to the cache and database together</td><td>Reads must be fresh and slower writes are fine</td></tr><tr><td>Write-behind</td><td>Write to cache, flush to the database later</td><td>High write volume, can risk data loss on a crash</td></tr><tr><td>Read-through</td><td>The cache itself loads from the database on a miss</td><td>CDNs. Rare elsewhere</td></tr></tbody></table></div><ul><li><b>Eviction:</b> LRU plus TTL is the safe default. LFU for steady popularity. FIFO rarely.</li><li><b>Stampede:</b> a hot key expires and many requests hit the database. Fix with single-flight (one rebuild, others wait), early refresh, staggered TTLs.</li><li><b>Invalidation:</b> delete the entry after a database write, use short TTLs, or accept staleness for feeds and metrics.</li><li><b>Hot keys:</b> replicate the key across nodes, add a local in-process copy, rate limit abusive patterns.</li><li><b>Cache down:</b> fall through to the database, with a circuit breaker and a small in-process fallback.</li></ul><h5>Walkthrough</h5><ol><li>Quantify the bottleneck.</li><li>Say what you cache and name the keys, for example <code>user:123:profile</code>.</li><li>Pick the pattern.</li><li>Set eviction and TTL.</li><li>Name the downsides: invalidation, outage, stampede.</li></ol>"
+    },
+    {
+      "id": "shard",
+      "title": "Sharding",
+      "kicker": "Only after the math says one database is not enough",
+      "html": "<ul><li><b>Partitioning</b> splits a table inside one machine. <b>Sharding</b> spreads data across independent databases.</li><li><b>When:</b> show the limit first. Storage in the tens of TB, about 50k writes a second, or reads beyond what replicas serve. Sharding too early is the most common mistake. 10k writes a second and 100 GB do not need it.</li><li><b>Shard key:</b> high cardinality, even spread, and aligned with your queries. Good: <code>user_id</code>, <code>order_id</code>. Bad: a boolean (two shards), <code>created_at</code> (all new writes hit one shard), country (skewed).</li></ul><div><table><thead><tr><th>Strategy</th><th>Pros</th><th>Cons</th></tr></thead><tbody><tr><td>Hash (default)</td><td>Even spread</td><td>Adding shards remaps nearly every key, so pair it with consistent hashing</td></tr><tr><td>Range</td><td>Efficient range scans, fits multi-tenant</td><td>Hot recent range</td></tr><tr><td>Directory</td><td>Flexible, can move hot keys</td><td>Extra lookup, a single point of failure. Rarely the answer</td></tr></tbody></table></div><ul><li><b>Hot keys</b> (a celebrity account): isolate on a dedicated shard, use a compound key such as <code>hash(user_id + date)</code>, or cache.</li><li><b>Cross-shard queries</b> fan out to every shard. Cache them, denormalize, precompute in the background, or accept them for rare admin views. A common cross-shard query means the key is wrong.</li><li><b>Cross-shard transactions:</b> co-locate related data on one shard, use sagas with compensating steps, avoid two-phase commit.</li><li><b>Rebalancing:</b> start with headroom (for example 64 shards) and use consistent hashing so growth moves a fraction of the data.</li><li><b>In the wild:</b> Cassandra and DynamoDB hash internally. MongoDB moves range chunks. Vitess and Citus shard MySQL and Postgres. Aurora and Spanner distribute for you.</li></ul><p>The shard key is user_id: fast for user-scoped queries, slow for global ones, which we cache.</p>"
+    },
+    {
+      "id": "hash",
+      "title": "Consistent hashing",
+      "kicker": "Mostly a one-line mention",
+      "html": "<ul><li><b>The problem:</b> <code>hash(key) % N</code> remaps almost every key when N changes. Adding a node to ten moves about 90% of keys, against about 10% on a ring.</li><li><b>The ring:</b> hash servers and keys onto a circle (0 to 2<sup>32</sup>−1). A key belongs to the first server clockwise. Adding or removing a node moves only the neighboring range.</li><li><b>Virtual nodes:</b> each server sits at many points. Load evens out, a failure spreads across many nodes, and a new node takes small slices from many.</li><li><b>Hot spots:</b> the ring balances keys, not traffic. Fix with read replicas, key salting (<code>key-0</code> to <code>key-9</code>) or adaptive rebalancing.</li><li><b>Pair with replication:</b> Cassandra replicates to the next N nodes on the ring. DynamoDB replicates across three zones. Data moves mainly on planned membership changes.</li><li><b>Variant:</b> Redis Cluster uses 16,384 fixed hash slots instead of a ring.</li><li><b>When to go deep:</b> only when you design a distributed database, cache or message broker. Otherwise: “Cassandra distributes data with consistent hashing.”</li></ul>"
+    },
+    {
+      "id": "cap",
+      "title": "Consistency and CAP",
+      "kicker": "State a stance per path",
+      "html": "<ul><li>Partitions happen, so the real choice during one is <b>consistency</b> (some nodes refuse requests) or <b>availability</b> (all respond, may briefly disagree).</li><li><b>Default to availability with eventual consistency</b> for feeds, recommendations, analytics and URL redirects.</li><li><b>Use strong consistency</b> for money, inventory and booking, where double-spending or double-booking is unacceptable.</li><li><b>Mix per path.</b> In e-commerce, reviews can be eventual while inventory and orders are strong.</li><li><b>PACELC:</b> even with no partition, strong consistency costs latency because of coordination.</li></ul><p>Reads are eventually consistent. The create path is strongly consistent, so two people never get the same code.</p>"
+    }
+  ],
+  "sources": [
+    [
+      "Delivery framework",
+      "https://www.hellointerview.com/learn/system-design/in-a-hurry/delivery"
+    ],
+    [
+      "Core concepts",
+      "https://www.hellointerview.com/learn/system-design/in-a-hurry/core-concepts"
+    ],
+    [
+      "Key technologies",
+      "https://www.hellointerview.com/learn/system-design/in-a-hurry/key-technologies"
+    ],
+    [
+      "Patterns",
+      "https://www.hellointerview.com/learn/system-design/in-a-hurry/patterns"
+    ],
+    [
+      "Networking essentials",
+      "https://www.hellointerview.com/learn/system-design/core-concepts/networking-essentials"
+    ],
+    [
+      "API design",
+      "https://www.hellointerview.com/learn/system-design/core-concepts/api-design"
+    ],
+    [
+      "Data modeling",
+      "https://www.hellointerview.com/learn/system-design/core-concepts/data-modeling"
+    ],
+    [
+      "Caching",
+      "https://www.hellointerview.com/learn/system-design/core-concepts/caching"
+    ],
+    [
+      "Sharding",
+      "https://www.hellointerview.com/learn/system-design/core-concepts/sharding"
+    ],
+    [
+      "Consistent hashing",
+      "https://www.hellointerview.com/learn/system-design/core-concepts/consistent-hashing"
+    ],
+    [
+      "Database indexing",
+      "https://www.hellointerview.com/learn/system-design/core-concepts/db-indexing"
+    ]
+  ]
+}
