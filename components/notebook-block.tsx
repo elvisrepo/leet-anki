@@ -1,6 +1,6 @@
 'use client';
 import dynamic from 'next/dynamic';
-import { ExcalidrawCanvas } from './excalidraw-canvas';
+import { NotebookDrawingEditor } from './notebook-drawing-editor';
 import { JournalBlockInsert } from './journal-block-insert';
 import { BlockBody } from './journal-reader';
 import { PythonRunPanel } from './python-run-panel';
@@ -19,6 +19,7 @@ export function NotebookBlock({ block, index, total, cards, actions, editing, fo
 }) {
   return <section data-journal-block-id={block.id} data-selected={focused ? 'true' : undefined} data-block-mode={editing ? 'edit' : 'preview'} tabIndex={0} aria-label={`Block ${index + 1}: ${block.title || labels[block.type]}`} aria-busy={saving} onFocusCapture={onFocus}
     onKeyDownCapture={(event) => {
+      if ((event.target as Element).closest('[data-expanded-drawing="true"]')) return;
       if (event.nativeEvent.isComposing || event.keyCode === 229 || (event.target as Element).closest('[data-journal-insert-actions]')) return;
       if (event.key === 'Enter' && event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) { event.preventDefault(); event.stopPropagation(); if (!saving) onAdvance(); }
       else if (event.key === 'Enter' && !event.shiftKey && event.target === event.currentTarget) { event.preventDefault(); onEdit(); }
@@ -37,7 +38,7 @@ export function NotebookBlock({ block, index, total, cards, actions, editing, fo
         runControl={block.language === 'python' ? runControl : null}
         output={block.language === 'python' ? output : null}
       />}</PythonRunPanel>}
-      {block.type === 'board' && <div className="relative h-[420px] overflow-hidden rounded-lg border border-panel-border"><ExcalidrawCanvas initialScene={block.scene} onChange={(scene) => actions.updateBlock(block.id, (before) => ({ ...before, scene }) as JournalBlock)} /></div>}
+      {block.type === 'board' && <NotebookDrawingEditor scene={block.scene} title={block.title} onChange={(scene) => actions.updateBlock(block.id, (before) => ({ ...before, scene }) as JournalBlock)} />}
       {['image','embed','problem'].includes(block.type) && <BlockBody block={block} cards={cards} />}
     </div>}
     <JournalBlockInsert position="after" onInsert={(added, discovered) => onInsert('after', added, discovered)} />

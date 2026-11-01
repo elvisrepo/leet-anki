@@ -20,7 +20,7 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB || !process.env.LEETANKI_PDF_
     const { studyUnits } = await import('../lib/db/schema');
     const { createStudyResource, initializeStudyPdf, listStudyUnits, getStudyUnit } = await import('../lib/study-queries');
     const { saveStudyPdf, deleteStudyFile } = await import('../lib/study-storage');
-    const { newTextBlock } = await import('../lib/journal');
+    const { newTextBlock, newBoardBlock } = await import('../lib/journal');
     const { eq } = await import('drizzle-orm');
     const profile = await mkdtemp(path.join(os.tmpdir(), 'leet-pdf-workspace-')); let fileName: string | null = null;
     try {
@@ -29,8 +29,9 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB || !process.env.LEETANKI_PDF_
       const pdf = await createStudyResource({ kind: 'pdf', title: 'Distributed systems study guide', topicId: topic.id, ...stored });
       await initializeStudyPdf(pdf.id, 2, [{ title: 'Replication', page: 1, parent: null }, { title: 'Failure recovery', page: 2, parent: null }]);
       const chapters = (await listStudyUnits(pdf.id)).filter(unit => unit.pageStart);
-      await db.update(studyUnits).set({ blocks: [newTextBlock(`What happens when a replica fails?\n\n[Study guide](/study/${pdf.id}?unit=${chapters[0].id}&page=1)`), { id: crypto.randomUUID(), type: 'code', language: 'python', code: 'replicas = 3' }] }).where(eq(studyUnits.id, topic.unitId));
-      const fixture = { pdf: pdf.id, chapter: chapters[0].id, next: chapters[1].id };
+      const drawing = newBoardBlock();
+      await db.update(studyUnits).set({ blocks: [newTextBlock(`What happens when a replica fails?\n\n[Study guide](/study/${pdf.id}?unit=${chapters[0].id}&page=1)`), { id: crypto.randomUUID(), type: 'code', language: 'python', code: 'replicas = 3' }, drawing] }).where(eq(studyUnits.id, topic.unitId));
+      const fixture = { pdf: pdf.id, chapter: chapters[0].id, next: chapters[1].id, drawing: drawing.id, drawingOnly: process.env.LEETANKI_DRAWING_ONLY_NATIVE === '1' };
       const output = await new Promise<string>((resolve, reject) => {
         const child = spawn(process.execPath, ['scripts/run-desktop.mjs', '--production', '--smoke-test'], { env: { ...process.env, APP_PASSCODE: '', LEETANKI_DESKTOP_URL: 'http://localhost:3221', LEETANKI_DESKTOP_PROFILE: profile, LEETANKI_DESKTOP_SMOKE_ONLY: 'pdf-workspace', LEETANKI_PDF_WORKSPACE_FIXTURE: JSON.stringify(fixture) }, stdio: ['ignore', 'pipe', 'pipe'] });
         let output = ''; child.stdout.on('data', value => { output += value; }); child.stderr.on('data', value => { output += value; });
@@ -39,9 +40,10 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB || !process.env.LEETANKI_PDF_
       });
       expect(output).toContain('DESKTOP_PDF_WORKSPACE_SMOKE_OK');
       const notebook = (await getStudyUnit(topic.unitId))!;
-      expect(notebook.blocks).toHaveLength(3);
-      expect(notebook.blocks[2]).toMatchObject({ type: 'text', text: expect.stringContaining(`page=1`) });
-      expect((await getStudyUnit(chapters[0].id))!.completed).toBe(true);
+      expect(notebook.blocks).toHaveLength(4);
+      expect(notebook.blocks[2]).toMatchObject({ type: 'board', scene: { elements: expect.arrayContaining([expect.objectContaining({ type: 'rectangle' })]) } });
+      expect(notebook.blocks[3]).toMatchObject({ type: 'text', text: expect.stringContaining(`page=1`) });
+      if (!fixture.drawingOnly) expect((await getStudyUnit(chapters[0].id))!.completed).toBe(true);
       expect((await getStudyUnit(chapters[0].id))!.blocks).toEqual([]);
     } finally { if (fileName) await deleteStudyFile(fileName); await closeDb(); await rm(profile, { recursive: true, force: true }); }
   }, 120000);
