@@ -103,3 +103,13 @@ export async function permanentlyDeleteStudyItem(kind: 'material' | 'chapter', i
   try { if (!['material', 'chapter'].includes(kind)) throw new Error('Invalid Trash item'); if (kind === 'material') await permanentlyDeleteStudyResource(id); else await permanentlyDeleteStudyUnit(id); revalidatePath('/study', 'layout'); return { ok: true as const }; } catch (error) { return failure(error); }
 }
 export async function moveStudyUnit(id: string, direction: -1 | 1) { try { if (direction !== -1 && direction !== 1) throw new Error('Invalid direction'); const unit = await getStudyUnit(id); if (!unit) throw new Error('Lesson no longer exists'); const siblings = (await listStudyUnits(unit.resourceId)).filter((row) => row.parentId === unit.parentId).sort((a, b) => a.sortOrder - b.sortOrder); const index = siblings.findIndex((row) => row.id === id), other = siblings[index + direction]; if (other) await withActiveStudyResource(unit.resourceId, async (tx) => { await tx.update(studyUnits).set({ sortOrder: other.sortOrder }).where(and(eq(studyUnits.id, id), isNull(studyUnits.deletedAt))); await tx.update(studyUnits).set({ sortOrder: unit.sortOrder }).where(and(eq(studyUnits.id, other.id), isNull(studyUnits.deletedAt))); }); return { ok: true as const }; } catch (error) { return failure(error); } }
+
+export async function studyRecallCount(resourceId: string) {
+  if (typeof resourceId !== 'string' || !resourceId || resourceId.length > 80) return 0;
+  return (await import('@/lib/study-home-queries')).getStudyRecallCount(resourceId);
+}
+
+export async function studyVideoMarkers(resourceId: string) {
+  if (typeof resourceId !== 'string' || resourceId.length > 80) throw new Error('Invalid study resource');
+  return (await import('@/lib/study-home-queries')).getStudyVideoMarkers(resourceId);
+}

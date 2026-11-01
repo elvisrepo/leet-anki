@@ -634,6 +634,20 @@ async function captureSmokeTest() {
   closing = true; appView.webContents.close(); win.close();
 }
 async function smokeTest() {
+  if (process.env.LEETANKI_DESKTOP_SMOKE_ONLY === 'video-workspace') {
+    const fixture = JSON.parse(process.env.LEETANKI_VIDEO_WORKSPACE_FIXTURE || '{}');
+    if (!process.env.KNOWLEDGE_ISOLATED_DB || !['video', 'unit', 'next'].every(key => /^[a-f0-9-]{36}$/i.test(fixture[key] || ''))) throw new Error('Video workspace smoke requires an isolated fixture.');
+    const result = await (await import('./video-workspace-smoke.mjs')).videoWorkspaceSmoke({ shell: win, appView, origin: appOrigin, fixture });
+    console.log(`DESKTOP_VIDEO_WORKSPACE_SMOKE_OK ${JSON.stringify(result)}`);
+    closing = true; appView.webContents.close(); win.close(); return;
+  }
+  if (process.env.LEETANKI_DESKTOP_SMOKE_ONLY === 'pdf-workspace') {
+    const fixture = JSON.parse(process.env.LEETANKI_PDF_WORKSPACE_FIXTURE || '{}');
+    if (!process.env.KNOWLEDGE_ISOLATED_DB || !['pdf', 'chapter', 'next'].every(key => /^[a-f0-9-]{36}$/i.test(fixture[key] || ''))) throw new Error('PDF workspace smoke requires an isolated fixture.');
+    const result = await (await import('./pdf-workspace-smoke.mjs')).pdfWorkspaceSmoke({ shell: win, appView, origin: appOrigin, fixture });
+    console.log(`DESKTOP_PDF_WORKSPACE_SMOKE_OK ${JSON.stringify(result)}`);
+    closing = true; appView.webContents.close(); win.close(); return;
+  }
   if (process.env.LEETANKI_DESKTOP_SMOKE_ONLY === 'study-home') {
     const fixture = JSON.parse(process.env.LEETANKI_STUDY_HOME_FIXTURE || '{}');
     if (!process.env.KNOWLEDGE_ISOLATED_DB || !['topic', 'video', 'destination'].every(key => /^[a-f0-9-]{36}$/i.test(fixture[key] || ''))) throw new Error('Study home smoke requires an isolated fixture.');

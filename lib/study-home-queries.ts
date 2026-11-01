@@ -19,3 +19,16 @@ export async function getStudyHomeStats(): Promise<StudyHomeStats> {
   const counts = new Map(cards.map(row => [row.id, row.cards]));
   return { summaries: units.map(row => ({ ...row, cards: counts.get(row.id) ?? 0, lastActivity: row.lastActivity ? new Date(row.lastActivity).toISOString() : null })), dueCards: due[0]?.count ?? 0 };
 }
+
+export async function getStudyRecallCount(resourceId: string): Promise<number> {
+  const [row] = await db.select({ count: sql<number>`count(*)::int` }).from(recallCards)
+    .innerJoin(studyUnits, eq(recallCards.studyUnitId, studyUnits.id)).innerJoin(studyResources, eq(studyUnits.resourceId, studyResources.id))
+    .where(and(isNull(studyUnits.deletedAt), isNull(studyResources.deletedAt), sql`(${studyResources.id} = ${resourceId} or ${studyResources.topicId} = ${resourceId})`));
+  return row?.count ?? 0;
+}
+
+export async function getStudyVideoMarkers(resourceId: string) {
+  return db.select({ id: recallCards.id, unitId: studyUnits.id, label: recallCards.question, seconds: recallCards.seconds, videoId: recallCards.videoId }).from(recallCards)
+    .innerJoin(studyUnits, eq(recallCards.studyUnitId, studyUnits.id)).innerJoin(studyResources, eq(studyUnits.resourceId, studyResources.id))
+    .where(and(eq(studyResources.id, resourceId), isNull(studyResources.deletedAt), isNull(studyUnits.deletedAt), sql`${recallCards.seconds} is not null`));
+}

@@ -1,0 +1,25 @@
+.source { height:100%; overflow-y:auto; padding:24px; background:#0f1117; }
+.inner { width:100%; min-width:0; margin:auto; display:flex; flex-direction:column; gap:14px; }
+.transport { display:flex; align-items:center; gap:8px; min-width:0; }
+.transport > button { position:relative; width:30px; height:34px; font-size:26px; color:#a3a9be; flex:none; cursor:pointer; }
+.transport small { position:absolute; left:10px; top:12px; font-size:8px; }
+.transport button:disabled { opacity:.4; cursor:default; }
+.time { font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap; color:#e8e9f1; }
+.timeline { position:relative; flex:1; min-width:36px; height:30px; display:flex; align-items:center; }
+.timeline input { width:100%; accent-color:#8b7cf6; cursor:pointer; }
+.timeline .marker { position:absolute; top:50%; margin:-6px 0 0 -6px; width:12px; height:12px; border-radius:50%; border:2px solid #0b0c11; background:#f0be46; cursor:pointer; }
+.transport select { padding:4px; border:1px solid #272b3a; border-radius:6px; background:#12151e; font-size:11px; color:#d5d8e6; max-width:65px; }
+.capture { display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding-top:6px; }
+.captureButton { display:flex; align-items:center; justify-content:center; gap:8px; min-height:38px; padding:0 13px; border:1px solid #2a2e3d; border-radius:10px; background:#12151e; font-size:13px; color:#e8e9f1; cursor:pointer; }
+.captureButton:hover { background:#1b1f2c; border-color:#394056; }
+.captureButton:disabled { opacity:.4; cursor:default; }
+.capture kbd { font-size:10px; padding:2px 5px; border:1px solid #2a2e3d; border-radius:5px; color:#a3a9be; }
+.hint, .external { font-size:11px; color:#8991a8; line-height:1.5; }
+.external { color:#a79bfb; align-self:flex-start; }
+.markerTime { color:#f0be46; font-family:ui-monospace,monospace; font-size:11px; font-variant-numeric:tabular-nums; flex:none; }
+.markerLink { display:flex; align-items:center; gap:8px; min-width:0; }
+.markerLabel { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+@media (max-width:1180px) { .source { padding:16px; } .transport { gap:5px; } .time { font-size:10px; } }
+@media (max-width:1023px) { .source { padding:16px; } }
+.capture [data-recall-ui] > button { display:inline-flex; align-items:center; gap:8px; min-height:38px; padding:0 13px; border:1px solid #2a2e3d; border-radius:10px; background:#12151e; color:#e8e9f1; font-size:13px; }
+.capture [data-recall-ui] > button::after { content:'C'; font-family:ui-monospace,monospace; font-size:10px; padding:2px 5px; border:1px solid #2a2e3d; border-radius:5px; color:#a3a9be; }
