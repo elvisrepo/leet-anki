@@ -9,6 +9,7 @@ export async function pdfWorkspaceSmoke({ shell, appView, origin, fixture }) {
   await wait("!!document.querySelector('[data-pdf-workspace]') && !!document.querySelector('[data-testid=study-notes]')");
   // EmbedPDF renders page images inside its shadow tree. Check actual rendered PDF pixels.
   await wait("(() => { const visit = root => !!root && [...root.querySelectorAll('*')].some(node => (node.tagName === 'CANVAS' && node.width > 100 || node.tagName === 'IMG' && node.naturalWidth > 100) || node.shadowRoot && visit(node.shadowRoot)); return visit(document.querySelector('[data-testid=study-pdf-reader]')); })()");
+  await click('#pdf-notebook-notes-tab');
   await wait("!!document.querySelector('[aria-label=\"Write a note about this page\"]:not(:disabled)')");
   await contents.executeJavaScript("document.querySelector('[aria-label=\"Write a note about this page\"]').focus()"); contents.focus(); await contents.insertText('Replication protects against a single machine failure.');
   await contents.sendInputEvent({ type: 'keyDown', keyCode: 'Enter', modifiers: ['control'] }); await contents.sendInputEvent({ type: 'keyUp', keyCode: 'Enter', modifiers: ['control'] });

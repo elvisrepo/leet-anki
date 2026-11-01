@@ -38,7 +38,7 @@ function subscribe(callback: () => void) { const media = matchMedia('(min-width:
 export function StudyWorkspace({ resources, resource, units = [], topicUnits = [], unit, notesUnit, annotations: initialAnnotations = [], cards = [], initialKnowledge, page, seconds, video, highlight, resumeTargets = [] }: { resources: StudyResource[]; resource?: StudyResource; resumeTargets?: StudyResumeSummary[]; units?: StudyUnitSummary[]; topicUnits?: StudyUnitSummary[]; unit?: StudyUnit; notesUnit?: StudyUnit; annotations?: StudyAnnotation[]; cards?: ProblemCard[]; initialKnowledge: KnowledgeDelta; page?: number; seconds?: number; video?: string; highlight?: string }) {
   const router = useRouter(), desktop = useSyncExternalStore(subscribe, () => matchMedia('(min-width: 1024px)').matches, () => false);
   useKnowledge(initialKnowledge);
-  const [pdfRail, setPdfRail] = useState(true), [notebookTab, setNotebookTab] = useState<NotebookTab>('notes'), [completing, setCompleting] = useState(false);
+  const [pdfRail, setPdfRail] = useState(true), [notebookTab, setNotebookTab] = useState<NotebookTab>('blocks'), [completing, setCompleting] = useState(false);
   const [editingTopic, setEditingTopic] = useState(false);
   const [add, setAdd] = useState(false), [library, setLibrary] = useState(false), [editUnit, setEditUnit] = useState<{ unit?: StudyUnitSummary } | null>(null), [context, setContext] = useState(false), [pdfEpoch, setPdfEpoch] = useState(0), [view, setView] = useState<'split' | 'source' | 'notes'>('split'), [width, setWidth] = useState(resource?.kind === 'pdf' || resource?.kind === 'youtube' ? 65 : 50), [error, setError] = useState('');
   useEffect(() => {
