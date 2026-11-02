@@ -28,7 +28,7 @@ export async function videoWorkspaceSmoke({ shell, appView, origin, fixture }) {
   await contents.loadURL(`${origin}/study/${fixture.video}?unit=${fixture.unit}&t=454&video=dQw4w9WgXcQ`);
   await wait("!!window.__videoFixture && !!document.querySelector('[data-video-workspace]') && !!document.querySelector('[aria-label=\"Forward 10 seconds\"]') && !document.querySelector('[aria-label=\"Forward 10 seconds\"]').disabled && document.querySelectorAll('[aria-label=\"Video markers\"] a').length === 2");
   if (fixture.panes) {
-    const result = await (await import('./study-panes-smoke.mjs')).studyPanesSmoke({ contents, shell, fixture, js, wait, click });
+    const result = await (await import('./study-panes-smoke.mjs')).studyPanesSmoke({ contents, shell, fixture, js, wait, click, appBounds: () => appView.getBounds() });
     contents.debugger.detach(); return result;
   }
   await js("Array.from(document.querySelectorAll('[aria-label=\"Video markers\"] a')).find(a => a.textContent.includes('3:12')).click()");

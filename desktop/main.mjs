@@ -96,14 +96,25 @@ function trusted(event, contents, url) {
   return contents && !contents.isDestroyed() && event.sender === contents
     && event.senderFrame === contents.mainFrame && event.senderFrame.url === url;
 }
+let workspaceOnly = false;
+function presentationState() { return { workspaceOnly, fullscreen: !!win?.isFullScreen() }; }
+function publishPresentation() { if (appView && !appView.webContents.isDestroyed()) appView.webContents.send('workspace:presentation-changed', presentationState()); }
+ipcMain.handle('workspace:presentation', (event, action, value) => {
+  const contents = appView?.webContents;
+  if (!contents || contents.isDestroyed() || event.sender !== contents || event.senderFrame !== contents.mainFrame || !isApp(event.senderFrame.url) || !/^\/study\/[^/]+$/.test(new URL(event.senderFrame.url).pathname)) throw new Error('Untrusted workspace request.');
+  if (action === 'workspace' && typeof value === 'boolean') { workspaceOnly = value; layout(); }
+  else if (action === 'fullscreen') win.setFullScreen(!win.isFullScreen());
+  else if (action !== 'state') throw new Error('Invalid workspace request.');
+  publishPresentation(); return presentationState();
+});
 function snapshot() {
   const [width, height] = win.getContentSize();
   return {
-    visible, ratio, active, dragging, maxTabs: MAX_TABS, notice, captureShortcut: Boolean(captures?.registered), bookmarks: browserControls?.state().bookmarks || [],
+    workspaceOnly, visible, ratio, active, dragging, maxTabs: MAX_TABS, notice, captureShortcut: Boolean(captures?.registered), bookmarks: browserControls?.state().bookmarks || [],
     find: tabs.get(active)?.find?.state() || { open: false, text: '', matches: 0, active: 0, searching: false },
     zoom: browserControls?.zoom.factor(tabs.get(active)?.url) ?? 1,
     closedTabCount: recentlyClosed.count,
-    layout: workspaceLayout(width, height, visible, ratio, tabs.get(active)?.find?.state().open === true),
+    layout: workspaceLayout(width, height, visible, ratio, tabs.get(active)?.find?.state().open === true, workspaceOnly),
     tabs: orderedBrowserTabs(tabs.values()).map((tab) => ({ id: tab.id, title: tab.title, url: tab.url, pinned: tab.pinned, error: tab.error, failures: tab.failures.length,
       back: tab.view.webContents.navigationHistory.canGoBack(), forward: tab.view.webContents.navigationHistory.canGoForward() })),
   };
@@ -448,7 +459,7 @@ async function createWindow() {
   win.setMenuBarVisibility(false);
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (event) => event.preventDefault());
-  appView = new WebContentsView({ webPreferences: { ...securePreferences, session: appSession } });
+  appView = new WebContentsView({ webPreferences: { ...securePreferences, session: appSession, preload: path.join(here, 'workspace-preload.cjs') } });
   win.contentView.addChildView(appView); attachNavigation(appView.webContents, true);
   trackPaneDrag(appView.webContents, () => appView.getBounds().x);
   trackPaneDrag(win.webContents, () => 0);
@@ -456,10 +467,14 @@ async function createWindow() {
   appView.webContents.on('did-finish-load', () => publish());
   const rememberAppPage = () => {
     const current = appLocation(appView.webContents.getURL(), appOrigin);
+    if (!current || !/^\/study\/[^/?]+(?:\?|$)/.test(current)) { workspaceOnly = false; layout(); publishPresentation(); }
     if (current) { appPath = current; remember(); }
   };
   appView.webContents.on('did-navigate', rememberAppPage);
   appView.webContents.on('did-navigate-in-page', (_event, _url, mainFrame) => { if (mainFrame) rememberAppPage(); });
+  win.on('enter-full-screen', () => { layout(); publishPresentation(); });
+  win.on('leave-full-screen', () => { layout(); publishPresentation(); });
+  appView.webContents.on('render-process-gone', () => { workspaceOnly = false; layout(); });
   win.on('resize', () => { layout(); remember(); });
   win.on('move', remember);
   win.on('maximize', () => { maximized = true; remember(); });

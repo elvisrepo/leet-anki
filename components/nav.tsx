@@ -77,7 +77,7 @@ export function Nav({ gateOn }: { gateOn: boolean }) {
   const pathname = usePathname();
   if (pathname === '/capture') return null;
   return (
-    <header className="border-b border-panel-border bg-[#0e1117]">
+    <header data-app-nav className="border-b border-panel-border bg-[#0e1117]">
       <nav aria-label="Primary" className="flex w-full items-center gap-4 px-4 py-3 text-sm md:px-6">
         <Link href="/" className="shrink-0 text-base font-semibold tracking-tight text-white">
           leet<span className="text-accent">anki</span>
@@ -141,7 +141,7 @@ export function TabBar() {
   }, [open]);
   if (pathname === '/capture') return null;
   return (
-    <nav
+    <nav data-app-nav
       className="fixed inset-x-0 bottom-0 z-40 border-t border-panel-border bg-[#0e1117]/95 backdrop-blur md:hidden"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       aria-label="Primary"

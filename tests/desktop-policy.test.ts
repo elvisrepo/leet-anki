@@ -14,6 +14,11 @@ describe('desktop browser boundaries', () => {
       expect(webUrl(url)).toBeNull(); expect(addressUrl(url)).toBeNull();
     }
   });
+  it('reclaims the shell toolbar in workspace-only mode while keeping browser controls', () => {
+    const compact = workspaceLayout(1440, 900, true, 0.42, false, true);
+    expect(compact.app.y).toBe(0); expect(compact.app.height).toBe(900);
+    expect(compact.browser.y).toBe(118); expect(compact.browser.height).toBe(782);
+  });
   it('only treats a loopback root as the trusted app', () => {
     expect(localAppUrl()).toBe('http://localhost:3000');
     expect(localAppUrl('http://127.0.0.1:3001')).toBe('http://127.0.0.1:3001');

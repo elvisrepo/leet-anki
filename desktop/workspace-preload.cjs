@@ -1,0 +1,13 @@
+// Sandboxed Electron preloads use CommonJS. Only the local app receives this bridge.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { contextBridge, ipcRenderer } = require('electron');
+contextBridge.exposeInMainWorld('workspacePresentation', {
+  state: () => ipcRenderer.invoke('workspace:presentation', 'state'),
+  setWorkspaceOnly: value => ipcRenderer.invoke('workspace:presentation', 'workspace', value),
+  toggleFullscreen: () => ipcRenderer.invoke('workspace:presentation', 'fullscreen'),
+  onState: callback => {
+    const listener = (_event, state) => callback(state);
+    ipcRenderer.on('workspace:presentation-changed', listener);
+    return () => ipcRenderer.removeListener('workspace:presentation-changed', listener);
+  },
+});

@@ -1,5 +1,5 @@
 import { writeFile } from 'node:fs/promises';
-export async function studyPanesSmoke({ contents, shell, fixture, js, wait, click }) {
+export async function studyPanesSmoke({ contents, shell, fixture, js, wait, click, appBounds }) {
   const block = id => `[data-journal-block-id="${id}"]`;
   const select = (label, value) => js(`(() => { const select = document.querySelector(${JSON.stringify(`[aria-label="${label}"]`)}); select.value = ${JSON.stringify(value)}; select.dispatchEvent(new Event('change', {bubbles:true})); })()`);
   await wait(`!!document.querySelector('${block(fixture.drawing)}')`);
@@ -57,6 +57,39 @@ export async function studyPanesSmoke({ contents, shell, fixture, js, wait, clic
     await js("const button = Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Focus view'); button.focus(); button.click()");
   }
 
+  if (fixture.presentation) {
+    await js("Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Workspace only').click()");
+    await wait("document.documentElement.dataset.workspaceOnly === 'true' && getComputedStyle(document.querySelector('[data-app-nav]')).display === 'none' && getComputedStyle(document.querySelector('[data-study-workspace-header]')).display === 'none' && !document.querySelector('[aria-label=\"Study contents\"]')");
+    for (let attempt=0; attempt<50 && appBounds().y !== 0; attempt++) await new Promise(resolve => setTimeout(resolve, 50));
+    if (appBounds().y !== 0) throw new Error('Workspace-only must reclaim the Electron toolbar.');
+    await wait("Math.abs(document.querySelector('[data-testid=study-workspace]').getBoundingClientRect().height-innerHeight)<2");
+    await js("document.querySelector('[data-workspace-menu] > summary').click()");
+    await js("document.querySelector('[data-workspace-menu] input').click()");
+    await wait("!!document.querySelector('[aria-label=\"Study contents\"]')");
+    await js("document.querySelector('[data-workspace-menu] input').click()");
+    await wait("!document.querySelector('[aria-label=\"Study contents\"]')");
+    await js("Array.from(document.querySelectorAll('[data-workspace-menu] button')).find(button => button.textContent === 'Fullscreen').click()");
+    const fullEnd = Date.now()+5000;
+    while (!shell.isFullScreen() && Date.now()<fullEnd) await new Promise(resolve => setTimeout(resolve, 50));
+    if (!shell.isFullScreen()) throw new Error('Fullscreen must hide the native title bar.');
+    await wait("Array.from(document.querySelectorAll('[data-workspace-menu] button')).some(button => button.textContent === 'Exit fullscreen')");
+    await js("Array.from(document.querySelectorAll('[data-workspace-menu] button')).find(button => button.textContent === 'Exit fullscreen').click()");
+    const normalEnd = Date.now()+5000;
+    while (shell.isFullScreen() && Date.now()<normalEnd) await new Promise(resolve => setTimeout(resolve, 50));
+    if (shell.isFullScreen()) throw new Error('Fullscreen must be reversible.');
+    for (const [name, ratio] of [['Prioritize video',70],['Prioritize PDF',30],['Balanced',50]]) {
+      await js(`Array.from(document.querySelectorAll('[data-workspace-menu] button')).find(button => button.textContent === '${name}').click()`);
+      await wait(`document.querySelector('[aria-label=\"Resize video and companion material\"]').getAttribute('aria-valuenow') === '${ratio}'`);
+    }
+    if (!await js("window.__videoFixture.instances === 1 && document.querySelector('[data-study-companion-source] embedpdf-container') === window.__focusPdf && document.querySelector('[data-study-block-pane]').contains(window.__studyPaneCanvas)")) throw new Error('Workspace-only must preserve the readers and drawing.');
+    await writeFile('/tmp/leetanki-workspace-only.png', (await contents.capturePage()).toPNG());
+    await contents.reload();
+    await wait("document.documentElement.dataset.workspaceOnly === 'true'");
+    await js("document.querySelector('[data-workspace-menu] > summary').click(); Array.from(document.querySelectorAll('[data-workspace-menu] button')).find(button => button.textContent === 'Restore navigation').click()");
+    await wait("!document.documentElement.dataset.workspaceOnly && getComputedStyle(document.querySelector('[data-app-nav]')).display !== 'none'");
+    await wait("document.querySelector('[aria-label=\"Resize video and companion material\"]')?.getAttribute('aria-valuenow') === '50'");
+    await js("const divider=document.querySelector('[aria-label=\"Resize video and companion material\"]'); divider.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true})); window.__studyPaneCanvas=document.querySelector('[data-study-block-pane] canvas')");
+  }
   await click('[aria-label="Close block pane"]');
   await wait("!document.querySelector('[data-study-block-pane]')");
   if (!await js(`document.querySelector('${block(fixture.drawing)}').contains(window.__studyPaneCanvas)`)) throw new Error('Returning the drawing to the notebook must keep its canvas.');

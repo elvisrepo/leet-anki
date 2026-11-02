@@ -9,6 +9,10 @@ async function command(type, extra = {}) {
 }
 function render(state) {
   current = state;
+  const top = state.workspaceOnly ? 0 : 44;
+  document.querySelector('.topbar').style.display = state.workspaceOnly ? 'none' : '';
+  ui['browser-tools'].style.top = `${top}px`;
+  ui.divider.style.top = `${top}px`;
   ui['quick-capture'].title = state.captureShortcut ? 'Quick capture · Ctrl/⌘+Shift+Space (works outside the app)' : 'Quick capture (global shortcut unavailable; use this button)';
   dragging = state.dragging;
   if (!dragging && dragPointer !== null) {
@@ -20,7 +24,7 @@ function render(state) {
   ui['browser-tools'].hidden = !state.visible;
   ui.divider.hidden = !state.visible;
   ui['browser-tools'].style.width = `${state.layout.browser.width}px`;
-  ui['browser-tools'].style.height = `${state.layout.browser.y - 44}px`;
+  ui['browser-tools'].style.height = `${state.layout.browser.y - top}px`;
   ui['find-form'].hidden = !state.find.open;
   if (findTab !== state.active || document.activeElement !== ui['find-text']) ui['find-text'].value = state.find.text;
   if (findTab !== state.active) clearTimeout(findTimer);

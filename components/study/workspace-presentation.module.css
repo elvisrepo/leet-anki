@@ -1,0 +1,7 @@
+.menu { position:fixed; top:8px; right:12px; z-index:90; font-size:12px; color:#e2e8f0; }
+.menu summary { cursor:pointer; list-style:none; padding:6px 10px; background:#171923e8; border:1px solid #45405f; border-radius:7px; }
+.content { margin-top:6px; width:250px; display:flex; flex-direction:column; gap:12px; padding:14px; border:1px solid #45405f; border-radius:8px; background:#11141d; box-shadow:0 8px 25px #0008; }
+.content button, .presets button { cursor:pointer; border:1px solid #363346; border-radius:5px; padding:5px 8px; background:#191b28; color:#c9c0ff; }
+.content label { display:flex; align-items:center; gap:7px; }
+.content small { color:#9ca3af; }
+.presets { display:flex; flex-wrap:wrap; gap:5px; font-size:11px; }

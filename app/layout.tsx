@@ -39,7 +39,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <Nav gateOn={Boolean(process.env.APP_PASSCODE)} />
         <Suspense fallback={null}><SearchResultFocus /></Suspense>
         <SendToStudy />
-        <main className="w-full flex-1 px-4 pt-6 pb-24 md:px-6 md:py-8">
+        <main data-app-main className="w-full flex-1 px-4 pt-6 pb-24 md:px-6 md:py-8">
           {children}
         </main>
         <TabBar />

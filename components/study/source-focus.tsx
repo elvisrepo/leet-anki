@@ -2,6 +2,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import s from './source-focus.module.css';
 const FocusContext = createContext<{ focused: boolean; epoch: number; setFocused: (value: boolean) => void } | null>(null);
+export const useSourceFocus = () => useContext(FocusContext);
 const ChromeContext = createContext(true);
 export function SourceFocusProvider({ topicId, children }: { topicId: string; children: ReactNode }) {
   const [mode, setMode] = useState({ focused: false, epoch: 0 }), [ready, setReady] = useState(false);
@@ -26,7 +27,7 @@ export function SourceFocusRegion({ label, children, bottom = false, enabled = t
     onFocusCapture={event => { const target = event.target as Element; if (target.closest('[data-source-region]') === rootRef.current && target.closest('[data-source-controls], [data-source-peek-button]')) setPeek(focus?.epoch ?? null); }}
     onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPeek(null); }}
     onKeyDown={event => { if (event.key === 'Escape' && (event.target as Element).closest('[data-source-region]') === rootRef.current && (event.target as Element).closest('[data-source-controls], [data-source-peek-button]')) { event.stopPropagation(); rootRef.current?.querySelector<HTMLButtonElement>('[data-source-peek-button]')?.focus(); setPeek(null); } }}>
-      {focused && enabled && <><div className={s.hotspot} aria-hidden="true" onPointerEnter={() => setPeek(focus?.epoch ?? null)} /><button data-source-peek-button type="button" aria-label={`Show ${label} controls`} title="Show all source controls" className={`${s.restore} ${bottom ? s.bottom : ''}`} onClick={() => focus?.setFocused(false)}>Show controls</button></>}
+      {focused && enabled && <><div data-source-hotspot className={s.hotspot} aria-hidden="true" onPointerEnter={() => setPeek(focus?.epoch ?? null)} /><button data-source-peek-button type="button" aria-label={`Show ${label} controls`} title="Show all source controls" className={`${s.restore} ${bottom ? s.bottom : ''}`} onClick={() => focus?.setFocused(false)}>Show controls</button></>}
       {children}
     </div></ChromeContext>;
 }
