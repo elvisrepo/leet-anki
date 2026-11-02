@@ -113,3 +113,13 @@ export async function studyVideoMarkers(resourceId: string) {
   if (typeof resourceId !== 'string' || resourceId.length > 80) throw new Error('Invalid study resource');
   return (await import('@/lib/study-home-queries')).getStudyVideoMarkers(resourceId);
 }
+
+/** Read a companion source without loading its notebook body or altering the active workspace. */
+export async function loadStudyCompanion(primaryId: string, resourceId: string) {
+  if (![primaryId, resourceId].every(value => typeof value === 'string' && /^[a-f0-9-]{36}$/i.test(value))) throw new Error('Invalid study material');
+  const [primary, resource] = await Promise.all([getStudyResource(primaryId), getStudyResource(resourceId)]);
+  if (!primary || !resource || resource.kind === 'topic' || primary.id === resource.id || (primary.topicId ?? null) !== (resource.topicId ?? null)) throw new Error('Choose an active material from this topic.');
+  const { listStudyAnnotations } = await import('@/lib/study-queries');
+  const [units, annotations] = await Promise.all([listStudyUnits(resource.id), listStudyAnnotations(resource.id)]);
+  return { resource, units, annotations };
+}

@@ -23,3 +23,6 @@
 @media (max-width:1023px) { .source { padding:16px; } }
 .capture [data-recall-ui] > button { display:inline-flex; align-items:center; gap:8px; min-height:38px; padding:0 13px; border:1px solid #2a2e3d; border-radius:10px; background:#12151e; color:#e8e9f1; font-size:13px; }
 .capture [data-recall-ui] > button::after { content:'C'; font-family:ui-monospace,monospace; font-size:10px; padding:2px 5px; border:1px solid #2a2e3d; border-radius:5px; color:#a3a9be; }
+
+.markerLink[class] { display:flex; }
+.source[data-fit-pane=true] { padding:12px; }

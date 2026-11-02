@@ -14,12 +14,28 @@ function SkipIcon({ forward = false }: { forward?: boolean }) {
   return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 12a8 8 0 1 0 3-6.2M4 4v4h4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" transform={forward ? 'translate(24 0) scale(-1 1)' : undefined} /><text x="8" y="15" fontSize="7" fill="currentColor">10</text></svg>;
 }
 export interface StudyVideoHandle { moment: () => StudyVideoMoment | null }
-export const StudyVideo = forwardRef<StudyVideoHandle, { unitId?: string; autoPlay?: boolean; url: string; seconds: number; videoId?: string; onPosition: (seconds: number, videoId: string) => void; onCitation: (seconds: number, videoId: string) => void; workspace?: boolean; onMoment?: (moment: StudyVideoMoment) => void; onBlock?: (moment: StudyVideoMoment) => void; markers?: StudyVideoMarker[]; onMarker?: (href: string) => void }>(function StudyVideo({ url, seconds, videoId: preferredVideo, onPosition, onCitation, unitId, autoPlay = false, workspace = false, onMoment, onBlock, markers = [], onMarker }, ref) {
+export const StudyVideo = forwardRef<StudyVideoHandle, { unitId?: string; autoPlay?: boolean; url: string; seconds: number; videoId?: string; onPosition: (seconds: number, videoId: string) => void; onCitation: (seconds: number, videoId: string) => void; workspace?: boolean; onMoment?: (moment: StudyVideoMoment) => void; onBlock?: (moment: StudyVideoMoment) => void; markers?: StudyVideoMarker[]; fitHeight?: boolean; onMarker?: (href: string) => void }>(function StudyVideo({ url, seconds, videoId: preferredVideo, onPosition, onCitation, unitId, autoPlay = false, workspace = false, onMoment, onBlock, markers = [], onMarker, fitHeight = false }, ref) {
   const host = useRef<HTMLDivElement>(null), latest = useRef({ onPosition, onCitation, onMoment }), player = useRef<YouTubePlayer | null>(null), ready = useRef(false);
   useEffect(() => { latest.current = { onPosition, onCitation, onMoment }; }, [onPosition, onCitation, onMoment]);
   const [error, setError] = useState(''), [blocked, setBlocked] = useState(false);
   const [moment, setMoment] = useState<StudyVideoMoment | null>(null), [rates, setRates] = useState([1]), [rate, setRate] = useState(1);
   const controlsRef = useRef<HTMLDivElement>(null);
+  const [fitWidth, setFitWidth] = useState<number | null>(null);
+  useEffect(() => {
+    if (!fitHeight || !controlsRef.current || !host.current) return;
+    const root = controlsRef.current, video = host.current;
+    let frame = 0;
+    const measure = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => {
+      const inner = video.parentElement; if (!inner) return;
+      const style = getComputedStyle(root), padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+      const otherHeight = inner.offsetHeight - video.offsetHeight;
+      const width = Math.max(100, Math.min(inner.clientWidth, Math.max(64, root.clientHeight - padding - otherHeight) * 16 / 9));
+      setFitWidth(before => before !== null && Math.abs(before-width) < 1 ? before : width);
+    }); };
+    const observer = new ResizeObserver(measure); observer.observe(root);
+    for (const child of video.parentElement?.children ?? []) if (child !== video) observer.observe(child);
+    measure(); return () => { cancelAnimationFrame(frame); observer.disconnect(); };
+  }, [fitHeight, error, blocked]);
   const readMoment = (): StudyVideoMoment | null => {
     try { if (!ready.current || !player.current) return null; const seconds = Math.floor(player.current.getCurrentTime()), videoId = player.current.getVideoData().video_id, duration = player.current.getDuration(); return Number.isFinite(seconds) && seconds >= 0 && /^[A-Za-z0-9_-]{11}$/.test(videoId) ? { seconds, videoId, duration: Number.isFinite(duration) ? Math.max(0, duration) : 0 } : null; } catch { return null; }
   };
@@ -51,12 +67,12 @@ export const StudyVideo = forwardRef<StudyVideoHandle, { unitId?: string; autoPl
   const seek = (seconds: number) => { const value = readMoment(); if (!value) return; playback.current?.request({ seconds: Math.max(0, Math.min(value.duration || seconds, seconds)), videoId: value.videoId, play: true }); };
   const note = () => { const value = readMoment(); if (value) latest.current.onCitation(value.seconds, value.videoId); };
   const activeMarkers = markers.filter(marker => moment && (!marker.videoId || marker.videoId === moment.videoId));
-  return <div ref={controlsRef} className={workspace ? s.source : 'space-y-3'} tabIndex={workspace ? 0 : undefined} aria-label="Video player and capture controls" onKeyDown={event => {
+  return <div data-fit-pane={fitHeight ? 'true' : undefined} ref={controlsRef} className={workspace ? s.source : 'space-y-3'} tabIndex={workspace ? 0 : undefined} aria-label="Video player and capture controls" onKeyDown={event => {
     if (!workspace || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.repeat || event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.matches('input,textarea,select,button'))) return;
     const key = event.key.toLowerCase(); if (!['n', 'b', 'c'].includes(key)) return; event.preventDefault();
     if (key === 'n') note(); else if (key === 'b') { const value = readMoment(); if (value) onBlock?.(value); } else controlsRef.current?.querySelector<HTMLButtonElement>('[data-recall-ui] button')?.click();
   }}><div className={workspace ? s.inner : undefined}>
-    <div ref={host} className="aspect-video w-full overflow-hidden rounded-xl border border-panel-border bg-black [&_iframe]:h-full [&_iframe]:w-full" />
+    <div ref={host} style={fitHeight && fitWidth !== null ? { maxWidth: fitWidth, alignSelf: 'center', flexShrink: 0 } : undefined} className="aspect-video w-full overflow-hidden rounded-xl border border-panel-border bg-black [&_iframe]:h-full [&_iframe]:w-full" />
     {blocked && <button type="button" className="rounded-lg bg-accent px-3 py-2 text-xs text-white" onClick={() => { setBlocked(false); playback.current?.retry(); }}>Play from saved timestamp</button>}
     {error && <p role="alert" className="text-xs text-rose-300">{error}</p>}
     {workspace && <div className={s.transport}>

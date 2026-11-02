@@ -1,0 +1,1959 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LeetAnki — UI/UX review</title>
+<style>
+  @font-face {
+    font-family: "Geist";
+    src: url("review-shots/Geist.woff2") format("woff2");
+    font-weight: 100 900;
+    font-display: swap;
+  }
+  @font-face {
+    font-family: "GeistMono";
+    src: url("review-shots/GeistMono.woff2") format("woff2");
+    font-weight: 100 900;
+    font-display: swap;
+  }
+
+  :root {
+    --bg: #0b0d12;
+    --panel: #12151d;
+    --panel-2: #0e1117;
+    --panel-3: #0a0c11;
+    --border: #1f2532;
+    --border-soft: #181d28;
+    --fg: #e6e9ef;
+    --muted: #8b93a7;
+    --muted-2: #6f778b;
+    --accent: #8b7cf7;
+    --accent-strong: #6b5bec;
+    --accent-soft: #c4b5fd;
+    --green: #34d399;
+    --amber: #fbbf24;
+    --rose: #fb7185;
+    --sky: #38bdf8;
+    --radius: 16px;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  :where(.grid, .flex, .layout-grid, .layout-flex) > * { min-width: 0; }
+  :where(p, h1, h2, h3, h4, h5, h6, li, dd, blockquote, figcaption, td, th) { overflow-wrap: anywhere; }
+  :where(img, svg, video, canvas, iframe) { max-width: 100%; height: auto; }
+
+  html { color-scheme: dark; scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: "Geist", ui-sans-serif, system-ui, sans-serif;
+    font-size: 15px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(900px 480px at 18% -10%, rgba(139, 124, 247, 0.13), transparent 65%),
+      radial-gradient(700px 420px at 88% 8%, rgba(56, 189, 248, 0.07), transparent 70%);
+  }
+  a { color: inherit; }
+  code, .mono { font-family: "GeistMono", ui-monospace, SFMono-Regular, Menlo, monospace; }
+  code {
+    font-size: 0.88em;
+    color: #d8d2ff;
+    background: rgba(139, 124, 247, 0.10);
+    border: 1px solid rgba(139, 124, 247, 0.16);
+    border-radius: 5px;
+    padding: 0.08em 0.34em;
+    white-space: break-spaces;
+  }
+  img { display: block; max-width: 100%; height: auto; }
+  button, input { font: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+  .icon {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    flex: none;
+  }
+  .icon-sm { width: 15px; height: 15px; }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    gap: 22px;
+    padding: 12px max(22px, calc((100vw - 1180px) / 2));
+    background: rgba(11, 13, 18, 0.86);
+    border-bottom: 1px solid var(--border);
+    backdrop-filter: blur(18px);
+  }
+  .brand {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+    text-decoration: none;
+    font-size: 16px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+  }
+  .brand span.accent { color: var(--accent); }
+  .brand .slash { color: #3a4152; font-weight: 400; }
+  .brand .sub { color: var(--muted); font-size: 12px; font-weight: 500; letter-spacing: 0.02em; }
+  .topnav { display: flex; align-items: center; gap: 2px; margin-left: 8px; }
+  .topnav a {
+    color: var(--muted);
+    text-decoration: none;
+    font-size: 12.5px;
+    padding: 7px 10px;
+    border-radius: 7px;
+    transition: background 160ms ease, color 160ms ease;
+  }
+  .topnav a:hover { color: #fff; background: rgba(255, 255, 255, 0.055); }
+  .topbar-badge {
+    margin-left: auto;
+    flex: none;
+    color: var(--muted);
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.025);
+    border-radius: 999px;
+    padding: 5px 10px;
+    font-size: 11px;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+
+  .wrap { width: min(1180px, calc(100% - 48px)); margin: 0 auto; }
+  .hero { padding: 70px 0 34px; }
+  .eyebrow {
+    margin: 0 0 14px;
+    color: var(--accent-soft);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.19em;
+    text-transform: uppercase;
+  }
+  h1 {
+    margin: 0 0 20px;
+    max-width: 1000px;
+    font-size: clamp(42px, 6.2vw, 74px);
+    font-weight: 620;
+    line-height: 0.99;
+    letter-spacing: -0.045em;
+  }
+  .grad {
+    background: linear-gradient(96deg, #ded5ff 0%, #a99dfb 38%, #8b7cf7 62%, #38bdf8 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .lede {
+    margin: 0;
+    max-width: 810px;
+    color: #b7bfce;
+    font-size: 17px;
+    line-height: 1.65;
+  }
+  .hero-meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px; }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 28px;
+    padding: 4px 10px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.025);
+    color: #aab2c3;
+    font-size: 11.5px;
+    line-height: 1.3;
+  }
+  .chip strong { color: #fff; font-weight: 600; }
+  .chip.good { border-color: rgba(52, 211, 153, 0.24); color: #a7f3d0; background: rgba(52, 211, 153, 0.06); }
+  .chip.warn { border-color: rgba(251, 191, 36, 0.24); color: #fde68a; background: rgba(251, 191, 36, 0.06); }
+  .chip.bad { border-color: rgba(251, 113, 133, 0.26); color: #fecdd3; background: rgba(251, 113, 133, 0.06); }
+
+  .verdicts {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 34px;
+  }
+  .verdict {
+    display: flex;
+    align-items: flex-start;
+    gap: 13px;
+    min-width: 0;
+    padding: 16px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.012));
+  }
+  .verdict .num {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    font-size: 17px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+  }
+  .verdict strong { display: block; color: #fff; font-size: 13px; font-weight: 600; line-height: 1.35; }
+  .verdict span:not(.num) { display: block; margin-top: 3px; color: var(--muted); font-size: 11.5px; line-height: 1.45; }
+  .verdict.p0 .num { color: #fecdd3; background: rgba(251, 113, 133, 0.13); }
+  .verdict.p1 .num { color: #fde68a; background: rgba(251, 191, 36, 0.12); }
+  .verdict.p2 .num { color: #bae6fd; background: rgba(56, 189, 248, 0.11); }
+  .verdict.ok .num { color: #a7f3d0; background: rgba(52, 211, 153, 0.11); }
+
+  .section { padding: 54px 0; border-top: 1px solid var(--border-soft); }
+  .section-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 20px; align-items: end; margin-bottom: 22px; }
+  .section-head h2 { margin: 0; font-size: clamp(27px, 3.3vw, 38px); font-weight: 600; letter-spacing: -0.035em; line-height: 1.12; }
+  .section-head p:not(.eyebrow) { margin: 8px 0 0; max-width: 760px; color: var(--muted); font-size: 14px; }
+  .section-count { color: var(--muted-2); font-family: "GeistMono", monospace; font-size: 11px; letter-spacing: 0.04em; white-space: nowrap; padding-bottom: 4px; }
+
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--panel);
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.18);
+  }
+  table { width: 100%; border-collapse: collapse; min-width: 960px; }
+  th {
+    padding: 11px 13px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.018);
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-align: left;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  td {
+    padding: 13px;
+    border-bottom: 1px solid var(--border-soft);
+    color: #c9cfdb;
+    font-size: 12.5px;
+    line-height: 1.5;
+    vertical-align: top;
+  }
+  tr:last-child td { border-bottom: 0; }
+  td:first-child { white-space: nowrap; }
+  td code { font-size: 10.5px; color: #cfc7ff; }
+  .table-note { margin: 10px 2px 0; color: var(--muted-2); font-size: 11.5px; }
+
+  .sev {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 38px;
+    padding: 3px 7px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    font-family: "GeistMono", monospace;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    line-height: 1.3;
+    white-space: nowrap;
+  }
+  .sev.p0 { color: #fecdd3; background: rgba(251, 113, 133, 0.12); border-color: rgba(251, 113, 133, 0.30); }
+  .sev.p1 { color: #fde68a; background: rgba(251, 191, 36, 0.11); border-color: rgba(251, 191, 36, 0.26); }
+  .sev.p2 { color: #bae6fd; background: rgba(56, 189, 248, 0.10); border-color: rgba(56, 189, 248, 0.24); }
+  .sev.ok { color: #a7f3d0; background: rgba(52, 211, 153, 0.10); border-color: rgba(52, 211, 153, 0.24); }
+
+  .finding {
+    margin-top: 22px;
+    padding: 26px;
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.028), rgba(255, 255, 255, 0.006)),
+      var(--panel);
+    box-shadow: 0 22px 60px rgba(0, 0, 0, 0.20);
+  }
+  .finding-top { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; color: var(--muted); font-size: 11.5px; }
+  .finding-top .area { color: #d7dbe5; font-weight: 550; }
+  .finding-top .file { color: var(--muted-2); font-family: "GeistMono", monospace; font-size: 10.5px; overflow-wrap: anywhere; }
+  .finding h3 { margin: 14px 0 8px; font-size: clamp(21px, 2.4vw, 28px); font-weight: 600; letter-spacing: -0.025em; line-height: 1.18; }
+  .finding-lede { margin: 0; max-width: 940px; color: #bcc4d2; font-size: 15px; line-height: 1.62; }
+  .finding-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.02fr) minmax(0, 0.98fr);
+    gap: 28px;
+    align-items: start;
+    margin-top: 22px;
+  }
+  .finding-grid > * { min-width: 0; }
+  .copy > p { margin: 0 0 13px; color: #b9c1cf; font-size: 13.5px; line-height: 1.65; }
+  .copy > p strong { color: #fff; font-weight: 600; }
+  .copy ul { margin: 10px 0 14px; padding-left: 18px; color: #b9c1cf; font-size: 13.5px; line-height: 1.65; }
+  .copy li { margin: 5px 0; }
+  .copy li::marker { color: var(--accent); }
+
+  .evidence, .fix, .impact {
+    border-radius: 12px;
+    padding: 13px 15px;
+    margin: 14px 0;
+    font-size: 12.5px;
+    line-height: 1.6;
+  }
+  .evidence { background: var(--panel-3); border: 1px solid #1b2230; border-left: 3px solid var(--accent); }
+  .fix { background: rgba(52, 211, 153, 0.055); border: 1px solid rgba(52, 211, 153, 0.19); border-left: 3px solid var(--green); }
+  .impact { background: rgba(251, 191, 36, 0.045); border: 1px solid rgba(251, 191, 36, 0.17); border-left: 3px solid var(--amber); }
+  .label {
+    display: block;
+    margin-bottom: 5px;
+    color: var(--muted);
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+  .evidence code { font-size: 11px; }
+
+  .shots { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+  .shot { margin: 0; min-width: 0; }
+  .browser {
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+    background: #0a0c11;
+    box-shadow: 0 16px 45px rgba(0, 0, 0, 0.28);
+  }
+  .browser-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel-2);
+    color: var(--muted-2);
+    font-family: "GeistMono", monospace;
+    font-size: 9.5px;
+  }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: #2a3140; }
+  .browser-bar .url { margin-left: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .browser img { width: 100%; }
+  .phone {
+    width: min(100%, 292px);
+    margin: 0 auto;
+    padding: 7px;
+    border: 1px solid #2a3140;
+    border-radius: 28px;
+    background: #05070b;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+  }
+  .phone-screen { border-radius: 22px; overflow: hidden; background: var(--bg); }
+  .phone img { width: 100%; }
+  figcaption { margin-top: 8px; color: var(--muted); font-size: 11px; line-height: 1.5; }
+  .shot-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 7px;
+    color: var(--muted);
+    font-family: "GeistMono", monospace;
+    font-size: 9.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .shot-label::before { content: ""; width: 6px; height: 6px; border-radius: 2px; background: var(--accent); }
+  .shot-label.bad::before { background: var(--rose); }
+  .shot-label.good::before { background: var(--green); }
+
+  .compare {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+    margin-top: 18px;
+  }
+  .compare-card {
+    min-width: 0;
+    padding: 16px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.018);
+  }
+  .compare-card h4 { margin: 0 0 4px; color: #fff; font-size: 13px; font-weight: 600; }
+  .compare-card .compare-sub { margin: 0 0 14px; color: var(--muted); font-size: 11.5px; }
+  .mini-phone {
+    width: min(100%, 268px);
+    margin: 0 auto;
+    padding: 6px;
+    border: 1px solid #2a3140;
+    border-radius: 22px;
+    background: #05070b;
+  }
+  .mini-screen { border-radius: 17px; overflow: hidden; background: var(--bg); border: 1px solid #11151f; }
+  .mini-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 13px 6px; border-bottom: 1px solid var(--border-soft); }
+  .mini-head strong { font-size: 11px; color: #fff; }
+  .mini-head span { color: var(--muted-2); font-size: 8px; }
+  .mini-body { height: 104px; padding: 10px 12px; display: flex; flex-direction: column; gap: 7px; }
+  .mini-block { height: 18px; border-radius: 5px; background: #151a24; }
+  .mini-block.wide { width: 78%; }
+  .mini-block.short { width: 52%; }
+  .mini-nav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; border-top: 1px solid var(--border); background: var(--panel-2); }
+  .mini-nav.target { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .mini-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-width: 0;
+    padding: 7px 2px 8px;
+    color: var(--muted);
+    font-size: 7.5px;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  .mini-tab .icon { width: 14px; height: 14px; }
+  .mini-tab.active { color: var(--accent); }
+  .mini-tab.more { color: var(--muted); }
+  .mini-nav:not(.target) .mini-tab.more { grid-column: 1; border-top: 1px solid var(--border); background: #0a0c11; }
+  .mini-caption { margin: 10px 0 0; font-size: 10.5px; line-height: 1.5; text-align: center; }
+  .mini-caption.bad { color: #fda4af; }
+  .mini-caption.good { color: #6ee7b7; }
+
+  .wire {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--panel-3);
+  }
+  .wire-block {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-width: 0;
+    padding: 10px 11px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--panel);
+    color: #cbd2df;
+    font-size: 10.5px;
+    line-height: 1.4;
+  }
+  .wire-block strong { color: #fff; font-size: 10.5px; font-weight: 600; }
+  .wire-block.accent { border-color: rgba(139, 124, 247, 0.45); background: rgba(139, 124, 247, 0.10); }
+  .wire-block.dim { color: var(--muted); background: #0c0f15; }
+  .wire-kicker { display: block; color: var(--accent-soft); font-family: "GeistMono", monospace; font-size: 8px; letter-spacing: 0.12em; text-transform: uppercase; }
+  .wire-cta { flex: none; padding: 5px 8px; border-radius: 6px; background: var(--accent-strong); color: #fff; font-size: 9px; font-weight: 600; }
+  .wire-row { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+
+  .contrast-table { min-width: 560px; }
+  .contrast-table td { font-size: 12px; }
+  .status {
+    display: inline-flex;
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-family: "GeistMono", monospace;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+  }
+  .status.fail { color: #fecdd3; background: rgba(251, 113, 133, 0.12); }
+  .status.pass { color: #a7f3d0; background: rgba(52, 211, 153, 0.11); }
+  .swatch {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    vertical-align: -2px;
+    margin-right: 5px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+  }
+
+  .two-up { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 18px; }
+  .two-up > * { min-width: 0; }
+  .three-up { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 18px; }
+  .three-up > * { min-width: 0; }
+  .crop-card {
+    min-width: 0;
+    margin: 0;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 13px;
+    background: rgba(255, 255, 255, 0.018);
+  }
+  .crop-card img { width: 100%; border-radius: 8px; border: 1px solid var(--border-soft); }
+  .crop-card figcaption { margin-top: 8px; }
+
+  .list-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-top: 20px; }
+  .strength {
+    min-width: 0;
+    padding: 16px;
+    border: 1px solid var(--border);
+    border-radius: 13px;
+    background: linear-gradient(180deg, rgba(52, 211, 153, 0.04), rgba(255, 255, 255, 0.008));
+  }
+  .strength .icon { color: var(--green); margin-bottom: 12px; }
+  .strength h3 { margin: 0 0 6px; color: #fff; font-size: 13px; font-weight: 600; line-height: 1.35; }
+  .strength p { margin: 0; color: var(--muted); font-size: 11.5px; line-height: 1.55; }
+
+  .changes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 20px; }
+  .change-card {
+    min-width: 0;
+    padding: 18px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.018);
+  }
+  .change-card h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; color: #fff; font-size: 14px; font-weight: 600; }
+  .change-card h3 .mark { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; font-family: "GeistMono", monospace; font-size: 12px; font-weight: 700; }
+  .change-card.add h3 .mark { color: #a7f3d0; background: rgba(52, 211, 153, 0.12); }
+  .change-card.change h3 .mark { color: #fde68a; background: rgba(251, 191, 36, 0.12); }
+  .change-card.remove h3 .mark { color: #fecdd3; background: rgba(251, 113, 133, 0.12); }
+  .change-card ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 9px; }
+  .change-card li { position: relative; padding-left: 17px; color: #b9c1cf; font-size: 12px; line-height: 1.55; }
+  .change-card li::before { content: ""; position: absolute; left: 0; top: 0.55em; width: 5px; height: 5px; border-radius: 50%; background: var(--muted-2); }
+  .change-card.add li::before { background: var(--green); }
+  .change-card.change li::before { background: var(--amber); }
+  .change-card.remove li::before { background: var(--rose); }
+
+  .plan { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 20px; }
+  .phase {
+    min-width: 0;
+    padding: 17px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.018);
+  }
+  .phase .phase-num { color: var(--accent-soft); font-family: "GeistMono", monospace; font-size: 9.5px; letter-spacing: 0.12em; text-transform: uppercase; }
+  .phase h3 { margin: 6px 0 8px; color: #fff; font-size: 14px; font-weight: 600; }
+  .phase p { margin: 0; color: var(--muted); font-size: 11.5px; line-height: 1.55; }
+  .phase ul { margin: 10px 0 0; padding-left: 16px; color: #b9c1cf; font-size: 11.5px; line-height: 1.55; }
+  .phase li { margin: 4px 0; }
+  .phase li::marker { color: var(--accent); }
+
+  .checks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
+  .check {
+    display: flex;
+    align-items: flex-start;
+    gap: 11px;
+    min-width: 0;
+    padding: 14px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.018);
+  }
+  .check .check-icon { display: grid; place-items: center; flex: none; width: 25px; height: 25px; border-radius: 7px; }
+  .check .check-icon .icon { width: 14px; height: 14px; }
+  .check.pass .check-icon { color: #a7f3d0; background: rgba(52, 211, 153, 0.12); }
+  .check.warn .check-icon { color: #fde68a; background: rgba(251, 191, 36, 0.12); }
+  .check strong { display: block; color: #fff; font-size: 12px; font-weight: 600; }
+  .check span { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; line-height: 1.5; }
+
+  .next-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.82fr);
+    gap: 24px;
+    margin-top: 20px;
+    padding: 24px;
+    border: 1px solid rgba(139, 124, 247, 0.34);
+    border-radius: 18px;
+    background:
+      radial-gradient(500px 220px at 8% 0%, rgba(139, 124, 247, 0.15), transparent 70%),
+      var(--panel);
+  }
+  .next-card > * { min-width: 0; }
+  .next-card h3 { margin: 0 0 6px; color: #fff; font-size: 20px; font-weight: 600; letter-spacing: -0.02em; }
+  .next-card p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+  .choices { display: flex; flex-direction: column; gap: 8px; margin: 16px 0 0; }
+  .choice {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 11px 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.018);
+    cursor: pointer;
+    transition: border-color 150ms ease, background 150ms ease;
+  }
+  .choice:hover { border-color: #343c4f; background: rgba(255, 255, 255, 0.035); }
+  .choice:has(input:checked) { border-color: rgba(139, 124, 247, 0.65); background: rgba(139, 124, 247, 0.09); }
+  .choice input { margin-top: 3px; accent-color: var(--accent); }
+  .choice strong { display: block; color: #fff; font-size: 12.5px; font-weight: 600; }
+  .choice span { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; line-height: 1.45; }
+  .queue-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 14px; }
+  .button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 38px;
+    padding: 8px 14px;
+    border: 1px solid var(--accent-strong);
+    border-radius: 9px;
+    background: var(--accent-strong);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 150ms ease, border-color 150ms ease;
+  }
+  .button:hover { background: #5b4bd1; border-color: #5b4bd1; }
+  .button.secondary { background: transparent; border-color: var(--border); color: #cbd2df; }
+  .button.secondary:hover { background: rgba(255, 255, 255, 0.04); border-color: #343c4f; }
+  .queue-status { color: #a7f3d0; font-size: 11.5px; line-height: 1.5; }
+  .queue-status[hidden] { display: none; }
+  .open-questions { margin: 0; padding-left: 17px; color: #b9c1cf; font-size: 12px; line-height: 1.65; }
+  .open-questions li { margin: 5px 0; }
+  .open-questions li::marker { color: var(--accent); }
+
+  .code-details { margin-top: 20px; border-top: 1px solid var(--border-soft); padding-top: 16px; }
+  .code-details summary {
+    cursor: pointer;
+    color: #cbc4ff;
+    font-size: 12px;
+    font-weight: 600;
+    list-style: none;
+  }
+  .code-details summary::-webkit-details-marker { display: none; }
+  .code-details summary::before { content: "+"; display: inline-block; width: 16px; color: var(--accent); font-family: "GeistMono", monospace; }
+  .code-details[open] summary::before { content: "−"; }
+  .code-note { margin: 10px 0 12px; color: var(--muted); font-size: 11.5px; }
+  .code-surface { margin-top: 12px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: #0a0c11; }
+  .code-fallback { margin: 10px 0 0; color: var(--muted-2); font-size: 11px; }
+
+  .footer { padding: 32px 0 56px; border-top: 1px solid var(--border-soft); }
+  .footer-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr); gap: 24px; }
+  .footer p { margin: 0 0 8px; color: var(--muted); font-size: 11.5px; line-height: 1.6; }
+  .footer strong { color: #cfd5e1; font-weight: 600; }
+  .file-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .file-list code { font-size: 10px; color: #b9b1f7; background: rgba(139, 124, 247, 0.07); border-color: rgba(139, 124, 247, 0.13); }
+
+  @media (max-width: 1020px) {
+    .verdicts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .list-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .finding-grid { grid-template-columns: 1fr; }
+    .next-card { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 820px) {
+    .topnav { display: none; }
+    .topbar { gap: 12px; padding-inline: 18px; }
+    .topbar-badge { font-size: 10px; padding: 4px 8px; }
+    .wrap { width: calc(100% - 30px); }
+    .hero { padding-top: 48px; }
+    .section { padding: 40px 0; }
+    .section-head { grid-template-columns: 1fr; gap: 6px; }
+    .section-count { padding-bottom: 0; }
+    .two-up, .three-up, .changes, .plan, .checks { grid-template-columns: 1fr; }
+    .list-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .compare { grid-template-columns: 1fr; }
+    .finding { padding: 20px; }
+    .footer-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 520px) {
+    .verdicts { grid-template-columns: 1fr; }
+    .list-grid { grid-template-columns: 1fr; }
+    .hero-meta .chip { font-size: 10.5px; }
+    .topbar-badge { display: none; }
+    .wire-row { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
+</style>
+</head>
+<body>
+
+<svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden">
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4a2 2 0 0 0-2-2H6.5A2.5 2.5 0 0 0 4 4.5v15Z"/><path d="M20 17v5H6.5a2.5 2.5 0 0 1 0-5"/></symbol>
+  <symbol id="i-note" viewBox="0 0 24 24"><path d="M14 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-9Z"/><path d="m14 3 7 7h-7V3M7 13h10M7 17h6"/></symbol>
+  <symbol id="i-cards" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h10M7 13h6"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18M18 17V9M13 17V5M8 17v-3"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="7" cy="17" r="2"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3 2.8 20h18.4L12 3Z"/><path d="M12 9v5M12 17h.01"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h.01M18 14h.01M9 14h6"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></symbol>
+</svg>
+
+<header class="topbar">
+  <a class="brand" href="#top">leet<span class="accent">anki</span><span class="slash">/</span><span class="sub">review</span></a>
+  <nav class="topnav" aria-label="Review sections">
+    <a href="#summary">Summary</a>
+    <a href="#p0">P0</a>
+    <a href="#p1">P1</a>
+    <a href="#p2">P2</a>
+    <a href="#working">Working</a>
+    <a href="#next">Next</a>
+  </nav>
+  <span class="topbar-badge">UI/UX review · 2026-11-01</span>
+</header>
+
+<main id="top">
+  <div class="wrap">
+    <section class="hero">
+      <p class="eyebrow">Project review · LeetAnki</p>
+      <h1>Strong product.<br><span class="grad">Three avoidable issues are hiding it.</span></h1>
+      <p class="lede">
+        A UI/UX and product review of the NeetCode 150 spaced-repetition workspace: 18 routes,
+        desktop and mobile, Next.js 16 / React 19 / Tailwind v4. The core loop is genuinely good.
+        The biggest visual bug is a build-config issue, not a design problem — and it has a small fix.
+      </p>
+      <div class="hero-meta">
+        <span class="chip"><strong>18</strong> routes</span>
+        <span class="chip"><strong>1440</strong> + <strong>390</strong> screenshots</span>
+        <span class="chip good"><strong>lint</strong> pass</span>
+        <span class="chip good"><strong>typecheck</strong> pass</span>
+        <span class="chip warn"><strong>1</strong> test suite needs env</span>
+        <span class="chip bad"><strong>3</strong> P0 issues</span>
+      </div>
+      <div class="verdicts">
+        <div class="verdict p0"><span class="num">3</span><div><strong>Fix now</strong><span>Study CSS module, mobile nav wrap, missing 404 / error / loading states</span></div></div>
+        <div class="verdict p1"><span class="num">5</span><div><strong>Next pass</strong><span>Review naming, outcome buttons, mobile roadmap, mobile tabs, analytics</span></div></div>
+        <div class="verdict p2"><span class="num">4</span><div><strong>Polish</strong><span>Design tokens, type scale, workspace density, accessibility</span></div></div>
+        <div class="verdict ok"><span class="num">5</span><div><strong>Keep</strong><span>Roadmap, review loop, search, visual language, product breadth</span></div></div>
+      </div>
+    </section>
+
+    <section class="section" id="summary">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">01 · At a glance</p>
+          <h2>What I'd change first</h2>
+          <p>Ordered by user impact, not by how interesting the fix is. P0 is broken or credibility-damaging; P1 is high-friction; P2 is polish and consistency.</p>
+        </div>
+        <span class="section-count">12 findings</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Priority</th><th>Area</th><th>Finding</th><th>Evidence</th><th>Recommended fix</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="sev p0">P0</span></td>
+              <td><strong>Study</strong></td>
+              <td>Study renders as plain text in dev; the CSS module exports are empty.</td>
+              <td><code>class="undefined undefined"</code><br><code>study-library.module.css</code></td>
+              <td>Exclude <code>*.module.css</code> from the Turbopack <code>as: "*.css"</code> rule, or move Tailwind to PostCSS. Add a screenshot regression.</td>
+            </tr>
+            <tr>
+              <td><span class="sev p0">P0</span></td>
+              <td><strong>Mobile nav</strong></td>
+              <td>Six items sit in a five-column grid; More wraps to a second row and overlaps content.</td>
+              <td><code>components/nav.tsx:149</code></td>
+              <td>Use six equal slots or move More into the header; re-check the <code>pb-24</code> content offset at 320–390px.</td>
+            </tr>
+            <tr>
+              <td><span class="sev p0">P0</span></td>
+              <td><strong>Error states</strong></td>
+              <td>No custom 404, error, or loading route. A 404 is a white default page under the dark nav.</td>
+              <td><code>app/</code> tree</td>
+              <td>Add <code>not-found.tsx</code>, <code>error.tsx</code>, <code>loading.tsx</code> with dark shells and useful links.</td>
+            </tr>
+            <tr>
+              <td><span class="sev p1">P1</span></td>
+              <td><strong>Review naming</strong></td>
+              <td>Today says “Reviews · 1 due · Across all lists”, but the count is scoped to the selected list; recall cards and mistakes are not counted.</td>
+              <td><code>app/page.tsx:64–67</code><br><code>getDashboardSummary(today, list)</code></td>
+              <td>Rename to “Problem reviews”; show the list scope; add a recall-card due count and a link to the full review hub.</td>
+            </tr>
+            <tr>
+              <td><span class="sev p1">P1</span></td>
+              <td><strong>Outcome buttons</strong></td>
+              <td>Bright buttons on the problem page, tinted buttons on /review. White on amber, green, and the light accent fails WCAG AA.</td>
+              <td><code>rate-panel.tsx:12–36</code><br><code>review-session.tsx:266–272</code></td>
+              <td>Extract one <code>OutcomeButtons</code>; reuse the tinted style; use <code>#6b5bec</code> for filled primary buttons.</td>
+            </tr>
+            <tr>
+              <td><span class="sev p1">P1</span></td>
+              <td><strong>Mobile roadmap</strong></td>
+              <td>The roadmap’s right edge is clipped on mobile; the initial fitView does not fit the narrow container.</td>
+              <td><code>roadmap-graph.tsx:195–198</code></td>
+              <td>Refit on container resize, or switch to a vertical topic list on mobile. Add a state legend.</td>
+            </tr>
+            <tr>
+              <td><span class="sev p1">P1</span></td>
+              <td><strong>Mobile tabs</strong></td>
+              <td>Practice, Cards, and Settings tab strips wrap or clip; Review, Anki, and Desktop are isolated or cut off.</td>
+              <td><code>practice-nav.tsx</code><br>Cards + Settings tab strips</td>
+              <td>One shared scrollable tab strip; 2×2 settings nav; six-slot bottom bar.</td>
+            </tr>
+            <tr>
+              <td><span class="sev p1">P1</span></td>
+              <td><strong>Analytics</strong></td>
+              <td>A 26-week chart with one day of data reads as a vertical line at the right edge; mobile stat cards take ~640px before any chart.</td>
+              <td><code>app/analytics/page.tsx:49</code><br><code>charts.tsx:52</code></td>
+              <td>Adaptive range or empty state; 2×2 compact stats; responsive chart labels.</td>
+            </tr>
+            <tr>
+              <td><span class="sev p2">P2</span></td>
+              <td><strong>Design system</strong></td>
+              <td>312 hard-coded hex values and 310 <code>text-[10px]/[11px]</code> usages; near-duplicate accents and surfaces.</td>
+              <td><code>app/globals.css:6–13</code><br>counts from <code>app/</code> + <code>components/</code></td>
+              <td>Semantic tokens, one accent scale, 12px minimum for secondary text, a stylelint rule.</td>
+            </tr>
+            <tr>
+              <td><span class="sev p2">P2</span></td>
+              <td><strong>Workspaces</strong></td>
+              <td>Solve/design headers are dense on mobile; autosave and “checking” overlays persist; “Description” appears twice on mobile solve.</td>
+              <td>solve + design screenshots</td>
+              <td>Compact sticky toolbar with a More menu; transient save status; one tab row.</td>
+            </tr>
+            <tr>
+              <td><span class="sev p2">P2</span></td>
+              <td><strong>Notes / Journal</strong></td>
+              <td>Notes lists documents twice; Journal has four competing actions; “1 cards”, “1 stories”, “1 of 1 design prompts”.</td>
+              <td>notes + journal + cards screenshots</td>
+              <td>Left rail = folders/tags only; one primary create action; add a <code>pluralize</code> helper.</td>
+            </tr>
+            <tr>
+              <td><span class="sev p2">P2</span></td>
+              <td><strong>Accessibility</strong></td>
+              <td>Calendar days lack accessible names; reduced motion is handled in only two files; no <code>color-scheme</code> or theme-color.</td>
+              <td><code>calendar.tsx:93–119</code></td>
+              <td><code>aria-label={tooltip(d)}</code>; global reduced-motion; viewport metadata.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="table-note">Severity is color-coded and labeled. The table scrolls horizontally on narrow screens.</p>
+    </section>
+
+    <section class="section" id="p0">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">02 · P0 — Fix first</p>
+          <h2>Broken or credibility-damaging</h2>
+          <p>These are the states a new user is most likely to hit on mobile. Two are small code changes; one is a missing file.</p>
+        </div>
+        <span class="section-count">3 findings</span>
+      </div>
+
+      <article class="finding" id="study-css">
+        <div class="finding-top">
+          <span class="sev p0">P0</span>
+          <span class="area">Study · /study</span>
+          <span class="file">components/study/study-library.module.css</span>
+        </div>
+        <h3>The Study page loses its CSS module in dev</h3>
+        <p class="finding-lede">
+          This is the biggest visual issue. The content is there, but every layout, color, icon, and button style is gone.
+          It looks like a broken prototype rather than the same product as the rest of the app.
+        </p>
+        <div class="finding-grid">
+          <div class="copy">
+            <p>
+              The page renders with <code>class="undefined undefined"</code>. The CSS module is compiled to an empty
+              export in dev, so every <code>styles.*</code> lookup is undefined. The global stylesheet still works, which is why
+              the nav and text remain dark but the page structure collapses.
+            </p>
+            <div class="evidence">
+              <span class="label">Evidence</span>
+              <code>curl -s localhost:3000/study | grep 'undefined'</code> returns
+              <code>class="undefined undefined"</code>. The SSR source map shows the module content as
+              <code>__turbopack_context__.v({\n});</code>.
+            </div>
+            <p>
+              <strong>High-confidence cause:</strong> the Turbopack rule in <code>next.config.ts:24–31</code> matches every
+              <code>*.css</code> file and renames it with <code>as: "*.css"</code>. That includes <code>*.module.css</code>,
+              so the module is treated as plain CSS and the class map is lost. The desktop build uses
+              <code>next build --webpack</code> with <code>@tailwindcss/postcss</code>, which is why the packaged app is unaffected.
+            </p>
+            <div class="fix">
+              <span class="label">Recommended fix</span>
+              Exclude <code>*.module.css</code> from the Turbopack rule, or move Tailwind to PostCSS for dev as well.
+              Then add a screenshot regression for <code>/study</code> at 1440px and 390px so this cannot silently return.
+            </div>
+            <div class="impact">
+              <span class="label">Why it matters</span>
+              Study is one of the five primary tabs. A user who opens it on mobile sees a wall of unstyled text and
+              <code>+</code> / <code>···</code> glyphs. It undermines trust in the rest of the product.
+            </div>
+          </div>
+          <div class="shots">
+            <figure class="shot">
+              <span class="shot-label bad">Current · desktop</span>
+              <div class="browser">
+                <div class="browser-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="url">localhost:3000/study</span></div>
+                <img src="review-shots/study-unstyled-desktop.png" alt="The Study page on desktop with no CSS module styling: plain text, no cards, icons rendered as text glyphs." loading="lazy" decoding="async">
+              </div>
+              <figcaption>The desktop page is readable, but the hierarchy is gone. The “+” and “···” are literal text.</figcaption>
+            </figure>
+            <figure class="shot phone">
+              <span class="shot-label bad">Current · mobile</span>
+              <div class="phone"><div class="phone-screen"><img src="review-shots/study-unstyled-mobile.png" alt="The Study page on mobile with no CSS module styling; only the global nav and tab bar are styled." loading="lazy" decoding="async"></div></div>
+              <figcaption>On mobile the contrast with the styled nav and tab bar makes the breakage more obvious.</figcaption>
+            </figure>
+          </div>
+        </div>
+        <details class="code-details">
+          <summary>Exact fix sketch (candidate)</summary>
+          <p class="code-note">
+            This is a candidate, not a tested patch. The condition keeps the Tailwind loader on global CSS while
+            preserving CSS-module semantics for <code>*.module.css</code>. Verify both a plain module and a module that
+            uses Tailwind directives before shipping.
+          </p>
+          <div id="diff-config" class="code-surface"></div>
+          <div id="diff-nav" class="code-surface"></div>
+          <p class="code-fallback">If the diff renderer is unavailable: add <code>condition: { not: { path: /\.module\.css$/ } }</code> to the <code>*.css</code> rule, and change the mobile tab grid from <code>grid-cols-5</code> to <code>grid-cols-6</code>.</p>
+        </details>
+      </article>
+
+      <article class="finding" id="mobile-nav">
+        <div class="finding-top">
+          <span class="sev p0">P0</span>
+          <span class="area">Mobile navigation</span>
+          <span class="file">components/nav.tsx:149–167</span>
+        </div>
+        <h3>Six tabs, five columns: “More” wraps to a second row</h3>
+        <p class="finding-lede">
+          The bottom bar is fixed, but the second row makes it taller than the space reserved by <code>pb-24</code>.
+          On every mobile page, the bar covers the bottom of the content — including the Settings save bar.
+        </p>
+        <div class="finding-grid">
+          <div class="copy">
+            <p>
+              <code>PRIMARY</code> has five links; the More button is the sixth child. The container is
+              <code>grid grid-cols-5</code>, so the sixth item wraps. The result is a two-row nav where “More” sits alone
+              on the left, with the Next.js dev badge next to it.
+            </p>
+            <div class="evidence">
+              <span class="label">Evidence</span>
+              <code>components/nav.tsx:149</code> — <code>&lt;div className="grid grid-cols-5"&gt;</code> with five
+              <code>PRIMARY.map</code> links plus the More button. Visible in every 390px screenshot.
+            </div>
+            <p>
+              This is not just cosmetic: the bar grows from 56px to roughly 112px, so the <code>pb-24</code> on
+              <code>&lt;main&gt;</code> is no longer enough. The Settings sticky save bar is visibly clipped in the mobile shot.
+            </p>
+            <div class="fix">
+              <span class="label">Recommended fix</span>
+              Use six equal slots (<code>grid-cols-6</code>) so the bar stays one row, or move More into the header and
+              keep five primary tabs. Re-check at 320px and 390px, and update the content offset to match.
+            </div>
+          </div>
+          <div class="shots">
+            <figure class="shot">
+              <span class="shot-label bad">Current · 390px</span>
+              <div class="phone"><div class="phone-screen"><img src="review-shots/today-mobile-nav.png" alt="Bottom navigation on mobile: Today, Practice, Study, Notes, Cards on one row, and More wrapped onto a second row." loading="lazy" decoding="async"></div></div>
+              <figcaption>Five tabs fit; More wraps. The fixed bar now overlaps page content.</figcaption>
+            </figure>
+            <div class="compare">
+              <div class="compare-card">
+                <h4>Current: 5 columns</h4>
+                <p class="compare-sub">More wraps, bar grows</p>
+                <div class="mini-phone">
+                  <div class="mini-screen">
+                    <div class="mini-head"><strong>Today</strong><span>390px</span></div>
+                    <div class="mini-body"><div class="mini-block wide"></div><div class="mini-block"></div><div class="mini-block short"></div></div>
+                    <div class="mini-nav">
+                      <span class="mini-tab active"><svg class="icon"><use href="#i-grid"/></svg>Today</span>
+                      <span class="mini-tab"><svg class="icon"><use href="#i-list"/></svg>Practice</span>
+                      <span class="mini-tab"><svg class="icon"><use href="#i-book"/></svg>Study</span>
+                      <span class="mini-tab"><svg class="icon"><use href="#i-note"/></svg>Notes</span>
+                      <span class="mini-tab"><svg class="icon"><use href="#i-cards"/></svg>Cards</span>
+                      <span class="mini-tab more"><svg class="icon"><use href="#i-more"/></svg>More</span>
+                    </div>
+                  </div>
+                </div>
+                <p class="mini-caption bad">6 children in 5 columns → second row</p>
+              </div>
+              <div class="compare-card">
+                <h4>Target: 6 columns</h4>
+                <p class="compare-sub">One row, equal weight</p>
+                <div class="mini-phone">
+                  <div class="mini-screen">
+                    <div class="mini-head"><strong>Today</strong><span>390px</span></div>
+                    <div class="mini-body"><div class="mini-block wide"></div><div class="mini-block"></div><div class="mini-block short"></div></div>
+                    <div class="mini-nav target">
+                      <span class="mini-tab active"><svg class="icon"><use href="#i-grid"/></svg>Today</span>
+                      <span class="mini-tab"><svg class="icon"><use href="#i-list"/></svg>Practice</span>
+                      <span class="mini-tab"><svg class="icon"><use href="#i-book"/></svg>Study</span>
+                      <span class="mini-tab"><svg class="icon"><use href="#i-note"/></svg>Notes</span>
+                      <span class="mini-tab"><svg class="icon"><use href="#i-cards"/></svg>Cards</span>
+                      <span class="mini-tab"><svg class="icon"><use href="#i-more"/></svg>More</span>
+                    </div>
+                  </div>
+                </div>
+                <p class="mini-caption good">6 equal slots → one row</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="finding" id="error-states">
+        <div class="finding-top">
+          <span class="sev p0">P0</span>
+          <span class="area">Error + loading states</span>
+          <span class="file">app/not-found.tsx · app/error.tsx · app/loading.tsx</span>
+        </div>
+        <h3>There is no dark 404, error boundary, or loading state</h3>
+        <p class="finding-lede">
+          A wrong URL drops the user from a polished dark app into a white default Next.js 404.
+          It is the most jarring state in the product, and it is a five-minute fix.
+        </p>
+        <div class="finding-grid">
+          <div class="copy">
+            <p>
+              The <code>app/</code> tree has no <code>not-found.tsx</code>, <code>error.tsx</code>, or
+              <code>loading.tsx</code>. Next renders its default 404 inside the root layout, so the dark nav sits above a
+              full white page.
+            </p>
+            <div class="evidence">
+              <span class="label">Evidence</span>
+              <code>ls app</code> — no <code>not-found.tsx</code>, <code>error.tsx</code>, or <code>loading.tsx</code>.
+              Screenshot captured at <code>/design</code> (a 404).
+            </div>
+            <div class="fix">
+              <span class="label">Recommended fix</span>
+              Add a dark <code>not-found.tsx</code> with links to Today, Problems, and Search; a root
+              <code>error.tsx</code> with “Try again” and a link home; and <code>loading.tsx</code> skeletons for the
+              heavier routes (Today, Analytics, Study, Cards).
+            </div>
+            <div class="impact">
+              <span class="label">Why it matters</span>
+              Error states are part of the product's visual language. Right now the app looks unstyled exactly when
+              the user is already confused.
+            </div>
+          </div>
+          <div class="shots">
+            <figure class="shot">
+              <span class="shot-label bad">Current · 404</span>
+              <div class="browser">
+                <div class="browser-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="url">localhost:3000/design</span></div>
+                <img src="review-shots/design.png" alt="The default Next.js 404 page: a white page with black 404 text under the app's dark navigation bar." loading="lazy" decoding="async">
+              </div>
+              <figcaption>Dark nav, white page, default Next.js copy. No links back into the app.</figcaption>
+            </figure>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <section class="section" id="p1">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">03 · P1 — The next pass</p>
+          <h2>High-friction, high-leverage</h2>
+          <p>These are the changes that would make the app feel coherent on mobile and clearer about what to do next.</p>
+        </div>
+        <span class="section-count">5 findings</span>
+      </div>
+
+      <article class="finding" id="outcomes">
+        <div class="finding-top">
+          <span class="sev p1">P1</span>
+          <span class="area">Attempt outcomes</span>
+          <span class="file">components/rate-panel.tsx · components/review-session.tsx</span>
+        </div>
+        <h3>Two visual languages for the same four ratings</h3>
+        <p class="finding-lede">
+          The problem page uses saturated green / amber / pink / red buttons with white text. The review page uses the
+          same four ratings as dark tinted cards. The tinted version is both more consistent and more accessible.
+        </p>
+        <div class="finding-grid">
+          <div class="copy">
+            <p>
+              <code>OUTCOME_META</code> is duplicated in two files. <code>review-session.tsx</code> exports it but then
+              ignores its <code>className</code> and hard-codes a second style array. The two surfaces have already drifted.
+            </p>
+            <div class="evidence">
+              <span class="label">Evidence</span>
+              <code>rate-panel.tsx:12–36</code> — <code>bg-emerald-600/90</code>, <code>bg-amber-600/90</code>,
+              <code>bg-rose-600/80</code>, <code>bg-red-700/80</code> with <code>text-white</code>.
+              <code>review-session.tsx:266–272</code> — <code>bg-emerald-500/10 text-emerald-300</code>, etc.
+            </div>
+            <p>
+              Contrast is the concrete cost. The tinted review style uses light text on a dark surface; the bright
+              buttons use white on mid-tone fills. The accent buttons across the app have the same issue:
+              white on <code>#8b7cf7</code> is <strong>3.32:1</strong>.
+            </p>
+            <div class="fix">
+              <span class="label">Recommended fix</span>
+              Extract one shared <code>OutcomeButtons</code> component and use the tinted review style everywhere.
+              Use <code>#6b5bec</code> (4.85:1 with white) for filled primary buttons, or dark text on the light accent.
+            </div>
+          </div>
+          <div class="shots">
+            <figure class="shot">
+              <span class="shot-label bad">Problem page · bright</span>
+              <img src="review-shots/problem-outcomes.png" alt="Four bright outcome buttons: green Solved it, orange With hints, pink Saw solution, dark red Failed review, all with white text." loading="lazy" decoding="async">
+              <figcaption>White on amber is 3.19:1; white on green is 3.77:1. Both fail AA for normal text.</figcaption>
+            </figure>
+            <figure class="shot">
+              <span class="shot-label good">Review page · tinted</span>
+              <img src="review-shots/review-outcomes.png" alt="Four dark tinted outcome buttons: green Solved it, amber With hints, rose Saw solution, red Failed review, with light text." loading="lazy" decoding="async">
+              <figcaption>Light text on a dark tint reads clearly and matches the rest of the app.</figcaption>
+            </figure>
+            <div class="table-wrap" style="margin-top:4px">
+              <table class="contrast-table">
+                <thead><tr><th>Pair</th><th>Ratio</th><th>AA normal</th><th>Result</th></tr></thead>
+                <tbody>
+                  <tr><td><span class="swatch" style="background:#8b7cf7"></span>White on accent</td><td class="mono">3.32:1</td><td>4.5:1</td><td><span class="status fail">FAIL</span></td></tr>
+                  <tr><td><span class="swatch" style="background:#d97706"></span>White on amber-600</td><td class="mono">3.19:1</td><td>4.5:1</td><td><span class="status fail">FAIL</span></td></tr>
+                  <tr><td><span class="swatch" style="background:#059669"></span>White on emerald-600</td><td class="mono">3.77:1</td><td>4.5:1</td><td><span class="status fail">FAIL</span></td></tr>
+                  <tr><td><span class="swatch" style="background:#e11d48"></span>White on rose-600</td><td class="mono">4.70:1</td><td>4.5:1</td><td><span class="status pass">PASS</span></td></tr>
+                  <tr><td><span class="swatch" style="background:#6b5bec"></span>White on accent-strong</td><td class="mono">4.85:1</td><td>4.5:1</td><td><span class="status pass">PASS</span></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="finding" id="today-ia">
+        <div class="finding-top">
+          <span class="sev p1">P1</span>
+          <span class="area">Today · information architecture</span>
+          <span class="file">app/page.tsx · app/review/page.tsx</span>
+        </div>
+        <h3>The daily action is buried under the roadmap — and the count is mislabeled</h3>
+        <p class="finding-lede">
+          Today is the product's home, but it leads with a 760px roadmap and puts the review action in a small card
+          in the right rail. On mobile, the review card is below the graph. The label also says “Across all lists”
+          while the number is scoped to the selected list.
+        </p>
+        <div class="finding-grid">
+          <div class="copy">
+            <p>
+              <code>getDashboardSummary(today, list)</code> scopes <code>dueToday</code> to the selected problem list.
+              The card links to <code>/review</code>, which uses <code>getTodayQueue(today, ...)</code> with no list filter
+              and also includes recall cards and mistakes. So the number and the destination disagree.
+            </p>
+            <div class="evidence">
+              <span class="label">Evidence</span>
+              <code>app/page.tsx:64–67</code> — aria-label says “due across all lists”; the summary call passes
+              <code>list</code>. <code>/review</code> renders Problem review, RecallReview, and MistakeReviewQueue.
+            </div>
+            <p>
+              There are also three different names for the same idea: “Reviews” on Today, “Problem review” on /review,
+              and “Recall cards” on Study/Cards. A user cannot tell whether the Today number includes their recall cards.
+            </p>
+            <div class="fix">
+              <span class="label">Recommended fix</span>
+              Make Today action-first: a “Due now” module with Problem reviews, Recall cards, and Mistakes; one primary
+              “Start review” CTA; then Continue; then progress/streak. Rename “Reviews” to “Problem reviews” and show the
+              list scope. Collapse the roadmap to a preview or move it below the action module.
+            </div>
+          </div>
+          <div class="shots">
+            <figure class="shot">
+              <span class="shot-label bad">Current · desktop</span>
+              <div class="browser">
+                <div class="browser-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="url">localhost:3000/</span></div>
+                <img src="review-shots/today.png" alt="Today page: a Continue card, a large roadmap graph, and a right rail with progress, the Reviews card, and the calendar." loading="lazy" decoding="async">
+              </div>
+              <figcaption>The roadmap dominates; the review action is a small card in the right rail.</figcaption>
+            </figure>
+            <div class="compare">
+              <div class="compare-card">
+                <h4>Target: action-first</h4>
+                <p class="compare-sub">One clear next step, roadmap still available</p>
+                <div class="wire">
+                  <div class="wire-block accent"><span><span class="wire-kicker">Due now</span><strong>Problem reviews 1 · Recall cards 6 · Mistakes 0</strong></span><span class="wire-cta">Start review</span></div>
+                  <div class="wire-block"><span>Continue where you left off</span><span>→</span></div>
+                  <div class="wire-row"><div class="wire-block"><span>Progress</span><strong>2 / 150</strong></div><div class="wire-block"><span>Streak</span><strong>4 days</strong></div></div>
+                  <div class="wire-block dim"><span>Roadmap preview</span><span>Open map →</span></div>
+                  <div class="wire-block dim"><span>Calendar</span><span>November</span></div>
+                </div>
+              </div>
+              <div class="compare-card">
+                <h4>Why this order</h4>
+                <p class="compare-sub">The app's own review loop is the habit</p>
+                <ul class="open-questions">
+                  <li>“Due now” answers “what should I do?” before “where am I?”</li>
+                  <li>Recall cards finally appear on Today; they are invisible there today.</li>
+                  <li>The roadmap remains one click away instead of disappearing.</li>
+                  <li>On mobile, the user sees the CTA before scrolling past 560px of graph.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="finding" id="roadmap-mobile">
+        <div class="finding-top">
+          <span class="sev p1">P1</span>
+          <span class="area">Roadmap · mobile</span>
+          <span class="file">components/roadmap-graph.tsx:195–198</span>
+        </div>
+        <h3>The roadmap’s right edge is clipped on mobile</h3>
+        <p class="finding-lede">
+          The desktop graph is the product's signature surface. On a 390px viewport, the initial fit leaves the right
+          side of the tree outside the container, so “Linked List” and the far-right nodes are cut off.
+        </p>
+        <div class="finding-grid">
+          <div class="copy">
+            <p>
+              <code>fitView</code> runs once at mount with <code>padding: 0.08</code> and <code>minZoom: 0.25</code>.
+              The graph is wider than the narrow container, and the initial fit does not keep the right edge in view.
+              The container is also fixed at <code>h-[560px]</code> on mobile with <code>overflow-hidden</code>.
+            </p>
+            <div class="evidence">
+              <span class="label">Evidence</span>
+              The 390px screenshot shows the right node clipped at the container edge; the DOM transform is
+              <code>translate(18.7868px, 100.322px) scale(0.446695)</code>.
+            </div>
+            <div class="fix">
+              <span class="label">Recommended fix</span>
+              Refit on container resize (or use a <code>ResizeObserver</code> + <code>fitView</code>), or switch to a
+              vertical topic list on mobile. Add a small legend for not started / in progress / complete and the
+              overdue badge; the colors are not self-explanatory.
+            </div>
+            <div class="impact">
+              <span class="label">Why it matters</span>
+              The roadmap is the first thing a mobile user sees after the Continue card. A clipped graph reads as a
+              broken layout, even though the desktop version is excellent.
+            </div>
+          </div>
+          <div class="shots">
+            <figure class="shot">
+              <span class="shot-label bad">Current · 390px</span>
+              <div class="phone"><div class="phone-screen"><img src="review-shots/today-mobile-roadmap.png" alt="Mobile roadmap with the right edge clipped; the Linked List node is cut off at the container edge." loading="lazy" decoding="async"></div></div>
+              <figcaption>The right column is cut; the user cannot pan to it without discovering pinch/zoom.</figcaption>
+            </figure>
+            <figure class="shot">
+              <span class="shot-label good">Desktop · works</span>
+              <div class="browser">
+                <div class="browser-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="url">localhost:3000/</span></div>
+                <img src="review-shots/today.png" alt="Desktop roadmap with all topic nodes visible." loading="lazy" decoding="async">
+              </div>
+              <figcaption>On desktop the same graph fits and the hierarchy reads clearly.</figcaption>
+            </figure>
+          </div>
+        </div>
+      </article>
+
+      <article class="finding" id="mobile-tabs">
+        <div class="finding-top">
+          <span class="sev p1">P1</span>
+          <span class="area">Mobile tabs · three implementations</span>
+          <span class="file">practice-nav · cards tabs · settings-workspace</span>
+        </div>
+        <h3>Tab strips wrap or clip at 390px</h3>
+        <p class="finding-lede">
+          Practice, Cards, and Settings each solve the same problem differently, and all three break in a different way.
+          A single responsive tab component would fix all of them and prevent the next one.
+        </p>
+        <div class="finding-grid">
+          <div class="copy">
+            <p>
+              Practice uses a wrapping flex row, so “Review” drops to a second row. Cards does the same with
+              “Anki · Import / Export”. Settings uses <code>overflow-x-auto</code>, but the last item (“Desktop app”)
+              is clipped to an icon with no scroll affordance.
+            </p>
+            <div class="evidence">
+              <span class="label">Evidence</span>
+              Three 390px screenshots: Review isolated on row 2; Anki isolated on row 2; Desktop clipped at the right edge.
+            </div>
+            <div class="fix">
+              <span class="label">Recommended fix</span>
+              Extract <code>SectionTabs</code> with <code>overflow-x-auto</code>, scroll snap, an edge fade, and
+              <code>aria-current</code>. Use a 2×2 grid for Settings on mobile. Keep the bottom bar to one row.
+            </div>
+          </div>
+          <div class="shots">
+            <div class="three-up">
+              <figure class="crop-card">
+                <span class="shot-label bad">Practice</span>
+                <img src="review-shots/practice-mobile-tabs.png" alt="Practice tabs on mobile: Coding, System Design, Behavioral on row one; Review on row two." loading="lazy" decoding="async">
+                <figcaption>Review is isolated on row 2.</figcaption>
+              </figure>
+              <figure class="crop-card">
+                <span class="shot-label bad">Cards</span>
+                <img src="review-shots/cards-mobile-tabs.png" alt="Cards tabs on mobile: Decks, Study, Browse on row one; Anki Import/Export on row two." loading="lazy" decoding="async">
+                <figcaption>Anki is isolated on row 2.</figcaption>
+              </figure>
+              <figure class="crop-card">
+                <span class="shot-label bad">Settings</span>
+                <img src="review-shots/settings-mobile-nav.png" alt="Settings section nav on mobile; the Desktop app item is clipped to a monitor icon at the right edge." loading="lazy" decoding="async">
+                <figcaption>Desktop app is clipped to an icon.</figcaption>
+              </figure>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="finding" id="analytics">
+        <div class="finding-top">
+          <span class="sev p1">P1</span>
+          <span class="area">Analytics</span>
+          <span class="file">app/analytics/page.tsx:49 · components/charts.tsx:52</span>
+        </div>
+        <h3>A 26-week chart with one day of data reads as a bug</h3>
+        <p class="finding-lede">
+          The chart is technically correct: 26 weeks of zeros, then a vertical spike at the right edge. To a user it
+          looks like a rendering error. On mobile, four large stat cards push the first chart below the fold.
+        </p>
+        <div class="finding-grid">
+          <div class="copy">
+            <p>
+              <code>cumulativeSolvedHistory(solvedHistory, today, 26)</code> always returns 26 weeks. The empty-state card
+              only appears when <code>rows.length === 0</code>; with four attempts, the user gets the sparse chart instead.
+              The SVG uses a 600-unit viewBox with 9–10px text, so at 350px wide the labels render at roughly 5px.
+            </p>
+            <div class="evidence">
+              <span class="label">Evidence</span>
+              The chart shows a flat line from 2026-05-10 to 2026-11-01, then a near-vertical spike. The mobile stat
+              cards stack four times before the chart.
+            </div>
+            <div class="fix">
+              <span class="label">Recommended fix</span>
+              Use an adaptive window (start at the first solve, or a 7/30/90 toggle). If all activity is recent, say so.
+              Add a friendly empty state with a CTA. On mobile, use a 2×2 compact stat grid and HTML axis labels or a
+              horizontally scrollable chart with a minimum width.
+            </div>
+          </div>
+          <div class="shots">
+            <figure class="shot">
+              <span class="shot-label bad">Current · sparse chart</span>
+              <div class="browser">
+                <div class="browser-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="url">localhost:3000/analytics</span></div>
+                <img src="review-shots/analytics-chart.png" alt="Cumulative solved chart with a flat line across 26 weeks and a vertical spike at the far right." loading="lazy" decoding="async">
+              </div>
+              <figcaption>26 weeks of empty space; all the signal is a vertical line at the right edge.</figcaption>
+            </figure>
+            <figure class="shot">
+              <span class="shot-label bad">Current · mobile stats</span>
+              <div class="phone"><div class="phone-screen"><img src="review-shots/analytics-mobile-stats.png" alt="Four large analytics stat cards stacked vertically on mobile, taking most of the viewport." loading="lazy" decoding="async"></div></div>
+              <figcaption>Four full-width cards before the first chart. A 2×2 grid would halve the scroll.</figcaption>
+            </figure>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <section class="section" id="p2">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">04 · P2 — Polish</p>
+          <h2>Consistency and accessibility</h2>
+          <p>These are not blocking, but they are the difference between “impressive side project” and “product I trust.”</p>
+        </div>
+        <span class="section-count">4 themes</span>
+      </div>
+
+      <article class="finding" id="design-system">
+        <div class="finding-top">
+          <span class="sev p2">P2</span>
+          <span class="area">Design system</span>
+          <span class="file">app/globals.css · CSS modules · components</span>
+        </div>
+        <h3>The tokens exist, but the code bypasses them</h3>
+        <p class="finding-lede">
+          The global palette is a good foundation. The problem is the long tail: 312 hard-coded hex values, several
+          near-duplicate accents, and 310 uses of 10px/11px text. The Study module even has its own palette.
+        </p>
+        <div class="finding-grid">
+          <div class="copy">
+            <p>
+              The Study module uses <code>#10121a</code>, <code>#151822</code>, <code>#a3a9be</code>, <code>#6b5bec</code>,
+              and <code>#a79bfb</code> — close to the global tokens, but not the same. That is why the page would look
+              subtly different even after the CSS module is fixed.
+            </p>
+            <div class="evidence">
+              <span class="label">Evidence</span>
+              <code>rg -o "#[0-9a-fA-F]{6}" app components</code> → 312 matches. Accent variants include
+              <code>#8b7cf7</code>, <code>#7a6bf0</code>, <code>#a79bfb</code>, <code>#8b7cf6</code>, <code>#6b5bec</code>.
+            </div>
+            <div class="fix">
+              <span class="label">Recommended fix</span>
+              Define semantic tokens (<code>--surface-0/1/2</code>, <code>--text-primary/secondary/tertiary</code>,
+              <code>--accent</code>, <code>--accent-strong</code>, <code>--success/warning/danger</code>), map modules to
+              them, and add a stylelint rule. Set a 12px floor for secondary text.
+            </div>
+          </div>
+          <div class="shots">
+            <div class="table-wrap">
+              <table style="min-width:560px">
+                <thead><tr><th>Token</th><th>Value</th><th>Drift in the codebase</th></tr></thead>
+                <tbody>
+                  <tr><td><code>--background</code></td><td class="mono">#0b0d12</td><td><code>#0d0f16</code>, <code>#0e1117</code>, <code>#10121a</code>, <code>#12141a</code></td></tr>
+                  <tr><td><code>--panel</code></td><td class="mono">#12151d</td><td><code>#12151e</code>, <code>#151822</code>, <code>#10121a</code></td></tr>
+                  <tr><td><code>--accent</code></td><td class="mono">#8b7cf7</td><td><code>#7a6bf0</code>, <code>#a79bfb</code>, <code>#8b7cf6</code>, <code>#6b5bec</code></td></tr>
+                  <tr><td><code>--muted</code></td><td class="mono">#8b93a7</td><td><code>#8991a8</code>, <code>#a3a9be</code>, <code>#aeb4c8</code></td></tr>
+                  <tr><td><code>--panel-border</code></td><td class="mono">#1f2532</td><td><code>#232736</code>, <code>#272b3a</code>, <code>#2a2e3d</code></td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="table-note">Five semantic tokens would replace most of the 312 hard-coded values.</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="finding" id="workspaces">
+        <div class="finding-top">
+          <span class="sev p2">P2</span>
+          <span class="area">Solve + design workspaces</span>
+          <span class="file">app/problems/[slug]/solve · app/problems/[slug]/design</span>
+        </div>
+        <h3>The workspaces are dense on mobile and noisy on desktop</h3>
+        <p class="finding-lede">
+          The core workspace has everything: timer, recording, notes, code, board, attempt logging. On mobile, those
+          controls stack into four or five rows before the prompt; on desktop, autosave and “checking” overlays sit on
+          top of the canvas.
+        </p>
+        <div class="finding-grid">
+          <div class="copy">
+            <p>
+              Solve mobile has title/difficulty, timer/start, mic/record/log/LeetCode, then two tab rows — and
+              “Description” appears in both. Design mobile has title, History/Clear board, timer, mic/record,
+              Log attempt, then tabs.
+            </p>
+            <div class="evidence">
+              <span class="label">Evidence</span>
+              The 390px crops show 4–5 header rows before the prompt. Desktop shows “Board autosaves” over the canvas
+              and a persistent centered “Checking for unsaved drawing…” message.
+            </div>
+            <div class="fix">
+              <span class="label">Recommended fix</span>
+              One compact sticky toolbar: back, title, timer, primary “Log attempt”, and a More menu for recording,
+              LeetCode, history, and clear board. Make autosave a transient status. Collapse the duplicate Description
+              tab into one row.
+            </div>
+          </div>
+          <div class="shots">
+            <div class="two-up">
+              <figure class="crop-card">
+                <span class="shot-label bad">Solve · 390px</span>
+                <img src="review-shots/solve-mobile-header.png" alt="Solve workspace mobile header with title, timer, recording, Log attempt, LeetCode, and two rows of tabs." loading="lazy" decoding="async">
+                <figcaption>Four control rows before the prompt.</figcaption>
+              </figure>
+              <figure class="crop-card">
+                <span class="shot-label bad">Design · 390px</span>
+                <img src="review-shots/design-mobile-header.png" alt="Design workspace mobile header with title, History, Clear board, timer, recording, Log attempt, and tabs." loading="lazy" decoding="async">
+                <figcaption>Five rows before the prompt.</figcaption>
+              </figure>
+              <figure class="crop-card">
+                <span class="shot-label bad">Solve · desktop</span>
+                <img src="review-shots/solve-desktop-toolbar.png" alt="Solve desktop toolbar with timer, recording, Log attempt, LeetCode, tabs, and a Board autosaves chip." loading="lazy" decoding="async">
+                <figcaption>“Board autosaves” floats over the canvas.</figcaption>
+              </figure>
+              <figure class="crop-card">
+                <span class="shot-label bad">Design · desktop</span>
+                <img src="review-shots/design-desktop-toolbar.png" alt="Design desktop toolbar with History, Clear board, timer, recording, Log attempt, and Board autosaves." loading="lazy" decoding="async">
+                <figcaption>History/Clear board compete with the primary action.</figcaption>
+              </figure>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="finding" id="notes-journal">
+        <div class="finding-top">
+          <span class="sev p2">P2</span>
+          <span class="area">Notes · Journal · Cards</span>
+          <span class="file">components/notes · components/journal · components/cards</span>
+        </div>
+        <h3>Duplicate surfaces and small copy bugs add up</h3>
+        <p class="finding-lede">
+          The note and journal surfaces overlap, the primary create actions compete, and three summary lines have
+          pluralization bugs. None is fatal; together they make the app feel less finished than it is.
+        </p>
+        <div class="finding-grid">
+          <div class="copy">
+            <p>
+              Notes lists documents in the left rail and again in “Your notebook”. Journal has four header actions:
+              Today's journal, Trash, New entry + today's activity, and New entry. “New entry + today's activity” is
+              styled like an input but is a button.
+            </p>
+            <div class="evidence">
+              <span class="label">Evidence</span>
+              “1 cards · 1 ready now” on Cards → General; “1 stories” on Behavioral; “1 of 1 design prompts” on System Design.
+              “Reveal answer” and “Open source ↗” collide on the Cards study card.
+            </div>
+            <div class="fix">
+              <span class="label">Recommended fix</span>
+              Make the Notes left rail folders/tags only. Use one primary “New entry” in Journal and move Trash into
+              an overflow menu. Add a <code>pluralize</code> helper and use it in every summary line. Wrap the reveal
+              button and source link in a flex row with a gap.
+            </div>
+          </div>
+          <div class="shots">
+            <div class="two-up">
+              <figure class="crop-card">
+                <span class="shot-label bad">Notes · duplicate list</span>
+                <img src="review-shots/notes-duplicate.png" alt="Notes page with the document list repeated in the left rail and in the Your notebook section." loading="lazy" decoding="async">
+                <figcaption>The same documents appear in the rail and the main panel.</figcaption>
+              </figure>
+              <figure class="crop-card">
+                <span class="shot-label bad">Journal · four actions</span>
+                <img src="review-shots/journal-actions.png" alt="Journal header with Today's journal, Trash, New entry plus today's activity, and New entry actions." loading="lazy" decoding="async">
+                <figcaption>Four actions compete for the same job.</figcaption>
+              </figure>
+              <figure class="crop-card">
+                <span class="shot-label bad">Cards · pluralization</span>
+                <img src="review-shots/cards-plural.png" alt="Cards summary reading 1 cards and 1 ready now." loading="lazy" decoding="async">
+                <figcaption>“1 cards” is visible on the default deck.</figcaption>
+              </figure>
+              <figure class="crop-card">
+                <span class="shot-label bad">Cards · reveal collision</span>
+                <img src="review-shots/cards-reveal.png" alt="Cards study view where the Reveal answer button and Open source link overlap." loading="lazy" decoding="async">
+                <figcaption>The two actions collide at the bottom of the card.</figcaption>
+              </figure>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="finding" id="accessibility">
+        <div class="finding-top">
+          <span class="sev p2">P2</span>
+          <span class="area">Accessibility · calendar + motion</span>
+          <span class="file">components/calendar.tsx:93–119 · app/layout.tsx</span>
+        </div>
+        <h3>The calendar is a grid of unlabeled buttons</h3>
+        <p class="finding-lede">
+          The calendar is visually clear, but each day is a button whose only accessible name is its number.
+          The status is conveyed by color and a <code>title</code> tooltip, which touch and screen-reader users do not get.
+        </p>
+        <div class="finding-grid">
+          <div class="copy">
+            <p>
+              <code>calendar.tsx</code> renders every day as a <code>&lt;button&gt;</code> with a visible number and a
+              <code>title</code>. <code>title</code> is not a reliable accessible name, and it is not exposed on touch.
+              A screen reader hears “1, button” with no date, state, or review count.
+            </p>
+            <div class="evidence">
+              <span class="label">Evidence</span>
+              <code>calendar.tsx:93–119</code> — day buttons have <code>title</code> but no <code>aria-label</code>.
+              <code>prefers-reduced-motion</code> appears in only two files:
+              <code>search-result-focus.tsx:27</code> and <code>journal-toc.tsx:27</code>.
+            </div>
+            <p>
+              There is also no <code>color-scheme</code> declaration, so native controls and scrollbars can render light
+              inside the dark shell. The root layout does not set a <code>theme-color</code>.
+            </p>
+            <div class="fix">
+              <span class="label">Recommended fix</span>
+              Give every day an <code>aria-label</code> with the full date, state, and count
+              (“November 1, today, 1 review due”). Use <code>aria-current="date"</code> for today. Add a global
+              <code>prefers-reduced-motion</code> rule, <code>color-scheme: dark</code>, and a dark
+              <code>theme-color</code> in the viewport metadata.
+            </div>
+            <div class="impact">
+              <span class="label">Why it matters</span>
+              The calendar is the only place that shows the month’s review history. If its state is invisible to
+              assistive tech, the habit loop is invisible too.
+            </div>
+          </div>
+          <div class="shots">
+            <figure class="crop-card">
+              <span class="shot-label bad">Today · calendar</span>
+              <img src="review-shots/calendar-a11y.png" alt="Calendar card on Today with day numbers, a highlighted today cell, and small colored status marks." loading="lazy" decoding="async">
+              <figcaption>Color and tooltips carry the state; the button name is only the day number.</figcaption>
+            </figure>
+            <div class="compare-card">
+              <h4>Target accessible name</h4>
+              <p class="compare-sub">Date + state + count, not just “1”</p>
+              <div class="wire">
+                <div class="wire-block"><span>Nov 1 · today</span><strong>1 review due</strong></div>
+                <div class="wire-block"><span>Nov 2</span><strong>No reviews</strong></div>
+                <div class="wire-block"><span>Oct 31</span><strong>Completed</strong></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <section class="section" id="working">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">05 · What's working</p>
+          <h2>Keep these</h2>
+          <p>This is not a teardown. These are the parts that already feel like a product, and they should survive the fixes.</p>
+        </div>
+        <span class="section-count">5 strengths</span>
+      </div>
+      <div class="list-grid">
+        <div class="strength">
+          <svg class="icon" aria-hidden="true"><use href="#i-layers"/></svg>
+          <h3>The review loop is the product</h3>
+          <p>Four outcomes, mistake and recall queues, and a daily cap. The habit is designed, not bolted on.</p>
+        </div>
+        <div class="strength">
+          <svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg>
+          <h3>The roadmap earns the home screen</h3>
+          <p>Topic dependencies, progress, and an overdue marker in one glance. It is the clearest “where am I?” surface.</p>
+        </div>
+        <div class="strength">
+          <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+          <h3>Search is a real command palette</h3>
+          <p>One shortcut, grouped results, keyboard focus, and a route into every workspace. It feels native.</p>
+        </div>
+        <div class="strength">
+          <svg class="icon" aria-hidden="true"><use href="#i-book"/></svg>
+          <h3>The visual language is coherent</h3>
+          <p>Dark surfaces, restrained accent, and Geist typography read as one product across very different tools.</p>
+        </div>
+        <div class="strength">
+          <svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg>
+          <h3>Breadth without dead ends</h3>
+          <p>Coding, system design, behavioral, journal, notes, cards, analytics, settings — all connected to the same loop.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="changes">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">06 · Concrete edits</p>
+          <h2>Add, change, remove</h2>
+          <p>A short list to make the plan executable. The order matters more than the count.</p>
+        </div>
+        <span class="section-count">15 edits</span>
+      </div>
+      <div class="changes">
+        <div class="change-card add">
+          <h3><span class="mark">+</span>Add</h3>
+          <ul>
+            <li>Dark <code>not-found.tsx</code>, <code>error.tsx</code>, and route-level <code>loading.tsx</code> skeletons.</li>
+            <li>One shared <code>SectionTabs</code> with scroll snap and an edge fade.</li>
+            <li>One shared <code>OutcomeButtons</code> with the tinted, accessible treatment.</li>
+            <li>A <code>pluralize()</code> helper and a <code>Due now</code> module on Today.</li>
+            <li>A screenshot regression for <code>/study</code> at 1440px and 390px.</li>
+          </ul>
+        </div>
+        <div class="change-card change">
+          <h3><span class="mark">~</span>Change</h3>
+          <ul>
+            <li>Mobile nav from five columns to six equal slots; re-check the content offset.</li>
+            <li>Today’s order: Due now → Continue → progress/streak → roadmap → calendar.</li>
+            <li>Settings to a 2×2 mobile nav; keep the bottom bar to one row.</li>
+            <li>Analytics to an adaptive window or a friendly empty state; compact mobile stats.</li>
+            <li>Solve/design headers to one compact sticky toolbar; 12px minimum for secondary text.</li>
+          </ul>
+        </div>
+        <div class="change-card remove">
+          <h3><span class="mark">−</span>Remove</h3>
+          <ul>
+            <li>The duplicate <code>OUTCOME_META</code> and the hard-coded second style array.</li>
+            <li>The duplicate document list in Notes; keep folders/tags in the rail.</li>
+            <li>Extra Journal header actions; move Trash into an overflow menu.</li>
+            <li>The duplicate Description tab in the solve workspace.</li>
+            <li>Floating autosave and “checking” overlays; make them transient status.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="plan">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">07 · Recommended sequence</p>
+          <h2>Fix trust, then coherence, then polish</h2>
+          <p>The P0s are small and visible. Do them first so the rest of the review is judged against a working app.</p>
+        </div>
+        <span class="section-count">3 phases</span>
+      </div>
+      <div class="plan">
+        <div class="phase">
+          <span class="phase-num">Phase 1 · P0</span>
+          <h3>Stop the bleeding</h3>
+          <p>Make the app stop looking broken in its most visible states.</p>
+          <ul>
+            <li>Exclude <code>*.module.css</code> from the Turbopack CSS rule, or move Tailwind to PostCSS.</li>
+            <li>Six-slot mobile nav and a content offset that matches its real height.</li>
+            <li>Dark 404, error boundary, and loading skeletons.</li>
+            <li>Screenshot regression for <code>/study</code>; verify <code>pnpm build</code> as well as dev.</li>
+          </ul>
+        </div>
+        <div class="phase">
+          <span class="phase-num">Phase 2 · P1</span>
+          <h3>Make it coherent</h3>
+          <p>One visual language and one obvious next action.</p>
+          <ul>
+            <li>Shared <code>OutcomeButtons</code>; remove the duplicated metadata.</li>
+            <li>Today becomes action-first with a real <code>Due now</code> module.</li>
+            <li>Shared <code>SectionTabs</code>; fix Practice, Cards, and Settings.</li>
+            <li>Refit the mobile roadmap; adaptive analytics window and empty state.</li>
+          </ul>
+        </div>
+        <div class="phase">
+          <span class="phase-num">Phase 3 · P2</span>
+          <h3>Make it durable</h3>
+          <p>Reduce the long tail so the next feature starts from the system.</p>
+          <ul>
+            <li>Semantic tokens, one accent scale, and a 12px type floor.</li>
+            <li>Compact workspace toolbar; transient save status.</li>
+            <li>Notes/Journal cleanup and a shared <code>pluralize()</code> helper.</li>
+            <li>Calendar labels, global reduced motion, color-scheme, theme-color.</li>
+            <li>Stylelint rule to keep hard-coded hex values from returning.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="checks">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">08 · Verification</p>
+          <h2>What I actually ran</h2>
+          <p>No code changes were made. These are the checks that informed the review, including the one that needs an environment variable.</p>
+        </div>
+        <span class="section-count">6 checks</span>
+      </div>
+      <div class="checks">
+        <div class="check pass">
+          <span class="check-icon"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span>
+          <div><strong>Lint</strong><span><code>pnpm lint</code> — pass.</span></div>
+        </div>
+        <div class="check pass">
+          <span class="check-icon"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span>
+          <div><strong>Typecheck</strong><span><code>pnpm typecheck</code> — pass.</span></div>
+        </div>
+        <div class="check warn">
+          <span class="check-icon"><svg class="icon" aria-hidden="true"><use href="#i-warn"/></svg></span>
+          <div><strong>Tests</strong><span>91 files passed, 54 skipped; 482 tests passed, 64 skipped. One suite needs <code>DATABASE_URL</code>.</span></div>
+        </div>
+        <div class="check pass">
+          <span class="check-icon"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span>
+          <div><strong>Screenshots</strong><span>18 routes captured at 1440×900 and 390×844, plus focused crops.</span></div>
+        </div>
+        <div class="check warn">
+          <span class="check-icon"><svg class="icon" aria-hidden="true"><use href="#i-warn"/></svg></span>
+          <div><strong>Dev smoke</strong><span><code>/study</code> returns <code>class="undefined undefined"</code>; the CSS module is empty.</span></div>
+        </div>
+        <div class="check warn">
+          <span class="check-icon"><svg class="icon" aria-hidden="true"><use href="#i-warn"/></svg></span>
+          <div><strong>Production build</strong><span>Not verified. <code>pnpm build</code> uses Turbopack; the desktop build uses <code>--webpack</code>.</span></div>
+        </div>
+      </div>
+      <p class="table-note">The failing test is an environment issue, not a code failure: <code>Error: DATABASE_URL is not set. Copy .env.example to .env.</code></p>
+    </section>
+
+    <section class="section" id="next">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">09 · Next step</p>
+          <h2>What should I do next?</h2>
+          <p>Pick one. I will not change code until you choose.</p>
+        </div>
+        <span class="section-count">1 question</span>
+      </div>
+      <div class="next-card">
+        <div>
+          <h3>Choose the next pass</h3>
+          <p>Each option is a complete unit of work. The first one is the smallest change with the biggest trust payoff.</p>
+          <form id="next-form" data-lavish-question="next-step">
+            <div class="choices">
+              <label class="choice">
+                <input type="radio" name="next-step" value="p0" checked>
+                <div>
+                  <strong>Fix the P0s now (Recommended)</strong>
+                  <span>Study CSS module, six-slot mobile nav, dark 404/error/loading states, plus screenshot regressions.</span>
+                </div>
+              </label>
+              <label class="choice">
+                <input type="radio" name="next-step" value="design">
+                <div>
+                  <strong>Design-system + accessibility pass</strong>
+                  <span>Semantic tokens, 12px type floor, shared outcome buttons, calendar labels, reduced motion.</span>
+                </div>
+              </label>
+              <label class="choice">
+                <input type="radio" name="next-step" value="ia">
+                <div>
+                  <strong>IA / action-first pass</strong>
+                  <span>Today’s Due now module, shared section tabs, mobile roadmap, analytics empty state.</span>
+                </div>
+              </label>
+              <label class="choice">
+                <input type="radio" name="next-step" value="review">
+                <div>
+                  <strong>Review only — stop here</strong>
+                  <span>Keep this artifact as the plan. No code changes; revisit when you are ready.</span>
+                </div>
+              </label>
+            </div>
+            <div class="queue-row">
+              <button class="button" type="submit">Queue this answer</button>
+              <span class="queue-status" id="queue-status" role="status" aria-live="polite" hidden></span>
+            </div>
+          </form>
+        </div>
+        <div>
+          <h3 style="font-size:14px">Open questions</h3>
+          <ul class="open-questions">
+            <li>Is the Study break dev-only, or does <code>pnpm build</code> also lose the CSS module?</li>
+            <li>Should Today show one combined “Due now” number, or three counts for problems, recall, and mistakes?</li>
+            <li>May the mobile roadmap become a list, or must it stay a graph?</li>
+            <li>Do you want to keep 10px labels for density, or enforce a 12px floor?</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <div class="footer-grid">
+        <div>
+          <p><strong>Method.</strong> I ran the app locally, captured 18 routes at desktop and mobile widths, inspected the rendered DOM and source, and checked the build/test tooling. Findings are ordered by user impact, not novelty.</p>
+          <p><strong>Scope.</strong> UI/UX and product coherence. I did not change application code. The code sketches are candidates, not tested patches.</p>
+          <p><strong>Date.</strong> 2026-11-01 · Next.js 16.4.2 · React 19.3.0 · Tailwind v4 · pnpm.</p>
+        </div>
+        <div>
+          <p><strong>Files that drive the findings</strong></p>
+          <div class="file-list">
+            <code>next.config.ts</code>
+            <code>components/nav.tsx</code>
+            <code>app/globals.css</code>
+            <code>components/study/study-library.module.css</code>
+            <code>components/roadmap-graph.tsx</code>
+            <code>components/rate-panel.tsx</code>
+            <code>components/review-session.tsx</code>
+            <code>app/page.tsx</code>
+            <code>app/review/page.tsx</code>
+            <code>components/charts.tsx</code>
+            <code>components/calendar.tsx</code>
+            <code>components/settings-workspace.tsx</code>
+            <code>components/new-entry-button.tsx</code>
+          </div>
+          <p style="margin-top:14px">Screenshots and crops live in <code>.lavish/review-shots/</code>.</p>
+        </div>
+      </div>
+    </footer>
+  </div>
+</main>
+
+<script type="module">
+  const diffOptions = {
+    theme: { dark: "github-dark", light: "github-light" },
+    themeType: "dark",
+    diffStyle: "unified",
+    overflow: "wrap",
+    disableFileHeader: false,
+  };
+
+  const configOld = {
+    name: "next.config.ts",
+    contents: `const nextConfig: NextConfig = {
+  turbopack: {
+    rules: {
+      "*.css": {
+        loaders: ["@tailwindcss/turbopack"],
+        as: "*.css",
+      },
+    },
+  },
+};
+`,
+  };
+
+  const configNew = {
+    name: "next.config.ts",
+    contents: `const nextConfig: NextConfig = {
+  turbopack: {
+    rules: {
+      "*.css": {
+        condition: { not: { path: /\\.module\\.css$/ } },
+        loaders: ["@tailwindcss/turbopack"],
+        as: "*.css",
+      },
+    },
+  },
+};
+`,
+  };
+
+  const navOld = {
+    name: "components/nav.tsx",
+    contents: `      <div className="grid grid-cols-5">
+        {PRIMARY.map((link) => {`,
+  };
+
+  const navNew = {
+    name: "components/nav.tsx",
+    contents: `      <div className="grid grid-cols-6">
+        {PRIMARY.map((link) => {`,
+  };
+
+  try {
+    const { FileDiff } = await import("https://esm.sh/@pierre/diffs@1.2.10?bundle");
+    const renderDiff = (id, oldFile, newFile) => {
+      const element = document.getElementById(id);
+      if (!element) return;
+      const diff = new FileDiff(diffOptions);
+      diff.render({ oldFile, newFile, fileContainer: element });
+    };
+    renderDiff("diff-config", configOld, configNew);
+    renderDiff("diff-nav", navOld, navNew);
+  } catch (error) {
+    console.error(error);
+    for (const id of ["diff-config", "diff-nav"]) {
+      const element = document.getElementById(id);
+      if (element) {
+        element.innerHTML = '<p style="margin:0;padding:14px;color:#8b93a7;font-size:12px">Diff renderer unavailable. Use the fallback note below.</p>';
+      }
+    }
+  }
+</script>
+
+<script>
+  (function () {
+    const form = document.getElementById("next-form");
+    const status = document.getElementById("queue-status");
+    if (!form || !status) return;
+
+    const prompts = {
+      p0: "Fix the P0s now: Study CSS module, six-slot mobile nav, and dark 404/error/loading states. Add screenshot regressions and verify pnpm build.",
+      design: "Do the design-system and accessibility pass: semantic tokens, 12px type floor, shared OutcomeButtons, calendar labels, and reduced motion.",
+      ia: "Do the IA/action-first pass: Today Due now module, shared SectionTabs, mobile roadmap, and analytics empty state.",
+      review: "Review only — stop here. Keep the artifact as the plan; do not change code."
+    };
+
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      const data = new FormData(form);
+      const choice = String(data.get("next-step") || "");
+      if (!choice || !prompts[choice]) return;
+      const prompt = prompts[choice];
+
+      if (window.lavish && typeof window.lavish.queuePrompt === "function") {
+        window.lavish.queuePrompt(prompt, {
+          tag: "choice",
+          text: "Next step: " + choice,
+          element: form,
+          data: { question: "next-step", answer: choice }
+        });
+        status.hidden = false;
+        status.textContent = "Queued. Send it from the Conversation panel when you are ready.";
+      } else {
+        status.hidden = false;
+        status.textContent = "Open this artifact in Lavish to queue the answer.";
+      }
+    });
+  })();
+</script>
+</body>
+</html>

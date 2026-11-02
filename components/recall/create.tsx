@@ -63,15 +63,16 @@ export function RecallSelection({ source, scopeSelector, beforeCreate, disabled 
   const [selected, setSelected] = useState<{ text: string; blockId: string | null } | null>(null);
   useEffect(() => {
     const capture = () => {
-      const scope = document.querySelector(scopeSelector), active = document.activeElement;
-      if (!scope || document.querySelector('dialog[data-recall-ui][open]')) return;
-      if (active instanceof HTMLTextAreaElement && scope.contains(active) && !active.closest('[data-recall-ui]')) {
+      const scopes = [...document.querySelectorAll(scopeSelector)], active = document.activeElement;
+      const contains = (node: Node) => scopes.some(scope => scope.contains(node));
+      if (!scopes.length || document.querySelector('dialog[data-recall-ui][open]')) return;
+      if (active instanceof HTMLTextAreaElement && contains(active) && !active.closest('[data-recall-ui]')) {
         const text = active.value.slice(active.selectionStart, active.selectionEnd).trim();
         if (text) setSelected({ text, blockId: active.closest<HTMLElement>('[data-journal-block-id]')?.dataset.journalBlockId ?? null });
         return;
       }
       const selection = window.getSelection();
-      if (!selection || selection.isCollapsed || !selection.anchorNode || !selection.focusNode || !scope.contains(selection.anchorNode) || !scope.contains(selection.focusNode)) return;
+      if (!selection || selection.isCollapsed || !selection.anchorNode || !selection.focusNode || !contains(selection.anchorNode) || !contains(selection.focusNode)) return;
       const anchor = selection.anchorNode.nodeType === Node.ELEMENT_NODE ? selection.anchorNode as Element : selection.anchorNode.parentElement;
       if (anchor?.closest('[data-recall-ui]')) return;
       const text = selection.toString().trim();
@@ -91,7 +92,7 @@ export function RecallSourceFocus({ scopeSelector }: { scopeSelector: string }) 
     if (!id) return;
     let timer: ReturnType<typeof setTimeout>, tries = 0;
     const find = () => {
-      const node = document.querySelector(scopeSelector)?.querySelector<HTMLElement>(`[data-journal-block-id="${CSS.escape(id)}"]`);
+      const node = [...document.querySelectorAll(scopeSelector)].map(scope => scope.querySelector<HTMLElement>(`[data-journal-block-id="${CSS.escape(id)}"]`)).find(Boolean);
       if (!node || node.closest('[inert]')) { if (tries++ < 100) timer = setTimeout(find, 100); return; }
       node.scrollIntoView({ block: 'center' }); node.focus({ preventScroll: true });
       node.animate([{ outline: '2px solid #8b7cf7' }, { outline: '2px solid transparent' }], { duration: 1800 });
