@@ -5,6 +5,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import { youtubeId, youtubePlaylistId } from '@/lib/study';
 import { videoTime, type StudyVideoMoment, type StudyVideoMarker } from '@/lib/study-notebook';
 import s from './video-workspace.module.css';
+import { SourceControls } from './source-focus';
 interface YouTubePlayer extends VideoPlaybackPlayer { getDuration: () => number; getPlaybackRate: () => number; setPlaybackRate: (rate: number) => void; getAvailablePlaybackRates: () => number[]; getCurrentTime: () => number; getVideoData: () => { video_id: string }; seekTo: (seconds: number, allowSeekAhead: boolean) => void; cueVideoById: (options: { videoId: string; startSeconds: number }) => void; destroy: () => void }
 interface YouTubeApi { Player: new (element: HTMLElement, config: { videoId?: string; playerVars: Record<string, string | number>; events: { onReady: () => void; onStateChange: () => void; onAutoplayBlocked: () => void; onError: (event: { data: number }) => void } }) => YouTubePlayer }
 declare global { interface Window { YT?: YouTubeApi; onYouTubeIframeAPIReady?: () => void } }
@@ -75,6 +76,7 @@ export const StudyVideo = forwardRef<StudyVideoHandle, { unitId?: string; autoPl
     <div ref={host} style={fitHeight && fitWidth !== null ? { maxWidth: fitWidth, alignSelf: 'center', flexShrink: 0 } : undefined} className="aspect-video w-full overflow-hidden rounded-xl border border-panel-border bg-black [&_iframe]:h-full [&_iframe]:w-full" />
     {blocked && <button type="button" className="rounded-lg bg-accent px-3 py-2 text-xs text-white" onClick={() => { setBlocked(false); playback.current?.retry(); }}>Play from saved timestamp</button>}
     {error && <p role="alert" className="text-xs text-rose-300">{error}</p>}
+    <SourceControls className={s.chrome}>
     {workspace && <div className={s.transport}>
       <button aria-label="Back 10 seconds" disabled={!moment} onClick={() => seek((readMoment()?.seconds ?? 0) - 10)}><SkipIcon /></button><button aria-label="Forward 10 seconds" disabled={!moment} onClick={() => seek((readMoment()?.seconds ?? 0) + 10)}><SkipIcon forward /></button>
       <span className={s.time}>{videoTime(moment?.seconds ?? seconds)}{moment?.duration ? ` / ${videoTime(moment.duration)}` : ''}</span>
@@ -89,5 +91,6 @@ export const StudyVideo = forwardRef<StudyVideoHandle, { unitId?: string; autoPl
       {workspace && <span className={s.hint}>Saved items are stamped with the time you are at.</span>}
     </div>
     {workspace ? <a href={url} target="_blank" rel="noreferrer" className={s.external}>Open on YouTube ↗</a> : <p className="text-xs leading-relaxed text-muted">Add individual videos as lessons for chapter-specific notes and playback positions.</p>}
+    </SourceControls>
   </div></div>;
 });

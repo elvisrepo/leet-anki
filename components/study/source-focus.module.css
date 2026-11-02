@@ -1,0 +1,8 @@
+.region { position:relative; display:flex; flex-direction:column; width:100%; height:100%; min-width:0; min-height:0; }
+.hotspot { position:absolute; inset:0 0 auto; height:10px; z-index:35; }
+.restore { position:absolute; top:6px; right:8px; z-index:36; padding:4px 8px; border:1px solid #34394c; border-radius:7px; background:#11141ee6; color:#c4bbff; font-size:10px; cursor:pointer; }
+.restore:hover, .restore:focus-visible { background:#25213e; outline:1px solid #a79bfb; }
+.bottom { top:auto; bottom:8px; }
+.toggle { min-height:32px; padding:0 11px; border:1px solid #2a2e3d; border-radius:8px; background:#151822; color:#a79bfb; font-size:12px; cursor:pointer; white-space:nowrap; }
+.toggle[aria-pressed=true] { background:#242056; border-color:#4b43a8; }
+.region [data-source-controls][hidden] { display:none !important; }

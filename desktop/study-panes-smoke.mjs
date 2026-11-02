@@ -38,6 +38,25 @@ export async function studyPanesSmoke({ contents, shell, fixture, js, wait, clic
   await click(`${block(fixture.text)} button[aria-label^="Finish editing"]`);
   await wait(`document.querySelector('${block(fixture.text)}').dataset.blockMode === 'preview'`);
   await writeFile('/tmp/leetanki-study-panes.png', (await contents.capturePage()).toPNG());
+  if (fixture.focus) {
+    await js("window.__focusPdf = document.querySelector('[data-study-companion-source] embedpdf-container'); const button = Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Focus view'); button.focus(); button.click()");
+    await wait("document.querySelector('[data-source-region=source]').dataset.sourceFocused === 'true' && [...document.querySelectorAll('[aria-label=\"Study source\"] [data-source-controls]')].every(node => getComputedStyle(node).display === 'none')");
+    if (!await js("window.__videoFixture.instances === 1 && document.querySelector('[data-study-companion-source] embedpdf-container') === window.__focusPdf && document.querySelector('[data-study-block-pane]').contains(window.__studyPaneCanvas)")) throw new Error('Focus mode must preserve all mounted readers and the drawing.');
+    await wait("(() => { const root = document.querySelector('[aria-label=\"Video player and capture controls\"]'), video = root?.querySelector('.aspect-video'); if (!root || !video) return false; const s = getComputedStyle(root), width = root.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight), height = root.clientHeight-parseFloat(s.paddingTop)-parseFloat(s.paddingBottom); return Math.abs(video.getBoundingClientRect().width-Math.min(width,height*16/9))<5; })()");
+    await writeFile('/tmp/leetanki-study-focus.png', (await contents.capturePage()).toPNG());
+    const edge = await js("(() => { const r = document.querySelector('[data-source-region=source]').getBoundingClientRect(); return { x: Math.round(r.left+20), y: Math.round(r.top+3) }; })()");
+    await contents.sendInputEvent({ type: 'mouseMove', ...edge });
+    await wait("getComputedStyle(document.querySelector('[aria-label=\"Study source\"] > [data-source-region] > [data-source-controls]')).display !== 'none'");
+    const outside = await js("(() => { const r = document.querySelector('[aria-label=\"Study block notes\"]').getBoundingClientRect(); return { x: Math.round(r.left+30), y: Math.round(r.top+30) }; })()");
+    await contents.sendInputEvent({ type: 'mouseMove', ...outside });
+    await wait("getComputedStyle(document.querySelector('[aria-label=\"Study source\"] > [data-source-region] > [data-source-controls]')).display === 'none'");
+    await js("document.querySelector('[aria-label=\"Show companion material controls\"]').focus()");
+    await wait("getComputedStyle(document.querySelector('[aria-label=\"Companion material\"] > [data-source-controls]')).display !== 'none'");
+    await js("const button = Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Show controls' && button.hasAttribute('aria-pressed')); button.focus(); button.click()");
+    await wait("!document.querySelector('[data-source-region=source]').hasAttribute('data-source-focused') && [...document.querySelectorAll('[aria-label=\"Study source\"] [data-source-controls]')].every(node => getComputedStyle(node).display !== 'none')");
+    await js("const button = Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Focus view'); button.focus(); button.click()");
+  }
+
   await click('[aria-label="Close block pane"]');
   await wait("!document.querySelector('[data-study-block-pane]')");
   if (!await js(`document.querySelector('${block(fixture.drawing)}').contains(window.__studyPaneCanvas)`)) throw new Error('Returning the drawing to the notebook must keep its canvas.');
@@ -49,6 +68,7 @@ export async function studyPanesSmoke({ contents, shell, fixture, js, wait, clic
   await wait("!!document.querySelector('[data-study-block-pane] canvas')");
   await wait("document.querySelector('[aria-label=\"Resize video and companion material\"]')?.getAttribute('aria-valuenow') === '52'");
   await wait("(() => { const visit = root => !!root && [...root.querySelectorAll('*')].some(node => node.tagName === 'IMG' && node.naturalWidth>100 || node.shadowRoot && visit(node.shadowRoot)); return visit(document.querySelector('[data-study-companion-source]')); })()");
+  if (fixture.focus) await wait("document.querySelector('button[aria-pressed=true]')?.textContent === 'Show controls' || [...document.querySelectorAll('button[aria-pressed=true]')].some(button => button.textContent === 'Show controls')");
   shell.setSize(480, 1000); await wait('window.innerWidth <= 480');
   if (!await js('document.documentElement.scrollWidth <= innerWidth+1')) throw new Error('Study panes must fit a narrow viewport.');
   await writeFile('/tmp/leetanki-study-panes-mobile.png', (await contents.capturePage()).toPNG());

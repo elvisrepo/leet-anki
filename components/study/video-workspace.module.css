@@ -26,3 +26,5 @@
 
 .markerLink[class] { display:flex; }
 .source[data-fit-pane=true] { padding:12px; }
+.chrome:not([hidden]) { display:flex; flex-direction:column; gap:14px; }
+.chrome[hidden] { display:none; }
