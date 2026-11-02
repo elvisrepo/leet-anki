@@ -13,24 +13,45 @@ export async function videoWorkspaceSmoke({ shell, appView, origin, fixture }) {
   contents.debugger.attach('1.3');
   await contents.debugger.sendCommand('Page.enable');
   await contents.debugger.sendCommand('Page.addScriptToEvaluateOnNewDocument', { source: `
-    window.__videoFixture = { seconds: 454, videoId: 'dQw4w9WgXcQ', rate: 1, instances: 0 };
+    window.__videoFixture = { seconds: 454, videoId: 'dQw4w9WgXcQ', rate: 1, instances: 0, videos: ['dQw4w9WgXcQ','second12345','third123456'], index: 0, queue: [] };
     window.YT = { Player: class {
-      constructor(element, config) { this.element = element; this.config = config; window.__videoFixture.instances++; element.style.cssText = 'height:100%;display:grid;place-items:center;background:radial-gradient(ellipse at center,#1c2040,#10121f);color:#aeb4c8;font:16px system-ui'; element.textContent = 'Video player · isolated API fixture'; queueMicrotask(() => { config.events.onReady(); config.events.onStateChange(); }); }
+      constructor(element, config) { this.element = element; this.config = config; window.__videoFixture.instances++; if (config.playerVars.list) window.__videoFixture.queue = window.__videoFixture.videos; element.style.cssText = 'height:100%;display:grid;place-items:center;background:radial-gradient(ellipse at center,#1c2040,#10121f);color:#aeb4c8;font:16px system-ui'; element.textContent = 'Video player · isolated API fixture'; if (config.playerVars.list) { for (const [label, action] of [['Fixture native next', () => this.nextVideo()], ['Fixture native previous', () => this.previousVideo()]]) { const button = document.createElement('button'); button.setAttribute('aria-label', label); button.textContent=label; button.onclick=action; element.appendChild(button); } } queueMicrotask(() => { config.events.onReady(); config.events.onStateChange(); }); }
       getCurrentTime() { return window.__videoFixture.seconds; } getDuration() { return 876; }
       getVideoData() { return { video_id: window.__videoFixture.videoId }; }
       seekTo(seconds) { window.__videoFixture.seconds = seconds; this.config.events.onStateChange(); }
-      cueVideoById(value) { window.__videoFixture.videoId = value.videoId; this.seekTo(value.startSeconds); }
+      cueVideoById(value) { window.__videoFixture.queue=[]; window.__videoFixture.videoId = value.videoId; this.seekTo(value.startSeconds); }
       loadVideoById(value) { this.cueVideoById(value); } playVideo() { this.config.events.onStateChange(); }
+      getPlaylist() { return window.__videoFixture.queue; } getPlaylistIndex() { return window.__videoFixture.index; }
+      cuePlaylist(value) { const state = window.__videoFixture; state.queue = state.videos; state.index=value.index; state.videoId=state.queue[state.index]; this.seekTo(value.startSeconds); }
+      loadPlaylist(value) { this.cuePlaylist(value); }
+      nextVideo() { const state=window.__videoFixture; if (state.index < state.queue.length-1) { state.index++; state.videoId=state.queue[state.index]; this.seekTo(0); } }
+      previousVideo() { const state=window.__videoFixture; if (state.index > 0 && state.queue.length) { state.index--; state.videoId=state.queue[state.index]; this.seekTo(0); } }
       getAvailablePlaybackRates() { return [0.5,1,1.5,2]; } getPlaybackRate() { return window.__videoFixture.rate; }
       setPlaybackRate(rate) { window.__videoFixture.rate = rate; } destroy() { this.element.remove(); }
     } };
   ` });
   await contents.loadURL(`${origin}/study/${fixture.video}?unit=${fixture.unit}&t=454&video=dQw4w9WgXcQ`);
   await wait("!!window.__videoFixture && !!document.querySelector('[data-video-workspace]') && !!document.querySelector('[aria-label=\"Forward 10 seconds\"]') && !document.querySelector('[aria-label=\"Forward 10 seconds\"]').disabled && document.querySelectorAll('[aria-label=\"Video markers\"] a').length === 2");
+  if (fixture.playlist) {
+    await wait("document.querySelector('[aria-label=\"Playlist navigation\"]')?.textContent.includes('1 / 3')");
+    await click('[aria-label="Next video in playlist"]');
+    await wait("window.__videoFixture.videoId === 'second12345' && document.querySelector('[aria-label=\"Playlist navigation\"]').textContent.includes('2 / 3')");
+    await click('[aria-label="Previous video in playlist"]');
+    await wait("window.__videoFixture.videoId === 'dQw4w9WgXcQ' && window.__videoFixture.queue.length === 3");
+    await click('[aria-label="Fixture native next"]');
+    await wait("window.__videoFixture.videoId === 'second12345'");
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    await contents.loadURL(`${origin}/study/${fixture.video}?unit=${fixture.unit}`);
+    await wait("window.__videoFixture.videoId === 'second12345' && window.__videoFixture.queue.length === 3 && !document.querySelector('[aria-label=\"Previous video in playlist\"]').disabled");
+    await click('[aria-label="Fixture native previous"]');
+    await wait("window.__videoFixture.videoId === 'dQw4w9WgXcQ' && window.__videoFixture.queue.length === 3");
+  }
   if (fixture.panes) {
     const result = await (await import('./study-panes-smoke.mjs')).studyPanesSmoke({ contents, shell, fixture, js, wait, click, appBounds: () => appView.getBounds() });
     contents.debugger.detach(); return result;
   }
+  await click('#pdf-notebook-notes-tab');
+  await wait("!document.querySelector('[aria-label=\"Write a note at this moment\"]')?.disabled");
   await js("Array.from(document.querySelectorAll('[aria-label=\"Video markers\"] a')).find(a => a.textContent.includes('3:12')).click()");
   await wait('window.__videoFixture.seconds === 192 && window.__videoFixture.instances === 1');
   await click('[aria-label="Forward 10 seconds"]'); await wait('window.__videoFixture.seconds === 202');

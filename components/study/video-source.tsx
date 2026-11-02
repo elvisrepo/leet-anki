@@ -6,7 +6,7 @@ import { youtubeId, youtubePlaylistId } from '@/lib/study';
 import { videoTime, type StudyVideoMoment, type StudyVideoMarker } from '@/lib/study-notebook';
 import s from './video-workspace.module.css';
 import { SourceControls } from './source-focus';
-interface YouTubePlayer extends VideoPlaybackPlayer { getDuration: () => number; getPlaybackRate: () => number; setPlaybackRate: (rate: number) => void; getAvailablePlaybackRates: () => number[]; getCurrentTime: () => number; getVideoData: () => { video_id: string }; seekTo: (seconds: number, allowSeekAhead: boolean) => void; cueVideoById: (options: { videoId: string; startSeconds: number }) => void; destroy: () => void }
+interface YouTubePlayer extends VideoPlaybackPlayer { getDuration: () => number; getPlaybackRate: () => number; setPlaybackRate: (rate: number) => void; getAvailablePlaybackRates: () => number[]; getCurrentTime: () => number; getVideoData: () => { video_id: string }; seekTo: (seconds: number, allowSeekAhead: boolean) => void; cueVideoById: (options: { videoId: string; startSeconds: number }) => void; nextVideo: () => void; previousVideo: () => void; destroy: () => void }
 interface YouTubeApi { Player: new (element: HTMLElement, config: { videoId?: string; playerVars: Record<string, string | number>; events: { onReady: () => void; onStateChange: () => void; onAutoplayBlocked: () => void; onError: (event: { data: number }) => void } }) => YouTubePlayer }
 declare global { interface Window { YT?: YouTubeApi; onYouTubeIframeAPIReady?: () => void } }
 let youtubeReady: Promise<void> | null = null;
@@ -21,6 +21,7 @@ export const StudyVideo = forwardRef<StudyVideoHandle, { unitId?: string; autoPl
   const [error, setError] = useState(''), [blocked, setBlocked] = useState(false);
   const [moment, setMoment] = useState<StudyVideoMoment | null>(null), [rates, setRates] = useState([1]), [rate, setRate] = useState(1);
   const controlsRef = useRef<HTMLDivElement>(null);
+  const [playlistPosition, setPlaylistPosition] = useState({ index: -1, total: 0 });
   const [fitWidth, setFitWidth] = useState<number | null>(null);
   useEffect(() => {
     if (!fitHeight || !controlsRef.current || !host.current) return;
@@ -38,18 +39,19 @@ export const StudyVideo = forwardRef<StudyVideoHandle, { unitId?: string; autoPl
     measure(); return () => { cancelAnimationFrame(frame); observer.disconnect(); };
   }, [fitHeight, error, blocked]);
   const readMoment = (): StudyVideoMoment | null => {
-    try { if (!ready.current || !player.current) return null; const seconds = Math.floor(player.current.getCurrentTime()), videoId = player.current.getVideoData().video_id, duration = player.current.getDuration(); return Number.isFinite(seconds) && seconds >= 0 && /^[A-Za-z0-9_-]{11}$/.test(videoId) ? { seconds, videoId, duration: Number.isFinite(duration) ? Math.max(0, duration) : 0 } : null; } catch { return null; }
+    try { if (!ready.current || !player.current) return null; const videos = player.current.getPlaylist?.() ?? [], playlistIndex = player.current.getPlaylistIndex?.() ?? -1; setPlaylistPosition(before => before.index === playlistIndex && before.total === videos.length ? before : { index: playlistIndex, total: videos.length }); const seconds = Math.floor(player.current.getCurrentTime()), videoId = player.current.getVideoData().video_id, duration = player.current.getDuration(); return Number.isFinite(seconds) && seconds >= 0 && /^[A-Za-z0-9_-]{11}$/.test(videoId) ? { seconds, videoId, duration: Number.isFinite(duration) ? Math.max(0, duration) : 0 } : null; } catch { return null; }
   };
   useImperativeHandle(ref, () => ({ moment: readMoment }));
   const playback = useRef<ReturnType<typeof createVideoPlayback> | null>(null);
   useEffect(() => {
-    const controller = createVideoPlayback({ seconds, videoId: preferredVideo, play: autoPlay }); playback.current = controller;
+    const playlist = youtubePlaylistId(url), videoId = youtubeId(url);
+    const rawIndex = Number(new URL(url).searchParams.get('index')), index = Number.isInteger(rawIndex) && rawIndex > 0 ? rawIndex - 1 : 0;
+    const controller = createVideoPlayback({ seconds, videoId: preferredVideo || videoId || undefined, play: autoPlay }, playlist ? { list: playlist, index } : undefined); playback.current = controller;
     let stopped = false, timer: ReturnType<typeof setInterval> | undefined, positionTick = 0;
     void loadYouTube().then(() => {
       if (stopped || !host.current) return;
       const element = document.createElement('div'); host.current.replaceChildren(element);
-      const videoId = youtubeId(url), playlist = youtubePlaylistId(url);
-      const current = new window.YT!.Player(element, { ...(videoId ? { videoId } : {}), playerVars: { origin: location.origin, ...(playlist ? { listType: 'playlist', list: playlist } : {}), start: Math.floor(seconds), rel: 0 }, events: { onReady: () => { if (stopped) return; ready.current = true; controller.ready(current); setRates(current.getAvailablePlaybackRates?.() || [1]); timer = setInterval(() => { const value = readMoment(); if (value) { setMoment(value); latest.current.onMoment?.(value); setRate(current.getPlaybackRate()); if (++positionTick % 5 === 0) latest.current.onPosition(value.seconds, value.videoId); } }, 1000); }, onError: event => { if (!stopped) setError(`YouTube could not play this video (error ${event.data}). You can open it on YouTube below.`); }, onAutoplayBlocked: () => { if (!stopped) setBlocked(true); }, onStateChange: () => { if (stopped) return; try { const value = readMoment(); if (value) { setMoment(value); latest.current.onMoment?.(value); latest.current.onPosition(value.seconds, value.videoId); } } catch {} } } }); player.current = current;
+      const current = new window.YT!.Player(element, { ...(videoId ? { videoId } : {}), playerVars: { origin: location.origin, ...(playlist ? { listType: 'playlist', list: playlist, index } : {}), start: Math.floor(seconds), rel: 0 }, events: { onReady: () => { if (stopped) return; ready.current = true; controller.ready(current); setRates(current.getAvailablePlaybackRates?.() || [1]); timer = setInterval(() => { if (!controller.sync()) return; const value = readMoment(); if (value) { setMoment(value); latest.current.onMoment?.(value); setRate(current.getPlaybackRate()); if (++positionTick % 5 === 0) latest.current.onPosition(value.seconds, value.videoId); } }, 1000); }, onError: event => { if (!stopped) setError(`YouTube could not play this video (error ${event.data}). You can open it on YouTube below.`); }, onAutoplayBlocked: () => { if (!stopped) setBlocked(true); }, onStateChange: () => { if (stopped || !controller.sync()) return; try { const value = readMoment(); if (value) { setMoment(value); latest.current.onMoment?.(value); latest.current.onPosition(value.seconds, value.videoId); } } catch {} } } }); player.current = current;
     }).catch((failure) => { if (!stopped) setError(String(failure)); });
     return () => { stopped = true; controller.dispose(); ready.current = false; if (timer) clearInterval(timer); try { if (player.current) latest.current.onPosition(Math.floor(player.current.getCurrentTime()), player.current.getVideoData().video_id); player.current?.destroy(); } catch {} player.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -67,6 +69,7 @@ export const StudyVideo = forwardRef<StudyVideoHandle, { unitId?: string; autoPl
   const stamp = () => { const value = readMoment(); if (!value) throw new Error('Wait for the video to load, then try again.'); return { studyUnitId: unitId!, seconds: value.seconds, videoId: value.videoId }; };
   const seek = (seconds: number) => { const value = readMoment(); if (!value) return; playback.current?.request({ seconds: Math.max(0, Math.min(value.duration || seconds, seconds)), videoId: value.videoId, play: true }); };
   const note = () => { const value = readMoment(); if (value) latest.current.onCitation(value.seconds, value.videoId); };
+  const moveInPlaylist = (direction: 'previous' | 'next') => { if (!ready.current || !player.current) return; const value = readMoment(); if (value) latest.current.onPosition(value.seconds, value.videoId); setError(''); setBlocked(false); if (direction === 'next') player.current.nextVideo(); else player.current.previousVideo(); };
   const activeMarkers = markers.filter(marker => moment && (!marker.videoId || marker.videoId === moment.videoId));
   return <div data-fit-pane={fitHeight ? 'true' : undefined} ref={controlsRef} className={workspace ? s.source : 'space-y-3'} tabIndex={workspace ? 0 : undefined} aria-label="Video player and capture controls" onKeyDown={event => {
     if (!workspace || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.repeat || event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.matches('input,textarea,select,button'))) return;
@@ -77,6 +80,7 @@ export const StudyVideo = forwardRef<StudyVideoHandle, { unitId?: string; autoPl
     {blocked && <button type="button" className="rounded-lg bg-accent px-3 py-2 text-xs text-white" onClick={() => { setBlocked(false); playback.current?.retry(); }}>Play from saved timestamp</button>}
     {error && <p role="alert" className="text-xs text-rose-300">{error}</p>}
     <SourceControls className={s.chrome}>
+    {youtubePlaylistId(url) && <div className={s.playlist} aria-label="Playlist navigation"><button type="button" aria-label="Previous video in playlist" disabled={playlistPosition.index <= 0} onClick={() => moveInPlaylist('previous')}>‹ Previous video</button><span>{playlistPosition.total ? `${playlistPosition.index + 1} / ${playlistPosition.total}` : 'Loading playlist…'}</span><button type="button" aria-label="Next video in playlist" disabled={playlistPosition.index < 0 || playlistPosition.index >= playlistPosition.total - 1} onClick={() => moveInPlaylist('next')}>Next video ›</button></div>}
     {workspace && <div className={s.transport}>
       <button aria-label="Back 10 seconds" disabled={!moment} onClick={() => seek((readMoment()?.seconds ?? 0) - 10)}><SkipIcon /></button><button aria-label="Forward 10 seconds" disabled={!moment} onClick={() => seek((readMoment()?.seconds ?? 0) + 10)}><SkipIcon forward /></button>
       <span className={s.time}>{videoTime(moment?.seconds ?? seconds)}{moment?.duration ? ` / ${videoTime(moment.duration)}` : ''}</span>

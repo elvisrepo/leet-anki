@@ -14,6 +14,7 @@ describe('Study resources and references', () => {
     expect(youtubeId('https://youtu.be/dQw4w9WgXcQ?t=3')).toBe('dQw4w9WgXcQ');
     expect(youtubeId('https://example.com/watch?v=dQw4w9WgXcQ')).toBeNull();
     expect(youtubePlaylistId('https://www.youtube.com/playlist?list=PL1234567890')).toBe('PL1234567890');
+    expect(youtubePlaylistId('https://youtu.be/dQw4w9WgXcQ?list=PL1234567890')).toBe('PL1234567890');
     expect(safeSourceUrl('javascript:alert(1)')).toBeNull(); expect(safeSourceUrl('https://user:password@example.com')).toBeNull();
   });
   it('orders chapters and nested course modules and exposes invalid cycles', () => {

@@ -17,7 +17,7 @@ export function youtubeId(value: string): string | null {
   try { const url = new URL(value); const host = url.hostname.replace(/^www\./, ''); const id = host === 'youtu.be' ? url.pathname.split('/')[1] : ['youtube.com', 'm.youtube.com'].includes(host) ? url.searchParams.get('v') ?? (/^\/(embed|shorts)\//.test(url.pathname) ? url.pathname.split('/')[2] : null) : null; return id && /^[\w-]{11}$/.test(id) ? id : null; } catch { return null; }
 }
 export function youtubePlaylistId(value: string): string | null {
-  try { const url = new URL(value); return /(^|\.)youtube\.com$/.test(url.hostname) && /^[\w-]{10,100}$/.test(url.searchParams.get('list') ?? '') ? url.searchParams.get('list') : null; } catch { return null; }
+  try { const url = new URL(value); return (/(^|\.)youtube\.com$/.test(url.hostname) || url.hostname === 'youtu.be') && /^[\w-]{10,100}$/.test(url.searchParams.get('list') ?? '') ? url.searchParams.get('list') : null; } catch { return null; }
 }
 export function studyHref(resourceId: string, unitId: string, anchor: { page?: number; seconds?: number; annotation?: string } = {}): string {
   const params = new URLSearchParams({ unit: unitId });

@@ -37,3 +37,36 @@ describe('YouTube timestamp navigation', () => {
     controller.dispose(); controller.request({ seconds: 99, play: true }); expect(api.seekTo).not.toHaveBeenCalled();
   });
 });
+
+describe('YouTube playlist preservation', () => {
+  const ids = ['first123456', 'second12345', 'third123456'];
+  function playlistPlayer(initial = 1) {
+    let index = initial;
+    const api = { ...player(ids[index]), getVideoData: () => ({ video_id: ids[index] }), getPlaylist: () => ids, getPlaylistIndex: () => index,
+      cuePlaylist: vi.fn((value: { index: number }) => { index = value.index; }), loadPlaylist: vi.fn((value: { index: number }) => { index = value.index; }) };
+    return api;
+  }
+  it('restores a saved middle video without dropping the playlist or autoplaying', () => {
+    const api = playlistPlayer(), controller = createVideoPlayback({ seconds: 42, videoId: ids[1], play: false }, { list: 'PL_example_playlist' });
+    controller.ready(api);
+    expect(api.cuePlaylist).toHaveBeenCalledExactlyOnceWith({ listType: 'playlist', list: 'PL_example_playlist', index: 1, startSeconds: 42 });
+    expect(api.cueVideoById).not.toHaveBeenCalled(); expect(api.playVideo).not.toHaveBeenCalled();
+    controller.sync(); expect(api.cuePlaylist).toHaveBeenCalledTimes(1);
+  });
+  it('seeks a citation in another playlist video and leaves the queue available for previous/next', () => {
+    const api = playlistPlayer(), controller = createVideoPlayback({ seconds: 0, videoId: ids[1], play: false }, { list: 'PL_example_playlist' }); controller.ready(api);
+    controller.request({ seconds: 98, videoId: ids[2], play: true });
+    expect(api.loadPlaylist).toHaveBeenCalledExactlyOnceWith({ listType: 'playlist', list: 'PL_example_playlist', index: 2, startSeconds: 98 });
+    expect(api.loadVideoById).not.toHaveBeenCalled();
+    controller.request({ seconds: 102, videoId: ids[2], play: true });
+    expect(api.seekTo).toHaveBeenLastCalledWith(102, true); expect(api.loadPlaylist).toHaveBeenCalledTimes(1);
+  });
+  it('waits for asynchronous playlist metadata, then resumes the saved video just once', () => {
+    const api = playlistPlayer(0), getPlaylist = vi.spyOn(api, 'getPlaylist').mockReturnValue([]);
+    const controller = createVideoPlayback({ seconds: 72, videoId: ids[2], play: false }, { list: 'PL_example_playlist', index: 0 }); controller.ready(api);
+    expect(controller.sync()).toBe(false); expect(api.cuePlaylist).toHaveBeenCalledTimes(1); expect(api.cueVideoById).not.toHaveBeenCalled();
+    getPlaylist.mockReturnValue(ids); expect(controller.sync()).toBe(true);
+    expect(api.cuePlaylist).toHaveBeenLastCalledWith({ listType: 'playlist', list: 'PL_example_playlist', index: 2, startSeconds: 72 });
+    controller.sync(); expect(api.cuePlaylist).toHaveBeenCalledTimes(2);
+  });
+});

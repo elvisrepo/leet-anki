@@ -28,3 +28,6 @@
 .source[data-fit-pane=true] { padding:12px; }
 .chrome:not([hidden]) { display:flex; flex-direction:column; gap:14px; }
 .chrome[hidden] { display:none; }
+.playlist { display:flex; align-items:center; flex-wrap:wrap; gap:10px; font-size:12px; color:#a3a9be; }
+.playlist button { border:1px solid #2a2e3d; border-radius:7px; padding:5px 9px; color:#c4bbff; cursor:pointer; }
+.playlist button:disabled { opacity:.4; cursor:default; }
