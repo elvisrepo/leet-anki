@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, isNull, isNotNull, sql } from 'drizzle-orm';
 import { db } from './db/client';
-import { journalEntries, knowledgeNotes, knowledgeFolders, knowledgeNotePins, problemSolutionNotes, studyUnits, studyResources } from './db/schema';
+import { journalEntries, knowledgeNotes, knowledgeFolders, knowledgeNotePins, problemSolutionNotes, problems, progress, studyUnits, studyResources } from './db/schema';
 import { linkWikiMarkdown, type KnowledgeDocument } from './knowledge';
 import { flushKnowledgeIndex, getKnowledgeHeaders, knowledgeSnapshot, readKnowledgeSources, wikiSourceIds } from './knowledge-index';
 import type { JournalBlock } from './journal';
@@ -66,4 +66,13 @@ export async function pinWikiReferences(targets?: string[], documentsBeforeRenam
     if (kind === 'solution') await db.update(problemSolutionNotes).set({ blocks }).where(and(eq(problemSolutionNotes.problemId, Number(id)), eq(problemSolutionNotes.blocks, before)));
   }
   await flushKnowledgeIndex();
+}
+
+/** Problem notes use the original progress row in both workspaces. */
+export async function getProblemNote(problemId: number) {
+  if (!Number.isSafeInteger(problemId) || problemId <= 0) return null;
+  const [row] = await db.select({ id: problems.id, title: problems.title, slug: problems.slug, track: problems.track,
+    keyInsight: progress.keyInsight, commonMistake: progress.commonMistake, notes: progress.notes, notesFormat: progress.notesFormat,
+  }).from(problems).leftJoin(progress, eq(progress.problemId, problems.id)).where(eq(problems.id, problemId));
+  return row ?? null;
 }

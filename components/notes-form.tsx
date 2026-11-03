@@ -97,7 +97,7 @@ export function NotesForm({
           className={textareaClass}
         />
       </label>
-      <section data-problem-notes data-notes-format={content.format} aria-label={`${labels.notes} content`}>
+      <section data-journal-block-id="notes" data-problem-notes data-notes-format={content.format} aria-label={`${labels.notes} content`}>
         <div className="mb-1 flex items-center justify-between gap-3"><span className="text-xs font-medium text-muted">{labels.notes}</span>{content.format === 'plain' && <button type="button" className="text-xs text-accent" onClick={()=>setContent({notes:plainToMarkdown(notes),format:'markdown'})}>Use rich text</button>}</div>
         {content.format === 'markdown' ? <RichText label={labels.notes} value={notes} onChange={setNotes} initialMode="preview" recallTools /> : <textarea rows={4} aria-label={labels.notes} value={notes} onChange={event=>setNotes(event.target.value)} placeholder={labels.notesPlaceholder} className={textareaClass} />}
       </section>

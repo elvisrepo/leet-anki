@@ -36,7 +36,7 @@ export async function readKnowledgeSources(tx: Transaction | typeof db, ids: str
           { id: 'notes', title: 'Notes', text: row.format === 'markdown' ? row.notes || '' : plainToMarkdown(row.notes || '') }])
           .filter(block => block.text.trim()).map(block => ({ ...block, type: 'text' as const })),
       ];
-      return create(`problem-note:${row.id}`, 'problem-note', `${row.title} · Problem notes`, `/problems/${row.slug}#problem-notes`, blocks, row.updatedAt.toISOString(), '', row.tags);
+      return create(`problem-note:${row.id}`, 'problem-note', `${row.title} · Problem notes`, `/notes/problem/${row.id}`, blocks, row.updatedAt.toISOString(), '', row.tags);
     }),
     ...entries.map((row) => create(`problem:${row.id}`, 'problem', row.title, `/problems/${row.slug}`, [], '', '', row.tags, row.description ?? '')),
     ...units.map((row) => create(`study:${row.id}`, 'study', `${row.resourceTitle} · ${row.title}`, `/study/${row.resourceId}?unit=${row.id}${row.topicId ? '&notes=material' : ''}`, row.blocks, row.updatedAt.toISOString(), '', row.tags, [blockSearchText(row.blocks), row.topic].filter(Boolean).join('\n'))),
@@ -55,12 +55,12 @@ export async function flushKnowledgeIndex(): Promise<void> {
   while (remaining) remaining = await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(734201, 1)`);
     const [versionState] = await tx.select().from(state).where(eq(state.id, 1));
-    if (versionState && versionState.searchLocationsVersion < 2) {
+    if (versionState && versionState.searchLocationsVersion < 3) {
       await tx.execute(sql`insert into knowledge_index_dirty (document_id, generation) select id, 1 from knowledge_document_index where not deleted on conflict (document_id) do update set generation = knowledge_index_dirty.generation + 1`);
       // Backfill in the reader that understands problem notes. An older running
       // app can consume migration-enqueued IDs without knowing their source.
       await tx.execute(sql`insert into knowledge_index_dirty (document_id, generation) select 'problem-note:' || problem_id, 1 from progress on conflict (document_id) do update set generation = knowledge_index_dirty.generation + 1`);
-      await tx.update(state).set({ searchLocationsVersion: 2 }).where(eq(state.id, 1));
+      await tx.update(state).set({ searchLocationsVersion: 3 }).where(eq(state.id, 1));
     }
     const queue = await tx.select().from(dirty).limit(500);
     if (!queue.length) return false;

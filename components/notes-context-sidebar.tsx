@@ -9,14 +9,15 @@ import { useNoteDocument } from './note-document-context';
 import { documentLinks, type KnowledgeDocument } from '@/lib/knowledge';
 import { graphDocuments, knowledgeEdges } from '@/lib/knowledge-graph';
 import { noteOutline, relatedDocuments, type NoteHeading } from '@/lib/notes-context';
+import type { JournalBlock } from '@/lib/journal';
 import { cn } from '@/lib/cn';
 
 const Graph = dynamic(() => import('./knowledge-graph'), { ssr: false, loading: () => <p className="text-xs text-muted">Loading graph…</p> });
 export const NOTES_CONTEXT_TABS = ['connections', 'graph', 'outline', 'properties', 'related'] as const;
 export type NotesContextTab = (typeof NOTES_CONTEXT_TABS)[number];
 
-export function NotesContextSidebar({ documents, candidates, focusId, open, desktop, tab, onTab, onClose }: {
-  documents: KnowledgeDocument[]; candidates: KnowledgeDocument[]; focusId?: string;
+export function NotesContextSidebar({ documents, candidates, focusId, sourceBlocks, open, desktop, tab, onTab, onClose }: {
+  documents: KnowledgeDocument[]; candidates: KnowledgeDocument[]; focusId?: string; sourceBlocks?: JournalBlock[];
   open: boolean; desktop: boolean; tab: NotesContextTab; onTab: (tab: NotesContextTab) => void; onClose: () => void;
 }) {
   const editor = useNoteDocument();
@@ -34,7 +35,7 @@ export function NotesContextSidebar({ documents, candidates, focusId, open, desk
     };
   }, [documents, editor, focusId]);
   const liveDocuments = useMemo(() => current ? [...documents.filter((doc) => doc.id !== current.id), current] : documents, [documents, current]);
-  const headings = useMemo(() => noteOutline(editor?.note.blocks ?? []), [editor?.note.blocks]);
+  const headings = useMemo(() => noteOutline(editor?.note.blocks ?? sourceBlocks ?? []), [editor?.note.blocks, sourceBlocks]);
   const related = useMemo(() => current ? relatedDocuments(current, liveDocuments) : [], [current, liveDocuments]);
   const graph = useMemo(() => graphDocuments(liveDocuments, candidates, { showAllProblems, hideIsolated, focusId: scope === 'local' ? focusId : undefined }), [liveDocuments, candidates, showAllProblems, hideIsolated, scope, focusId]);
   const links = knowledgeEdges(graph);

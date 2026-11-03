@@ -9,10 +9,11 @@ import type { KnowledgeDelta } from '@/lib/knowledge-index-model';
 import { useKnowledgeSearch } from './use-knowledge-search';
 import { NotesContextSidebar } from './notes-context-sidebar';
 import { useNotesSidebar } from './use-notes-sidebar';
+import type { JournalBlock } from '@/lib/journal';
 import { cn } from '@/lib/cn';
 
-export function NotesWorkspace({ initialSnapshot, folders, initialPinnedIds = [], currentId, graph: initialGraph, focus, createTitle, initialTag = '', children }: {
-  initialSnapshot: KnowledgeDelta; folders: string[]; initialPinnedIds?: string[]; currentId?: string; graph: boolean; focus?: string; createTitle?: string; initialTag?: string; children: React.ReactNode;
+export function NotesWorkspace({ initialSnapshot, folders, initialPinnedIds = [], currentId, contextBlocks, graph: initialGraph, focus, createTitle, initialTag = '', children }: {
+  initialSnapshot: KnowledgeDelta; folders: string[]; initialPinnedIds?: string[]; currentId?: string; contextBlocks?: JournalBlock[]; graph: boolean; focus?: string; createTitle?: string; initialTag?: string; children: React.ReactNode;
 }) {
   const router = useRouter();
   const knowledge = useKnowledge(initialSnapshot);
@@ -80,7 +81,7 @@ export function NotesWorkspace({ initialSnapshot, folders, initialPinnedIds = []
         {currentId ? children : <NotesHome documents={query.trim() || kind !== 'all' || folder !== null || tag ? filtered : documents.filter((doc) => doc.kind === 'note' || doc.kind === 'problem-note')} pinnedIds={pinnedIds} filtered={Boolean(query.trim() || kind !== 'all' || folder !== null || tag)} pending={pending} loading={search.loading} createTitle={createTitle} onCreate={newNote} onPin={pin} />}
       </section>
       {sidebar.desktop && sidebar.open && <div role="separator" aria-label="Resize note sidebar" aria-orientation="vertical" aria-valuemin={280} aria-valuemax={520} aria-valuenow={sidebar.width} tabIndex={0} {...sidebar.separator} className="min-h-0 cursor-col-resize touch-none self-stretch rounded-full bg-panel-border/40 outline-none hover:bg-accent/30 focus:bg-accent/40" />}
-      <NotesContextSidebar documents={documents} candidates={filtered} focusId={currentId || focus} open={sidebar.open} desktop={sidebar.desktop} tab={sidebar.tab} onTab={sidebar.setTab} onClose={closeSidebar} />
+      <NotesContextSidebar sourceBlocks={contextBlocks} documents={documents} candidates={filtered} focusId={currentId || focus} open={sidebar.open} desktop={sidebar.desktop} tab={sidebar.tab} onTab={sidebar.setTab} onClose={closeSidebar} />
     </div>
   </div>;
 }
