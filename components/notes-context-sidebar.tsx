@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { Editor } from '@tiptap/core';
-import dynamic from 'next/dynamic';
+import { NotesGraphPanel } from './notes-graph-panel';
 import { DocumentConnections } from './document-connections';
 import { useNoteDocument } from './note-document-context';
 import { documentLinks, type KnowledgeDocument } from '@/lib/knowledge';
@@ -12,7 +12,6 @@ import { noteOutline, relatedDocuments, type NoteHeading } from '@/lib/notes-con
 import type { JournalBlock } from '@/lib/journal';
 import { cn } from '@/lib/cn';
 
-const Graph = dynamic(() => import('./knowledge-graph'), { ssr: false, loading: () => <p className="text-xs text-muted">Loading graph…</p> });
 export const NOTES_CONTEXT_TABS = ['connections', 'graph', 'outline', 'properties', 'related'] as const;
 export type NotesContextTab = (typeof NOTES_CONTEXT_TABS)[number];
 
@@ -24,7 +23,7 @@ export function NotesContextSidebar({ documents, candidates, focusId, sourceBloc
   const dialog = useRef<HTMLDialogElement>(null);
   const [scope, setScope] = useState(focusId ? 'local' : 'global');
   const [showAllProblems, setShowAllProblems] = useState(false);
-  const [hideIsolated, setHideIsolated] = useState(false);
+  const [hideIsolated, setHideIsolated] = useState(!focusId);
   const current = useMemo(() => {
     const saved = documents.find((doc) => doc.id === focusId);
     if (!editor || focusId !== `note:${editor.note.id}`) return saved;
@@ -100,12 +99,10 @@ export function NotesContextSidebar({ documents, candidates, focusId, sourceBloc
     <div className="min-h-0 flex-1 overflow-y-auto p-3">
       <div id={`notes-context-${tab}-panel`} role="tabpanel" aria-labelledby={`notes-context-${tab}-tab`} tabIndex={0} className="min-w-0 outline-none">
         {tab === 'connections' && (current ? <DocumentConnections documentId={current.id} onShowGraph={() => { setScope('local'); onTab('graph'); }} /> : <p className="text-xs text-muted">Open a note to see its incoming and outgoing links.</p>)}
-        {tab === 'graph' && <div className="space-y-3">
+        {tab === 'graph' && <NotesGraphPanel documents={graph} focus={focusId}>
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs"><span className="text-muted">{graph.length} documents · {links.length} {links.length === 1 ? 'link' : 'links'}</span><select aria-label="Graph scope" value={scope} onChange={(event) => setScope(event.target.value)} className="rounded border border-panel-border bg-panel p-1.5"><option value="local" disabled={!focusId}>Local graph</option><option value="global">Global graph</option></select></div>
           <fieldset aria-label="Graph display" className="space-y-2 text-xs text-slate-300"><label className="flex cursor-pointer items-center gap-2"><input type="checkbox" checked={showAllProblems} onChange={(event) => setShowAllProblems(event.target.checked)} className="accent-accent" />Show all problems</label><label className="flex cursor-pointer items-center gap-2"><input type="checkbox" checked={hideIsolated} onChange={(event) => setHideIsolated(event.target.checked)} className="accent-accent" />Hide isolated nodes</label></fieldset>
-          <Graph compact documents={graph} focus={focusId} />
-          <p className="text-[11px] leading-relaxed text-muted">Lines represent direct links and backlinks. Tags filter the graph; they don’t add edges. Explorer filters apply here too.</p>
-        </div>}
+        </NotesGraphPanel>}
         {tab === 'outline' && <nav aria-label="Note outline" className="space-y-1">{headings.map((heading) => <button type="button" key={heading.id} onClick={() => jump(heading)} style={{ paddingLeft: 8 + (heading.level - 1) * 12 }} className="block w-full cursor-pointer break-words rounded py-2 pr-2 text-left text-xs text-slate-300 hover:bg-white/5 hover:text-accent">{heading.text}</button>)}{!headings.length && <p className="text-xs text-muted">{editor ? 'Headings you add to your text blocks will appear here.' : 'Open a note to see its headings.'}</p>}</nav>}
         {tab === 'properties' && (editor ? <div className="space-y-4">
           <p role="status" className="text-[11px] text-muted">{editor.status}</p>
