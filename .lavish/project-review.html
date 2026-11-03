@@ -713,7 +713,7 @@
     <a href="#working">Working</a>
     <a href="#next">Next</a>
   </nav>
-  <span class="topbar-badge">UI/UX review · 2026-11-01</span>
+  <span class="topbar-badge">UI/UX review · 2026-11-02</span>
 </header>
 
 <main id="top">
@@ -886,6 +886,11 @@
               <code>*.css</code> file and renames it with <code>as: "*.css"</code>. That includes <code>*.module.css</code>,
               so the module is treated as plain CSS and the class map is lost. The desktop build uses
               <code>next build --webpack</code> with <code>@tailwindcss/postcss</code>, which is why the packaged app is unaffected.
+            </p>
+            <p>
+              <strong>Re-checked 2026-11-02:</strong> the latest <code>study_panes</code> commits add playlist navigation
+              and a refreshed Study home, but <code>/study</code> still renders <code>class="undefined undefined"</code>.
+              The new UI is present; the CSS-module import is still empty. This finding is current.
             </p>
             <div class="fix">
               <span class="label">Recommended fix</span>
@@ -1739,7 +1744,7 @@
         </div>
         <div class="check pass">
           <span class="check-icon"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span>
-          <div><strong>Screenshots</strong><span>18 routes captured at 1440×900 and 390×844, plus focused crops.</span></div>
+          <div><strong>Screenshots</strong><span>18 routes captured at 1440×900 and 390×844; <code>/study</code> re-checked after the 2026-11-02 study commits.</span></div>
         </div>
         <div class="check warn">
           <span class="check-icon"><svg class="icon" aria-hidden="true"><use href="#i-warn"/></svg></span>
@@ -1820,7 +1825,7 @@
         <div>
           <p><strong>Method.</strong> I ran the app locally, captured 18 routes at desktop and mobile widths, inspected the rendered DOM and source, and checked the build/test tooling. Findings are ordered by user impact, not novelty.</p>
           <p><strong>Scope.</strong> UI/UX and product coherence. I did not change application code. The code sketches are candidates, not tested patches.</p>
-          <p><strong>Date.</strong> 2026-11-01 · Next.js 16.4.2 · React 19.3.0 · Tailwind v4 · pnpm.</p>
+          <p><strong>Date.</strong> 2026-11-02 · Next.js 16.4.2 · React 19.3.0 · Tailwind v4 · pnpm.</p>
         </div>
         <div>
           <p><strong>Files that drive the findings</strong></p>

@@ -5,36 +5,11 @@ import { useRouter } from 'next/navigation';
 import { logAttempt, type LogAttemptResult } from '@/app/actions';
 import type { VideoRecordingSelection } from '@/components/video-recorder';
 import { MistakeCapture } from './mistakes';
-import { cn } from '@/lib/cn';
+import { OutcomeButtons, OUTCOME_META } from './outcome-buttons';
 import type { Outcome } from '@/lib/db/schema';
 import type { DesignReview } from '@/lib/design';
 
-const OUTCOME_META: { outcome: Outcome; label: string; hint: string; className: string }[] = [
-  {
-    outcome: 'independent',
-    label: 'Solved it',
-    hint: 'No hints, from scratch',
-    className: 'bg-emerald-600/90 hover:bg-emerald-600',
-  },
-  {
-    outcome: 'hints',
-    label: 'With hints',
-    hint: 'Needed a nudge',
-    className: 'bg-amber-600/90 hover:bg-amber-600',
-  },
-  {
-    outcome: 'solution',
-    label: 'Saw solution',
-    hint: 'Could not get there',
-    className: 'bg-rose-600/80 hover:bg-rose-600',
-  },
-  {
-    outcome: 'fail',
-    label: 'Failed review',
-    hint: 'Blanked on a repeat',
-    className: 'bg-red-700/80 hover:bg-red-700',
-  },
-];
+
 
 export function RatePanel({
   problemId,
@@ -125,28 +100,7 @@ export function RatePanel({
 
   return (
     <div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {OUTCOME_META.map((meta, index) => (
-          <button
-            key={meta.outcome}
-            type="button"
-            disabled={pending}
-            onClick={() => log(meta.outcome)}
-            className={cn(
-              'cursor-pointer rounded-lg px-3 py-2.5 text-left text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50',
-              meta.className,
-            )}
-          >
-            <span className="block text-sm font-semibold">
-              {meta.label}
-              <span className="ml-1.5 rounded bg-black/20 px-1 text-[10px] font-normal">
-                {index + 1}
-              </span>
-            </span>
-            <span className="block text-[11px] opacity-80">{meta.hint}</span>
-          </button>
-        ))}
-      </div>
+      <OutcomeButtons pending={pending} onRate={log} />
 
       {noteRows ? (
         <textarea

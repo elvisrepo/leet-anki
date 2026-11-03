@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   cumulativeSolvedByDifficulty,
   cumulativeSolvedHistory,
+  solvedChartWindow,
   practiceOutcomeCounts,
   analyticsPracticeProblems,
   mondayOf,
@@ -219,5 +220,31 @@ describe('analytics problem drill-down', () => {
     expect(problems.filter((problem) => problem.bestOutcome === 'independent')).toHaveLength(2);
     expect(problems[0]).toMatchObject({ bestOutcome: 'hints', lastStudyDate: '2026-10-17', loggedAttempts: 2 });
     expect(problems[2]).toMatchObject({ bestOutcome: 'independent', lastStudyDate: null, loggedAttempts: 0 });
+  });
+});
+
+describe('adaptive solved chart window', () => {
+  it('shows recent activity on a daily scale and ignores future solves', () => {
+    const points = solvedChartWindow([
+      { problemId: 1, studyDate: '2026-11-01', difficulty: 'easy' },
+      { problemId: 1, studyDate: '2026-11-02', difficulty: 'easy' },
+      { problemId: 2, studyDate: '2026-11-03', difficulty: 'hard' },
+    ], '2026-11-02');
+    expect(points).toHaveLength(7); expect(points[0].total).toBe(0);
+    expect(points.at(-1)).toMatchObject({ date: '2026-11-02', easy: 1, hard: 0, total: 1 });
+  });
+  it('keeps solves older than the selected range in cumulative totals', () => {
+    const points = solvedChartWindow([
+      { problemId: 1, studyDate: '2026-01-01', difficulty: 'easy' },
+      { problemId: 2, studyDate: '2026-11-01', difficulty: 'medium' },
+    ], '2026-11-02', '7');
+    expect(points[0]).toMatchObject({ date: '2026-10-27', total: 1 });
+    expect(points.at(-1)).toMatchObject({ easy: 1, medium: 1, total: 2 });
+    expect(solvedChartWindow([], '2026-11-02', '30')).toHaveLength(30);
+    expect(solvedChartWindow([], '2026-11-02', '90')).toHaveLength(90);
+  });
+  it('bounds Auto for old histories without dropping earlier solves', () => {
+    const points = solvedChartWindow([{ problemId:1, studyDate:'2020-01-01', difficulty:'hard' }], '2026-11-02');
+    expect(points).toHaveLength(182); expect(points[0].total).toBe(1); expect(points.at(-1)?.total).toBe(1);
   });
 });

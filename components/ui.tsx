@@ -30,7 +30,7 @@ export function Button({
       className={cn(
         'inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
         size === 'sm' ? 'px-2.5 py-1.5 text-xs' : 'px-4 py-2 text-sm',
-        variant === 'primary' && 'bg-accent text-white hover:bg-[#7a6bf0]',
+        variant === 'primary' && 'bg-accent-strong text-white hover:bg-[#5c4dd7]',
         variant === 'secondary' && 'border border-panel-border bg-transparent text-slate-200 hover:border-slate-500',
         variant === 'ghost' && 'text-muted hover:bg-white/5 hover:text-slate-200',
         variant === 'danger' && 'bg-rose-600/90 text-white hover:bg-rose-600',

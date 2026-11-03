@@ -201,3 +201,27 @@ export function analyticsPracticeProblems(progress: AnalyticsProblemProgress[], 
     return { ...row, bestOutcome: row.independentlySolved ? 'independent' as const : log?.best ?? null, lastStudyDate: log?.last ?? null, loggedAttempts: log?.count ?? 0 };
   }).sort((a, b) => (b.lastStudyDate ?? '').localeCompare(a.lastStudyDate ?? '') || a.title.localeCompare(b.title));
 }
+
+/** Daily cumulative totals retain solves before the visible range; Auto avoids months of empty history. */
+export function solvedChartWindow(rows: SolvedHistoryRow[], today: DateStr, range: 'auto' | '7' | '30' | '90' = 'auto'): SolvedPoint[] {
+  const firstSolved = new Map<number, SolvedHistoryRow>();
+  for (const row of rows) {
+    if (row.studyDate > today) continue;
+    const previous = firstSolved.get(row.problemId);
+    if (!previous || row.studyDate < previous.studyDate) firstSolved.set(row.problemId, row);
+  }
+  const solved = [...firstSolved.values()].sort((a,b) => a.studyDate.localeCompare(b.studyDate));
+  const span = solved.length ? Math.round((Date.parse(today)-Date.parse(solved[0].studyDate))/86400000)+2 : 7;
+  const days = range === 'auto' ? Math.max(7, Math.min(182, span)) : Number(range);
+  const from = addDaysStr(today, -(days-1)), points: SolvedPoint[] = [];
+  let cursor=0, easy=0, medium=0, hard=0;
+  for (let day=0; day<days; day++) {
+    const date=addDaysStr(from,day);
+    while (cursor<solved.length && solved[cursor].studyDate<=date) {
+      const difficulty=solved[cursor++].difficulty;
+      if (difficulty==='easy') easy++; else if (difficulty==='medium') medium++; else hard++;
+    }
+    points.push({ date, easy, medium, hard, total:easy+medium+hard });
+  }
+  return points;
+}

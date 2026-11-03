@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { DifficultyBadge, OutcomeBadge } from '@/components/badges';
 import { Button, Card } from '@/components/ui';
 import { logAttempt } from '@/app/actions';
-import { cn } from '@/lib/cn';
+import { OutcomeButtons, OUTCOME_META } from './outcome-buttons';
 import type { Difficulty, Outcome } from '@/lib/db/schema';
 
 export interface ReviewItem {
@@ -23,32 +23,7 @@ export interface ReviewItem {
   successStreak: number;
 }
 
-export const OUTCOME_META: { outcome: Outcome; label: string; hint: string; className: string }[] = [
-  {
-    outcome: 'independent',
-    label: 'Solved it',
-    hint: 'No hints, from scratch',
-    className: 'bg-emerald-600/90 hover:bg-emerald-600',
-  },
-  {
-    outcome: 'hints',
-    label: 'With hints',
-    hint: 'Needed a nudge',
-    className: 'bg-amber-600/90 hover:bg-amber-600',
-  },
-  {
-    outcome: 'solution',
-    label: 'Saw solution',
-    hint: 'Could not get there',
-    className: 'bg-rose-600/80 hover:bg-rose-600',
-  },
-  {
-    outcome: 'fail',
-    label: 'Failed review',
-    hint: 'Blanked on a repeat',
-    className: 'bg-red-700/80 hover:bg-red-700',
-  },
-];
+
 
 interface LoggedResult {
   attemptId: number; problemId: number;
@@ -256,31 +231,7 @@ export function ReviewSession({
           />
           </label>
 
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {OUTCOME_META.map((meta, i) => (
-              <button
-                key={meta.outcome}
-                type="button"
-                disabled={pending}
-                onClick={() => log(meta.outcome)}
-                className={cn(
-                  'cursor-pointer rounded-lg border px-3 py-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50',
-                  ['border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20',
-                   'border-amber-500/30 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20',
-                   'border-rose-500/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20',
-                   'border-red-500/30 bg-red-500/10 text-red-300 hover:bg-red-500/20'][i],
-                )}
-              >
-                <span className="block text-sm font-semibold">
-                  {meta.label}
-                  <span className="ml-1.5 hidden rounded bg-black/20 px-1 text-[10px] font-normal sm:inline">
-                    {i + 1}
-                  </span>
-                </span>
-                <span className="block text-[11px] opacity-80">{meta.hint}</span>
-              </button>
-            ))}
-          </div>
+          <OutcomeButtons pending={pending} onRate={log} />
 
           {error && <p role="alert" className="text-sm text-rose-400">{error}</p>}
           {pending && <p role="status" className="text-xs text-muted">Saving rating…</p>}

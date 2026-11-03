@@ -146,7 +146,7 @@ export function TabBar() {
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       aria-label="Primary"
     >
-      <div className="grid grid-cols-5">
+      <div className="grid grid-cols-6">
         {PRIMARY.map((link) => {
           const active = isActive(pathname, link.href);
           return (

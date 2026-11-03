@@ -11,7 +11,7 @@ function grid(max: number) {
 
 function axisLabels(first: string, last: string) {
   return (
-    <div className="mt-1 flex justify-between text-[10px] text-muted">
+    <div className="mt-1 flex justify-between text-xs text-muted">
       <span>{first}</span>
       <span>{last}</span>
     </div>
@@ -79,13 +79,12 @@ export function SolvedChart({ points }: { points: SolvedPoint[] }) {
 
   return (
     <div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-48 w-full" role="img" aria-label="Cumulative independently solved problems">
+      <p className="mb-1 text-right text-xs text-muted">Scale: 0–{max} problems</p>
+      <svg preserveAspectRatio="none" viewBox={`0 0 ${W} ${H}`} className="h-48 w-full" role="img" aria-label="Cumulative independently solved problems">
         {grid(max).map((g) => (
           <g key={g.y}>
             <line x1={PAD} x2={W - PAD} y1={g.y} y2={g.y} stroke="#232a39" strokeWidth="1" />
-            <text x={W - PAD} y={g.y - 3} textAnchor="end" fill="#8b93a7" fontSize="9">
-              {g.label}
-            </text>
+
           </g>
         ))}
         {layers.map((l) => (
@@ -94,12 +93,10 @@ export function SolvedChart({ points }: { points: SolvedPoint[] }) {
             <path d={l.forward} fill="none" stroke={l.stroke} strokeWidth="1.5" />
           </g>
         ))}
-        <text x={PAD} y={y(max) + 12} fill="#8b93a7" fontSize="10">
-          {max}
-        </text>
+
       </svg>
       {axisLabels(points[0]?.date ?? '', points.at(-1)?.date ?? '')}
-      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] text-muted">
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
         <span className="flex items-center gap-1.5">
           <span className="h-2 w-2 rounded-sm bg-emerald-500" /> Easy
         </span>
@@ -121,7 +118,7 @@ export function ReviewsChart({ weeks }: { weeks: WeekBucket[] }) {
 
   return (
     <div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-48 w-full" role="img" aria-label="Attempts per week">
+      <svg preserveAspectRatio="none" viewBox={`0 0 ${W} ${H}`} className="h-48 w-full" role="img" aria-label="Attempts per week">
         {grid(max).map((g) => (
           <line key={g.y} x1={PAD} x2={W - PAD} y1={g.y} y2={g.y} stroke="#232a39" strokeWidth="1" />
         ))}
@@ -145,7 +142,7 @@ export function ReviewsChart({ weeks }: { weeks: WeekBucket[] }) {
         })}
       </svg>
       {axisLabels(weeks[0]?.label ?? '', weeks.at(-1)?.label ?? '')}
-      <p className="mt-2 text-[10px] text-muted">Last {weeks.length} weeks (hover a bar for the count)</p>
+      <p className="mt-2 text-xs text-muted">Last {weeks.length} weeks (hover a bar for the count)</p>
     </div>
   );
 }
@@ -160,7 +157,7 @@ export function BacklogChart({ points }: { points: BacklogPoint[] }) {
 
   return (
     <div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-48 w-full" role="img" aria-label="Overdue backlog trend">
+      <svg preserveAspectRatio="none" viewBox={`0 0 ${W} ${H}`} className="h-48 w-full" role="img" aria-label="Overdue backlog trend">
         {grid(max).map((g) => (
           <line key={g.y} x1={PAD} x2={W - PAD} y1={g.y} y2={g.y} stroke="#232a39" strokeWidth="1" />
         ))}
@@ -173,7 +170,7 @@ export function BacklogChart({ points }: { points: BacklogPoint[] }) {
         ))}
       </svg>
       {axisLabels(points[0]?.date ?? '', points.at(-1)?.date ?? '')}
-      <p className="mt-2 text-[10px] text-muted">
+      <p className="mt-2 text-xs text-muted">
         Problems past their due date, day by day (hover for exact counts)
       </p>
     </div>

@@ -22,10 +22,10 @@ export function SettingsWorkspace({ study, insights, backups, desktop }: { study
     </header>
     <div className="grid min-w-0 gap-6 lg:grid-cols-[216px_minmax(0,1fr)] lg:gap-10">
       <aside className="min-w-0">
-        <nav aria-label="Settings sections" className="flex gap-1 overflow-x-auto rounded-xl border border-panel-border bg-panel p-1.5 lg:sticky lg:top-6 lg:flex-col lg:gap-1 lg:border-0 lg:bg-transparent lg:p-0">
+        <nav aria-label="Settings sections" className="grid grid-cols-2 gap-1 rounded-xl border border-panel-border bg-panel p-1.5 lg:sticky lg:top-6 lg:flex lg:flex-col lg:gap-1 lg:border-0 lg:bg-transparent lg:p-0">
           {SECTIONS.map((section) => <a key={section.id} href={`#${section.id}`} aria-current={current === section.id ? 'page' : undefined} onClick={(event) => {
             event.preventDefault(); if (window.location.hash !== `#${section.id}`) { window.history.pushState(null, '', `#${section.id}`); window.dispatchEvent(new HashChangeEvent('hashchange')); }
-          }} className={cn('flex min-w-max flex-1 items-center gap-2 rounded-lg px-2.5 py-2.5 text-xs transition-colors outline-none focus-visible:ring-2 focus-visible:ring-accent sm:text-sm lg:flex-none lg:gap-3 lg:px-3.5 lg:py-3', current === section.id ? 'bg-accent/10 text-accent lg:shadow-[inset_2px_0_0_var(--accent)]' : 'text-muted hover:bg-white/[0.035] hover:text-slate-200')}>
+          }} className={cn('flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 py-2.5 text-xs transition-colors outline-none focus-visible:ring-2 focus-visible:ring-accent sm:text-sm lg:flex-none lg:gap-3 lg:px-3.5 lg:py-3', current === section.id ? 'bg-accent/10 text-accent lg:shadow-[inset_2px_0_0_var(--accent)]' : 'text-muted hover:bg-white/[0.035] hover:text-slate-200')}>
             <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">{section.path}</svg>
             <span><span className="block font-medium">{section.title}</span><span className="mt-0.5 hidden text-[11px] text-muted lg:block">{section.subtitle}</span></span>
           </a>)}

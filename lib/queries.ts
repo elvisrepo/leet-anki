@@ -394,6 +394,13 @@ export interface TodayQueue {
   dueCount: number;
 }
 
+/** All problem reviews, matching /review regardless of the selected catalog list. */
+export async function getDueProblemCount(today: DateStr): Promise<number> {
+  const [due] = await db.select({ n: sql<number>`count(*)::int` }).from(progress)
+    .where(sql`${progress.nextReviewDate} <= ${today}::date`);
+  return due.n;
+}
+
 export async function getTodayQueue(
   today: DateStr,
   reviewCap: number,
@@ -444,10 +451,7 @@ export async function getTodayQueue(
     .orderBy(asc(topics.sortOrder), asc(problems.orderInTopic))
     .limit(newTarget);
 
-  const [due] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(progress)
-    .where(sql`${progress.nextReviewDate} <= ${today}::date`);
+  const dueCount = await getDueProblemCount(today);
 
   return {
     reviews: reviewRows.map((r) => ({ ...r, nextReviewDate: r.nextReviewDate ?? null })),
@@ -456,7 +460,7 @@ export async function getTodayQueue(
       nextReviewDate: null,
       successStreak: r.successStreak ?? 0,
     })),
-    dueCount: due.n,
+    dueCount,
   };
 }
 

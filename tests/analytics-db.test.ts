@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 it.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('keeps analytics list/track scopes consistent and includes restored independent progress',async()=>{
   const {db,closeDb}=await import('../lib/db/client');
   const {topics,problems,progress,attempts,problemLists,problemListMemberships}=await import('../lib/db/schema');
-  const {getAnalyticsRows,getAnalyticsProblemProgress,getAnalyticsSolvedRows,getDashboardSummary,getPatternMasteryRows,getTopicSummaries}=await import('../lib/queries');
+  const {getDueProblemCount,getTodayQueue,getAnalyticsRows,getAnalyticsProblemProgress,getAnalyticsSolvedRows,getDashboardSummary,getPatternMasteryRows,getTopicSummaries}=await import('../lib/queries');
   const {cumulativeSolvedHistory}=await import('../lib/analytics');
   const {eq,inArray}=await import('drizzle-orm');
   let topicId:number|undefined; const ownLists:number[]=[];
@@ -15,6 +15,9 @@ it.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('keeps analytics list/track scopes
     await db.insert(problemListMemberships).values(records.slice(0,3).map((r,i)=>({listId:nc,problemId:r.id,position:i+1})).concat([{listId:blind,problemId:records[0].id,position:1}]));
     await db.insert(attempts).values(records.filter(r=>r.title!=='restored').map(r=>({problemId:r.id,outcome:r.title==='hints'?'hints' as const:'independent' as const,studyDate:'2026-10-16',attemptedAt:new Date('2026-10-16T12:00:00Z')})));
     const summary=await getDashboardSummary('2026-10-16','neetcode-150','dsa');
+    expect(summary.dueToday).toBe(3); expect(await getDueProblemCount('2026-10-16')).toBe(5);
+    const reviewQueue = await getTodayQueue('2026-10-16', 1, 0, 'neetcode-150');
+    expect(reviewQueue.reviews).toHaveLength(1); expect(reviewQueue.dueCount).toBe(5);
     expect(summary.totalProblems).toBe(3);expect(summary.solved.total).toBe(2);expect(summary.byStatus).toMatchObject({attempted:1,solved:2,mastered:0});expect(summary.overdue).toBe(0);
     expect(await getAnalyticsRows('neetcode-150','dsa')).toHaveLength(2);
     const details=await getAnalyticsProblemProgress('neetcode-150','dsa'); expect(details).toHaveLength(3); expect(details.filter(row=>row.independentlySolved)).toHaveLength(2); expect(details.some(row=>row.title==='restored')).toBe(true);
