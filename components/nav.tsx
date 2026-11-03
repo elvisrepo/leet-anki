@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { logout } from '@/app/auth-actions';
+import { HistoryControls } from './history-controls';
 import { GlobalSearch } from './global-search';
 import { cn } from '@/lib/cn';
 
@@ -79,6 +80,7 @@ export function Nav({ gateOn }: { gateOn: boolean }) {
   return (
     <header data-app-nav className="border-b border-panel-border bg-[#0e1117]">
       <nav aria-label="Primary" className="flex w-full items-center gap-4 px-4 py-3 text-sm md:px-6">
+        <HistoryControls />
         <Link href="/" className="shrink-0 text-base font-semibold tracking-tight text-white">
           leet<span className="text-accent">anki</span>
         </Link>
