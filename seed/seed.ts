@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import * as schema from '../lib/db/schema';
+import { seedCustomProblems } from '../lib/db/seed-custom-problems';
 import { seedProblemLists } from '../lib/db/seed-problem-lists';
 
 try {
@@ -104,6 +105,7 @@ async function main() {
   }
 
   await seedProblemLists(db);
+  await seedCustomProblems(db);
 
   await db.insert(schema.settings).values({ id: 1 }).onConflictDoNothing();
 

@@ -1,0 +1,18 @@
+{
+  "problems": [
+    {
+      "slug": "ransom-note",
+      "title": "Ransom Note",
+      "difficulty": "easy",
+      "topic": "arrays-hashing",
+      "order": 10,
+      "leetcodeUrl": "https://leetcode.com/problems/ransom-note/",
+      "neetcodeUrl": "",
+      "isPremium": false,
+      "patternTags": ["hash-map", "counting", "string"],
+      "lists": ["neetcode-150"],
+      "description": "<p>Determine whether the characters available in <code>magazine</code> are sufficient to build <code>ransomNote</code>. A character occurrence can be consumed at most once. Return a boolean result.</p><p><strong>Example 1:</strong></p><pre>Input: ransomNote = &quot;a&quot;, magazine = &quot;b&quot;\nOutput: false</pre><p><strong>Example 2:</strong></p><pre>Input: ransomNote = &quot;aa&quot;, magazine = &quot;ab&quot;\nOutput: false</pre><p><strong>Example 3:</strong></p><pre>Input: ransomNote = &quot;aa&quot;, magazine = &quot;aab&quot;\nOutput: true</pre><p><strong>Constraints:</strong></p><ul><li>Both strings have between 1 and 100,000 characters.</li><li>Only lowercase English letters appear.</li></ul>",
+      "python3": "class Solution:\n    def canConstruct(self, ransomNote: str, magazine: str) -> bool:\n        pass\n"
+    }
+  ]
+}
