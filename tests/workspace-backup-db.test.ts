@@ -11,7 +11,7 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('workspace restore in a disp
     await mkdir(recordings); await mkdir(pdfs);
     vi.stubEnv('ATTEMPT_RECORDING_DIR', recordings); vi.stubEnv('STUDY_PDF_DIR', pdfs); vi.stubEnv('LEETANKI_DESKTOP_PROFILE', profile);
     const { db, closeDb } = await import('../lib/db/client');
-    const { topics, problems, attempts, attemptRecordings, behavioralAttempts, problemCode, studyResources, studyUnits, journalAssets, recallCards } = await import('../lib/db/schema');
+    const { topics, problems, progress, attempts, attemptRecordings, behavioralAttempts, problemCode, studyResources, studyUnits, journalAssets, recallCards } = await import('../lib/db/schema');
     const { newRecallSchedule } = await import('../lib/recall-scheduler');
     const { eq } = await import('drizzle-orm');
     const { EMPTY_REVIEW } = await import('../lib/behavioral/catalog');
@@ -26,6 +26,7 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('workspace restore in a disp
     try {
       const [topic] = await db.insert(topics).values({ slug: 'workspace-fixture', name: 'Fixture', sortOrder: 1 }).returning();
       const [problem] = await db.insert(problems).values({ slug: 'workspace-fixture', title: 'Fixture', difficulty: 'easy', topicId: topic.id, orderInTopic: 1, leetcodeUrl: 'https://example.com' }).returning();
+      await db.insert(progress).values({problemId:problem.id,notes:'## Saved explanation\n\n```python\nprint(1)\n```',notesFormat:'markdown'});
       const [attempt] = await db.insert(attempts).values({ problemId: problem.id, studyDate: '2026-10-29', outcome: 'independent', durationSeconds: 30, code: 'print(1)' }).returning();
       const video = Buffer.from('original-video-and-audio'), audio = Buffer.from('original-behavioral-audio');
       const videoName = newRecordingFileName('video/webm'), audioName = newRecordingFileName('audio/webm');
@@ -58,6 +59,7 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('workspace restore in a disp
       expect((await db.select().from(attempts))[0].id).toBe(attempt.id);
       const result = await applyImportPayload(staged.payload, staged.sources, { recordings: staged.recordings, workingCode: staged.workspace!.workingCode });
       expect(result.recordings).toBe(2);
+      expect((await db.select().from(progress))[0]).toMatchObject({notes:'## Saved explanation\n\n```python\nprint(1)\n```',notesFormat:'markdown'});
       const [restored] = await db.select().from(attemptRecordings);
       expect(restored.attemptId).not.toBe(attempt.id); expect(restored.fileName).not.toBe(videoName);
       expect(await readFile(recordingFilePath(restored.fileName!)!)).toEqual(video);

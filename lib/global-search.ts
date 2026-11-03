@@ -1,4 +1,4 @@
-export const SEARCH_KIND_LABELS = { note: 'Note', journal: 'Journal', study: 'Study notes', problem: 'Problem', solution: 'Solution', topic: 'Study topic', material: 'Material', highlight: 'Highlight', card: 'Recall card', mistake: 'Mistake', code: 'Working code' } as const;
+export const SEARCH_KIND_LABELS = { note: 'Note', 'problem-note': 'Problem notes', journal: 'Journal', study: 'Study notes', problem: 'Problem', solution: 'Solution', topic: 'Study topic', material: 'Material', highlight: 'Highlight', card: 'Recall card', mistake: 'Mistake', code: 'Working code' } as const;
 export type GlobalSearchKind = keyof typeof SEARCH_KIND_LABELS;
 export interface GlobalSearchResult { id: string; title: string; kind: GlobalSearchKind; href: string; folder: string; tags: string[]; snippet: string; location?: string; updatedAt?: string }
 export function isSearchKind(value: string): value is GlobalSearchKind { return Object.hasOwn(SEARCH_KIND_LABELS, value); }

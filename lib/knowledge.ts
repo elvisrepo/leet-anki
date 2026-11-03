@@ -1,7 +1,7 @@
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import type { JournalBlock } from './journal';
 
-export type DocumentKind = 'note' | 'journal' | 'solution' | 'problem' | 'study';
+export type DocumentKind = 'note' | 'journal' | 'solution' | 'problem' | 'problem-note' | 'study';
 export interface KnowledgeDocument {
   id: string;
   title: string;

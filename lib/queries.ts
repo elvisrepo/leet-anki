@@ -93,6 +93,7 @@ export interface ProblemListItem {
   keyInsight: string | null;
   commonMistake: string | null;
   notes: string | null;
+  notesFormat?: 'plain' | 'markdown' | null;
 }
 
 const problemSelection = {
@@ -116,7 +117,7 @@ const problemSelection = {
   solvedAt: progress.solvedAt,
   keyInsight: progress.keyInsight,
   commonMistake: progress.commonMistake,
-  notes: progress.notes,
+  notes: progress.notes, notesFormat: progress.notesFormat,
 };
 
 interface RawProblemRow {
@@ -141,6 +142,7 @@ interface RawProblemRow {
   keyInsight: string | null;
   commonMistake: string | null;
   notes: string | null;
+  notesFormat?: 'plain' | 'markdown' | null;
 }
 
 function mapProblemRow(row: RawProblemRow): ProblemListItem {
@@ -165,7 +167,7 @@ function mapProblemRow(row: RawProblemRow): ProblemListItem {
     solvedAt: row.solvedAt ?? null,
     keyInsight: row.keyInsight ?? null,
     commonMistake: row.commonMistake ?? null,
-    notes: row.notes ?? null,
+    notes: row.notes ?? null, notesFormat: row.notesFormat ?? 'plain',
   };
 }
 
@@ -555,7 +557,7 @@ export async function getExportPayload(options?: { includeStudyPdfs: boolean; re
       repetitions: progress.repetitions,
       keyInsight: progress.keyInsight,
       commonMistake: progress.commonMistake,
-      notes: progress.notes,
+      notes: progress.notes, notesFormat: progress.notesFormat,
     })
     .from(progress)
     .innerJoin(problems, eq(progress.problemId, problems.id))
@@ -663,7 +665,7 @@ export async function getExportPayload(options?: { includeStudyPdfs: boolean; re
       lastAttemptAt: r.lastAttemptAt?.toISOString() ?? null,
       keyInsight: r.keyInsight ?? null,
       commonMistake: r.commonMistake ?? null,
-      notes: r.notes ?? null,
+      notes: r.notes ?? null, notesFormat: r.notesFormat ?? 'plain',
       easeFactor: r.easeFactor,
       intervalDays: r.intervalDays,
       repetitions: r.repetitions,
@@ -775,7 +777,7 @@ export async function applyImportPayload(payload: ExportPayload, studyPdfSources
         lastAttemptAt: row.lastAttemptAt ? new Date(row.lastAttemptAt) : null,
         keyInsight: row.keyInsight,
         commonMistake: row.commonMistake,
-        notes: row.notes,
+        notes: row.notes, notesFormat: row.notesFormat ?? 'plain',
         easeFactor: row.easeFactor ?? 2.5,
         intervalDays: row.intervalDays ?? 0,
         repetitions: row.repetitions ?? 0,
@@ -1027,6 +1029,7 @@ export interface AttemptTimelineEntry {
   outcome: Outcome;
   durationSeconds: number | null;
   notes: string | null;
+  notesFormat?: 'plain' | 'markdown' | null;
   hasScene: boolean;
   hasCode: boolean;
   recordingId: number | null;

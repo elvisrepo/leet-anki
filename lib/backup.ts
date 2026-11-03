@@ -22,7 +22,7 @@ import { isDesignReview, type DesignReview } from './design';
 import { normalizeFolder } from './knowledge';
 
 export type ExportOutcome = 'independent' | 'hints' | 'solution' | 'fail';
-export type ExportStatus = 'attempted' | 'solved' | 'mastered';
+export type ExportStatus = 'not_started' | 'attempted' | 'solved' | 'mastered';
 
 export interface ExportSettings {
   timezone: string;
@@ -45,6 +45,7 @@ export interface ExportProgressRow {
   keyInsight: string | null;
   commonMistake: string | null;
   notes: string | null;
+  notesFormat?: 'plain' | 'markdown';
   easeFactor?: number;
   intervalDays?: number;
   repetitions?: number;
@@ -138,7 +139,7 @@ export interface ImportSummary {
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const OUTCOMES: readonly string[] = ['independent', 'hints', 'solution', 'fail'];
-const STATUSES: readonly string[] = ['attempted', 'solved', 'mastered'];
+const STATUSES: readonly string[] = ['not_started', 'attempted', 'solved', 'mastered'];
 const BASE64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
 /** base64 of a MAX_IMAGE_BYTES image, rounded up, plus padding slack */
 const MAX_ASSET_BASE64_CHARS = Math.ceil(MAX_IMAGE_BYTES / 3) * 4 + 4;
@@ -206,6 +207,7 @@ export function validateExport(input: unknown, options?: { studyPdfSizes: Record
       if (row.lastAttemptAt !== null && !isIsoTimestamp(row.lastAttemptAt)) push(`progress[${i}].lastAttemptAt must be null or ISO timestamp`);
       if (!isNullableString(row.keyInsight)) push(`progress[${i}].keyInsight must be null or string`);
       if (!isNullableString(row.commonMistake)) push(`progress[${i}].commonMistake must be null or string`);
+      if (row.notesFormat !== undefined && !['plain','markdown'].includes(row.notesFormat as string)) push(`progress[${i}].notesFormat is invalid`);
       if (!isNullableString(row.notes)) push(`progress[${i}].notes must be null or string`);
       if (row.easeFactor !== undefined && typeof row.easeFactor !== 'number') {
         push(`progress[${i}].easeFactor must be a number`);

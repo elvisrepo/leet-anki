@@ -180,7 +180,7 @@ function attachNavigation(contents, local = false) {
   if (!local) contents.on('context-menu', (_event, params) => {
     const items = [];
     const selected = captureSelection(params.selectionText, contents.getURL(), contents.getTitle(), params.isEditable);
-    if (selected) items.push({ label: 'Capture selected text…', click: () => { void captures?.selection(selected).catch(error => { notice = error.message; publish(); }); } }, { type: 'separator' });
+    if (selected) items.push({ label: 'Save selection…', click: () => { void sendBrowserSelection(contents, { text: params.selectionText, editable: params.isEditable, frame: params.frame }).catch(sendStudyFailed); } }, { label: 'Capture selected text…', click: () => { void captures?.selection(selected).catch(error => { notice = error.message; publish(); }); } }, { type: 'separator' });
     if (webUrl(params.linkURL)) items.push({ label: 'Open link in browser pane', click: () => newTab(params.linkURL) }, { label: 'Open link in default browser', click: () => external(params.linkURL) }, { type: 'separator' });
     if (params.isEditable) items.push({ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' });
     else if (params.selectionText) items.push({ role: 'copy' }, { role: 'selectAll' });
@@ -244,6 +244,27 @@ async function sendBrowserToStudy(contents = tabs.get(active)?.view.webContents,
     await new Promise(resolve => setTimeout(resolve, 100));
   }
   throw new Error('The workspace is still loading. Try Send to Study again when it is ready.');
+}
+async function sendBrowserSelection(contents = tabs.get(active)?.view.webContents, context = {}) {
+  const url = contents && !contents.isDestroyed() ? webUrl(contents.getURL()) : null;
+  const selection = url ? await selectedStudyContent(contents, context) : null;
+  const source = selection && captureSelection(selection.text, url, contents.getTitle(), context.editable);
+  if (!source) throw new Error('Select text from a browser page before choosing Save selection.');
+  const payload = { id: randomUUID(), source: { ...source, ...(selection.html ? { html: selection.html } : {}) } };
+  if (win.isMinimized()) win.restore(); win.show(); win.focus(); appView.webContents.focus();
+  const end = Date.now()+15000;
+  while (Date.now()<end && !appView.webContents.isDestroyed()) {
+    const current = appView.webContents.getURL();
+    if (!isApp(current) || new URL(current).pathname === '/login') throw new Error('Sign in to the workspace before saving a selection.');
+    const ready = await appView.webContents.executeJavaScript(`document.documentElement.dataset.saveSelectionReady === 'true'`).catch(() => false);
+    if (ready) {
+      const result = await appView.webContents.executeJavaScript(`(() => { const detail = ${JSON.stringify(payload)}; document.dispatchEvent(new CustomEvent('leetanki:save-selection', { detail })); return { received: document.documentElement.dataset.saveSelectionReceipt === detail.id, error: document.documentElement.dataset.saveSelectionError }; })()`);
+      if (!result.received) throw new Error(result.error || 'Could not open Save selection.');
+      notice=''; publish(); return;
+    }
+    await new Promise(resolve=>setTimeout(resolve,100));
+  }
+  throw new Error('The workspace is still loading. Try Save selection again.');
 }
 function sendStudyFailed(error) { notice = error.message || 'Could not send this page to Study.'; publish(); }
 function zoomFailed(error) { notice = error.message || 'Could not save site zoom.'; publish(); }
@@ -387,6 +408,7 @@ ipcMain.handle('desktop:command', (event, command) => {
   if (!command || typeof command !== 'object') return { error: 'Invalid command.' };
   const tab = tabs.get(active), contents = tab?.view.webContents;
   switch (command.type) {
+    case 'save-selection': return sendBrowserSelection().then(() => ({ ok: true })).catch(error => { sendStudyFailed(error); return { error: error.message }; });
     case 'send-study': return sendBrowserToStudy().then(() => ({ ok: true })).catch(error => { sendStudyFailed(error); return { error: error.message }; });
     case 'tab-reopen': reopenTab(); break;
     case 'zoom-menu': if (tab) browserControls?.zoomMenu(tab.url, zoomFailed); break;
@@ -718,6 +740,14 @@ async function smokeTest() {
     console.log(`DESKTOP_STUDY_SEQUENCE_SMOKE_OK ${JSON.stringify(result)}`);
     closing = true; appView.webContents.close(); win.close(); return;
   }
+  if (process.env.LEETANKI_DESKTOP_SMOKE_ONLY === 'browser-selection') {
+    const fixture = JSON.parse(process.env.LEETANKI_BROWSER_SELECTION_FIXTURE || '{}');
+    if (!process.env.KNOWLEDGE_ISOLATED_DB || !Number.isInteger(fixture.problemId) || !/^[a-z0-9-]+$/.test(fixture.slug || '')) throw new Error('Browser selection smoke requires an isolated fixture.');
+    const result = await (await import('./browser-selection-smoke.mjs')).browserSelectionSmoke({ shell: win, appView, origin: appOrigin, browser: tabs.get(active).view.webContents, fixture });
+    console.log(`DESKTOP_BROWSER_SELECTION_SMOKE_OK ${JSON.stringify(result)}`);
+    closing = true; appView.webContents.close(); win.close(); return;
+  }
+
   if (process.env.LEETANKI_DESKTOP_SMOKE_ONLY === 'send-study') {
     const result = await (await import('./send-study-smoke.mjs')).sendStudySmoke({ shell: win, appView, origin: appOrigin, browser: tabs.get(active).view.webContents });
     console.log(`DESKTOP_SEND_STUDY_SMOKE_OK ${JSON.stringify(result)}`);

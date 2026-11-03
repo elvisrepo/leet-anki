@@ -1,0 +1,42 @@
+import { randomUUID } from 'node:crypto';
+import { expect, it, vi } from 'vitest';
+vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
+it.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('appends browser notes and saves linked recall cards atomically without changing practice history', async () => {
+  const { db, closeDb } = await import('../lib/db/client');
+  const { topics, problems, progress, recallCards, attempts } = await import('../lib/db/schema');
+  const { saveBrowserSelection, prepareBrowserSelection } = await import('../app/browser-selection-actions');
+  const { listRecallCards, exportRecall } = await import('../lib/recall-storage');
+  const { recallBackupSchema } = await import('../lib/recall');
+  const { eq } = await import('drizzle-orm');
+  let topicId: number | undefined;
+  try {
+    const [topic] = await db.insert(topics).values({ slug:'browser-selection-test', name:'Selection test', sortOrder:999 }).returning(); topicId=topic.id;
+    const [problem] = await db.insert(problems).values({ slug:'selection-window',title:'Sliding window',difficulty:'medium',topicId:topic.id,orderInTopic:1,leetcodeUrl:'https://leetcode.com/problems/selection-window/' }).returning();
+    await db.insert(progress).values({ problemId:problem.id, notes:'My existing notes', keyInsight:'Two pointers', commonMistake:'Restarting left', totalAttempts:2 });
+    const input = { id:randomUUID(), format:'markdown',mode:'both',problemId:problem.id,source:{title:'Window explanation',url:'https://example.com/window',text:'Both pointers advance only forward.'},note:'Full explanation: both pointers advance.', question:'Why is the nested loop O(n)?',answer:'Each pointer advances at most n times.',deck:'Coding interviews',tags:['sliding-window'] };
+    expect((await saveBrowserSelection({...input,answer:''})).ok).toBe(false);
+    expect((await db.select().from(progress).where(eq(progress.problemId,problem.id)))[0].notes).toBe('My existing notes');
+    expect((await saveBrowserSelection({...input,answer:'a'.repeat(16000)})).ok).toBe(false);
+    const result = await saveBrowserSelection(input); expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error(result.error);
+    expect((await db.select().from(progress).where(eq(progress.problemId,problem.id)))[0].notesFormat).toBe('markdown');
+    const prepared = await prepareBrowserSelection({...input.source,html:'<h2>Window</h2><table><tr><th>Cost</th></tr><tr><td>O(n)</td></tr></table>'});
+    expect(prepared.ok).toBe(true);if(prepared.ok)expect(prepared.markdown).toContain('| Cost |');
+    expect(result.problemHref).toBe('/problems/selection-window'); expect(result.cardId).toBe(input.id);
+    const [state] = await db.select().from(progress).where(eq(progress.problemId,problem.id));
+    expect(state).toMatchObject({ keyInsight:'Two pointers',commonMistake:'Restarting left',totalAttempts:2 });
+    expect(state.notes).toContain('My existing notes'); expect(state.notes).toContain(input.note); expect(state.notes).toContain(input.source.url);
+    expect((await saveBrowserSelection(input)).ok).toBe(true);
+    const retry = (await db.select().from(progress).where(eq(progress.problemId,problem.id)))[0]; expect(retry.notes).toBe(state.notes);
+    expect((await db.select().from(recallCards)).filter(card=>card.id===input.id)).toHaveLength(1);
+    const [card] = await listRecallCards({cardId:input.id}); expect(card).toMatchObject({deck:input.deck,sourceUrl:input.source.url,sourceHref:input.source.url,presentation:{format:'markdown',cloze:null}});
+    expect(card.answer).toContain('/problems/selection-window'); expect(card.answer).toContain(input.source.url);
+    expect(recallBackupSchema.safeParse(await exportRecall()).success).toBe(true);
+    const captures = ['Concurrent note A','Concurrent note B'].map(note=>({...input,id:randomUUID(),mode:'note',note}));
+    expect((await Promise.all(captures.map(saveBrowserSelection))).every(value=>value.ok)).toBe(true);
+    const concurrent = (await db.select().from(progress).where(eq(progress.problemId,problem.id)))[0]; expect(concurrent.notes).toContain('Concurrent note A'); expect(concurrent.notes).toContain('Concurrent note B');
+    expect((await saveBrowserSelection({...input,id:randomUUID(),problemId:null,mode:'card',note:''})).ok).toBe(true);
+    expect((await saveBrowserSelection({...input,id:randomUUID(),problemId:2147483647})).ok).toBe(false);
+    expect(await db.select().from(attempts).where(eq(attempts.problemId,problem.id))).toEqual([]);
+  } finally { if(topicId) await db.delete(topics).where(eq(topics.id,topicId)); await closeDb(); }
+});

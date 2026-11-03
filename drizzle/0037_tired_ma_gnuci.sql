@@ -1,0 +1,1 @@
+ALTER TABLE "progress" ADD COLUMN "notes_format" text DEFAULT 'plain' NOT NULL;

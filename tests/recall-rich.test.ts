@@ -5,6 +5,11 @@ import { recallHtmlMarkdown, recallMarkdownHtml } from '../lib/recall-html';
 import { exportRecallText } from '../lib/recall-text-export';
 import { parseRecallText } from '../lib/recall-text';
 describe('Rich recall cards', () => {
+  it('exports problem links as absolute URLs for Anki', () => {
+    const html = recallMarkdownHtml('[Problem](/problems/sliding-window) and [Source](https://example.com/lesson)', 'http://localhost:3000');
+    expect(html).toContain('href="http://localhost:3000/problems/sliding-window"');
+    expect(html).toContain('href="https://example.com/lesson"');
+  });
   it('groups numbered deletions and hides answers while retaining other context', () => {
     const question = 'The {{c1::capital::city}} of {{c2::France}} is {{c1::Paris}}.';
     expect(clozeNumbers(question)).toEqual([1, 2]);
@@ -23,7 +28,7 @@ describe('Rich recall cards', () => {
   });
   it('exports formatted Markdown, code, image URLs and Anki-compatible math without unsafe HTML', () => {
     const html = recallMarkdownHtml('**Bold** and $x^2$\n\n```python\nprint(1)\n```\n\n![diagram](/api/assets/42)\n\n<script>alert(1)</script>', 'http://localhost:3000');
-    expect(html).toContain('<strong>Bold</strong>'); expect(html).toContain('\\(x^2\\)'); expect(html).toContain('<pre><code>');
+    expect(html).toContain('<strong>Bold</strong>'); expect(html).toContain('\\(x^2\\)'); expect(html).toContain('<pre><code class="language-python">');
     expect(html).toContain('http://localhost:3000/api/assets/42'); expect(html).not.toContain('<script>');
     expect(recallHtmlMarkdown('<b>Bold</b> and \\(x^2\\)<img src="https://example.com/image.png"><script>bad()</script>')).toContain('$x^2$');
     expect(recallHtmlMarkdown('<b>Bold</b>')).toContain('**Bold**');

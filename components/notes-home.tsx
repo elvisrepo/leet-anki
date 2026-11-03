@@ -14,7 +14,7 @@ export function NotesHome({ documents, pinnedIds, filtered, pending, loading = f
   const rows = (items: KnowledgeDocument[]) => <div className="divide-y divide-panel-border">{items.map((doc) => <div key={doc.id} className="flex min-w-0 items-start gap-2 py-4">
     <Link href={doc.href} className="min-w-0 flex-1 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-accent">
       <span className="block break-words text-sm font-semibold text-slate-100 hover:text-accent">{doc.title}</span>
-      <span className="mt-1 block text-[11px] text-muted">{doc.folder || (doc.kind === 'note' ? 'Unfiled' : doc.kind)}{doc.updatedAt && <> · <time dateTime={doc.updatedAt}>{doc.updatedAt.slice(0, 10)}</time></>}</span>
+      <span className="mt-1 block text-[11px] text-muted">{doc.folder || (doc.kind === 'note' ? 'Unfiled' : doc.kind === 'problem-note' ? 'Problem notes' : doc.kind)}{doc.updatedAt && <> · <time dateTime={doc.updatedAt}>{doc.updatedAt.slice(0, 10)}</time></>}</span>
       {doc.searchText.trim() && <span className="mt-2 line-clamp-2 break-words text-xs leading-relaxed text-muted">{doc.searchText.replace(/\s+/g, ' ').trim().slice(0, 150)}</span>}
     </Link>
     {doc.kind === 'note' && <button type="button" disabled={pending} aria-label={`${isPinned(doc) ? 'Unpin' : 'Pin'} ${doc.title}`} aria-pressed={isPinned(doc)} onClick={() => onPin(doc.id.slice(5), !isPinned(doc))} className={`shrink-0 cursor-pointer rounded-lg border px-2 py-1.5 text-[11px] disabled:opacity-50 ${isPinned(doc) ? 'border-accent/30 bg-accent/10 text-accent' : 'border-panel-border text-muted hover:border-accent/50 hover:text-accent'}`}>{isPinned(doc) ? '★ Pinned' : '☆ Pin'}</button>}

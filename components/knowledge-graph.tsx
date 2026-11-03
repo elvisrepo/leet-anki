@@ -7,7 +7,7 @@ import { graphTopologyKey, knowledgeEdges } from '@/lib/knowledge-graph';
 import type { KnowledgeDocument } from '@/lib/knowledge';
 import '@xyflow/react/dist/style.css';
 
-const colors = { note: '#8b7cf7', journal: '#38bdf8', solution: '#34d399', problem: '#fbbf24', study: '#fb923c' };
+const colors = { note: '#8b7cf7', journal: '#38bdf8', solution: '#34d399', 'problem-note': '#2dd4bf', problem: '#fbbf24', study: '#fb923c' };
 export default function KnowledgeGraph({ documents, focus, compact = false }: { documents: KnowledgeDocument[]; focus?: string; compact?: boolean }) {
   const router = useRouter();
   const topology = graphTopologyKey(documents);

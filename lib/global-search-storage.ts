@@ -6,7 +6,7 @@ import { searchFocus, type GlobalSearchKind, type GlobalSearchResult } from './g
 import type { DocumentKind } from './knowledge';
 import { MISTAKE_CATEGORIES } from './mistakes';
 
-const documents = new Set(['note', 'journal', 'study', 'problem', 'solution']);
+const documents = new Set(['note', 'journal', 'study', 'problem', 'solution', 'problem-note']);
 const clean = (text: string) => text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
 export async function searchEverything(query: string, kind?: GlobalSearchKind): Promise<GlobalSearchResult[]> {
   const text = query.trim().toLocaleLowerCase(), pattern = '%' + text.replace(/[\\%_]/g, '\\$&') + '%';

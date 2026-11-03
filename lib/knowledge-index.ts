@@ -1,8 +1,9 @@
 import { and, arrayOverlaps, asc, desc, eq, gt, inArray, isNull, like, or, sql } from 'drizzle-orm';
 import { db } from './db/client';
-import { knowledgeDocumentIndex as catalog, knowledgeIndexDirty as dirty, knowledgeIndexState as state, knowledgeNotes, journalEntries, problemSolutionNotes, problems, studyUnits, studyResources } from './db/schema';
+import { knowledgeDocumentIndex as catalog, knowledgeIndexDirty as dirty, knowledgeIndexState as state, knowledgeNotes, journalEntries, problemSolutionNotes, progress, problems, studyUnits, studyResources } from './db/schema';
 import { blockSearchText, blockSearchFragments, type KnowledgeDocument, type DocumentKind } from './knowledge';
 import { documentResolver, extractDocumentReferences, parseKnowledgeCursor, referenceKeys, sortKnowledgeDocuments, type DocumentReference, type KnowledgeDelta } from './knowledge-index-model';
+import { plainToMarkdown } from './recall-presentation';
 import type { JournalBlock } from './journal';
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -13,19 +14,30 @@ const numericIds = (ids: string[], prefix: string) => ids.filter((id) => id.star
 export async function readKnowledgeSources(tx: Transaction | typeof db, ids: string[]): Promise<SourceDocument[]> {
   const noteIds = ids.filter((id) => id.startsWith('note:')).map((id) => id.slice(5));
   const unitIds = ids.filter((id) => id.startsWith('study:')).map((id) => id.slice(6));
-  const journalIds = numericIds(ids, 'journal:'), solutionIds = numericIds(ids, 'solution:'), problemIds = numericIds(ids, 'problem:');
-  const [notes, journals, solutions, entries, units] = await Promise.all([
+  const journalIds = numericIds(ids, 'journal:'), solutionIds = numericIds(ids, 'solution:'), problemIds = numericIds(ids, 'problem:'), progressIds = numericIds(ids, 'problem-note:');
+  const [notes, journals, solutions, entries, units, problemNotes] = await Promise.all([
     noteIds.length ? tx.select().from(knowledgeNotes).where(and(inArray(knowledgeNotes.id, noteIds), isNull(knowledgeNotes.deletedAt))) : [],
     journalIds.length ? tx.select().from(journalEntries).where(and(inArray(journalEntries.id, journalIds), isNull(journalEntries.deletedAt))) : [],
     solutionIds.length ? tx.select({ id: problemSolutionNotes.problemId, blocks: problemSolutionNotes.blocks, updatedAt: problemSolutionNotes.updatedAt, title: problems.title, slug: problems.slug, tags: problems.patternTags }).from(problemSolutionNotes).innerJoin(problems, eq(problems.id, problemSolutionNotes.problemId)).where(inArray(problemSolutionNotes.problemId, solutionIds)) : [],
     problemIds.length ? tx.select({ id: problems.id, title: problems.title, slug: problems.slug, tags: problems.patternTags, description: problems.description }).from(problems).where(inArray(problems.id, problemIds)) : [],
     unitIds.length ? tx.select({ id: studyUnits.id, resourceId: studyUnits.resourceId, title: studyUnits.title, blocks: studyUnits.blocks, tags: studyUnits.tags, updatedAt: studyUnits.updatedAt, resourceTitle: studyResources.title, topic: studyResources.topic, topicId: studyResources.topicId }).from(studyUnits).innerJoin(studyResources, eq(studyResources.id, studyUnits.resourceId)).where(and(inArray(studyUnits.id, unitIds), isNull(studyUnits.deletedAt), isNull(studyResources.deletedAt))) : [],
+    progressIds.length ? tx.select({ id: progress.problemId, notes: progress.notes, format: progress.notesFormat, keyInsight: progress.keyInsight, commonMistake: progress.commonMistake, updatedAt: progress.updatedAt, title: problems.title, slug: problems.slug, tags: problems.patternTags }).from(progress).innerJoin(problems, eq(problems.id, progress.problemId)).where(inArray(progress.problemId, progressIds)) : [],
   ]);
   const create = (id: string, kind: DocumentKind, title: string, href: string, blocks: JournalBlock[], updatedAt = '', folder = '', tags: string[] = [], searchText = blockSearchText(blocks)): SourceDocument => ({ document: { id, kind, title, href, folder, tags, searchText, updatedAt, outgoing: [], unresolved: [] }, blocks });
   return [
     ...notes.map((row) => create(`note:${row.id}`, 'note', row.title, `/notes/${row.id}`, row.blocks, row.updatedAt.toISOString(), row.folder, row.tags)),
     ...journals.map((row) => create(`journal:${row.id}`, 'journal', row.title || `Journal · ${row.entryDate}`, `/journal/${row.id}`, row.blocks, row.updatedAt.toISOString(), '', row.tags)),
     ...solutions.map((row) => create(`solution:${row.id}`, 'solution', `${row.title} · Solution`, `/problems/${row.slug}/solve?tab=solution`, row.blocks, row.updatedAt.toISOString(), '', row.tags)),
+    ...problemNotes.filter(row => [row.notes, row.keyInsight, row.commonMistake].some(text => text?.trim())).map(row => {
+      const blocks: JournalBlock[] = [
+        { id: 'problem', type: 'problem', problemId: row.id },
+        ...([{ id: 'key-insight', title: 'Key insight', text: plainToMarkdown(row.keyInsight || '') },
+          { id: 'common-mistake', title: 'Common mistake', text: plainToMarkdown(row.commonMistake || '') },
+          { id: 'notes', title: 'Notes', text: row.format === 'markdown' ? row.notes || '' : plainToMarkdown(row.notes || '') }])
+          .filter(block => block.text.trim()).map(block => ({ ...block, type: 'text' as const })),
+      ];
+      return create(`problem-note:${row.id}`, 'problem-note', `${row.title} · Problem notes`, `/problems/${row.slug}#problem-notes`, blocks, row.updatedAt.toISOString(), '', row.tags);
+    }),
     ...entries.map((row) => create(`problem:${row.id}`, 'problem', row.title, `/problems/${row.slug}`, [], '', '', row.tags, row.description ?? '')),
     ...units.map((row) => create(`study:${row.id}`, 'study', `${row.resourceTitle} · ${row.title}`, `/study/${row.resourceId}?unit=${row.id}${row.topicId ? '&notes=material' : ''}`, row.blocks, row.updatedAt.toISOString(), '', row.tags, [blockSearchText(row.blocks), row.topic].filter(Boolean).join('\n'))),
   ];
@@ -43,9 +55,12 @@ export async function flushKnowledgeIndex(): Promise<void> {
   while (remaining) remaining = await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(734201, 1)`);
     const [versionState] = await tx.select().from(state).where(eq(state.id, 1));
-    if (versionState && versionState.searchLocationsVersion < 1) {
+    if (versionState && versionState.searchLocationsVersion < 2) {
       await tx.execute(sql`insert into knowledge_index_dirty (document_id, generation) select id, 1 from knowledge_document_index where not deleted on conflict (document_id) do update set generation = knowledge_index_dirty.generation + 1`);
-      await tx.update(state).set({ searchLocationsVersion: 1 }).where(eq(state.id, 1));
+      // Backfill in the reader that understands problem notes. An older running
+      // app can consume migration-enqueued IDs without knowing their source.
+      await tx.execute(sql`insert into knowledge_index_dirty (document_id, generation) select 'problem-note:' || problem_id, 1 from progress on conflict (document_id) do update set generation = knowledge_index_dirty.generation + 1`);
+      await tx.update(state).set({ searchLocationsVersion: 2 }).where(eq(state.id, 1));
     }
     const queue = await tx.select().from(dirty).limit(500);
     if (!queue.length) return false;
@@ -133,7 +148,7 @@ export async function searchKnowledgeResults(query: string, kind?: DocumentKind)
     snippet: sql<string>`substring(${catalog.searchText} from greatest(1, strpos(lower(${catalog.searchText}), ${text}) - 60) for 200)` })
     .from(catalog).where(and(eq(catalog.deleted, false), kind ? eq(catalog.kind, kind) : undefined, text ? like(catalog.normalizedText, '%' + escaped + '%') : undefined))
     .orderBy(...(text ? [rank] : []), desc(catalog.sourceUpdatedAt), asc(catalog.title), asc(catalog.id)).limit(text ? 20 : 8);
-  return rows.map(({ blockId, ...row }) => ({ ...row, href: blockId ? `${row.href}${row.href.includes('?') ? '&' : '?'}focus=${encodeURIComponent(`block:${blockId}`)}` : row.href,
+  return rows.map(({ blockId, ...row }) => ({ ...row, href: blockId && row.kind !== 'problem-note' ? `${row.href}${row.href.includes('?') ? '&' : '?'}focus=${encodeURIComponent(`block:${blockId}`)}` : row.href,
     kind: row.kind as DocumentKind, snippet: (row.kind === 'problem' ? row.snippet.replace(/<[^>]*>/g, ' ') : row.snippet).replace(/\s+/g, ' ').trim() }));
 }
 

@@ -121,7 +121,7 @@ export default async function ProblemPage({
             </Card>
           )}
 
-          <Card>
+          <div id="problem-notes" className="scroll-mt-6"><Card>
             <CardTitle>Notes</CardTitle>
             <NotesForm
               design={isDesign}
@@ -129,10 +129,10 @@ export default async function ProblemPage({
               initial={{
                 keyInsight: detail.keyInsight ?? '',
                 commonMistake: detail.commonMistake ?? '',
-                notes: detail.notes ?? '',
+                notes: detail.notes ?? '', notesFormat: detail.notesFormat ?? 'plain',
               }}
             />
-          </Card>
+          </Card></div>
 
           <Card><MistakePanel key={focus || "default"} problemId={detail.id} initialShowResolved={focus?.startsWith("mistake:")} focusId={focus?.startsWith("mistake:") && /^[a-f0-9-]{36}$/i.test(focus.slice(8)) ? focus.slice(8) : undefined} /></Card>
 

@@ -87,6 +87,7 @@ export const progress = pgTable(
     keyInsight: text('key_insight'),
     commonMistake: text('common_mistake'),
     notes: text('notes'),
+    notesFormat: text('notes_format').$type<'plain' | 'markdown'>().notNull().default('plain'),
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()
       .defaultNow(),

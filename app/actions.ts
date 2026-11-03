@@ -271,11 +271,13 @@ export async function updateProblemNotes(input: {
   keyInsight: string;
   commonMistake: string;
   notes: string;
+  notesFormat?: 'plain' | 'markdown';
 }): Promise<SaveNotesResult> {
   if (!Number.isInteger(input.problemId) || input.problemId <= 0) {
     return { ok: false, error: 'Invalid problem id' };
   }
 
+  if (input.notesFormat && !['plain','markdown'].includes(input.notesFormat)) return { ok:false,error:'Invalid notes format' };
   const clean = (value: string) => {
     const trimmed = value.trim();
     return trimmed.length > 0 ? trimmed : null;
@@ -289,7 +291,7 @@ export async function updateProblemNotes(input: {
         problemId: input.problemId,
         keyInsight: clean(input.keyInsight),
         commonMistake: clean(input.commonMistake),
-        notes: clean(input.notes),
+        notes: clean(input.notes), notesFormat: input.notesFormat ?? 'plain',
         updatedAt: now,
       })
       .onConflictDoUpdate({
@@ -297,12 +299,13 @@ export async function updateProblemNotes(input: {
         set: {
           keyInsight: clean(input.keyInsight),
           commonMistake: clean(input.commonMistake),
-          notes: clean(input.notes),
+          notes: clean(input.notes), notesFormat: input.notesFormat ?? 'plain',
           updatedAt: now,
         },
       });
 
     revalidatePath(`/problems`, 'layout');
+    revalidatePath('/notes', 'layout');
     return { ok: true };
   } catch (error) {
     console.error('updateProblemNotes failed', error);

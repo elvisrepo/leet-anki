@@ -51,7 +51,7 @@ export function parseKnowledgeCursor(cursor?: string | null) {
   return match ? { epoch: match[1], revision: BigInt(match[2]) } : null;
 }
 export function sortKnowledgeDocuments(documents: KnowledgeDocument[]): KnowledgeDocument[] {
-  const order = { note: 0, journal: 1, solution: 2, problem: 3, study: 4 };
+  const order = { note: 0, journal: 1, solution: 2, 'problem-note': 2, problem: 3, study: 4 };
   return documents.sort((a, b) => order[a.kind] - order[b.kind] || b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id));
 }
 /** Keep object identities for documents untouched by a delta. */

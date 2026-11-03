@@ -320,3 +320,9 @@ describe('summarize', () => {
     expect(summarize(withBoards).boards).toBe(2);
   });
 });
+
+it('retains a notes-format marker while accepting old backups without one',()=>{
+  const payload=samplePayload();payload.progress[0].notes='**Rich notes**';payload.progress[0].notesFormat='markdown';payload.progress[0].status='not_started';
+  expect(validateExport(payload).ok).toBe(true);
+  expect(validateExport({...payload,progress:[{...payload.progress[0],notesFormat:'html'}]}).ok).toBe(false);
+});

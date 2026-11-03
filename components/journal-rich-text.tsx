@@ -288,6 +288,7 @@ export function JournalRichText({
   onInsertBlock,
   recallTools = false,
   label = 'Rich text block',
+  initialMode = 'write',
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -295,12 +296,13 @@ export function JournalRichText({
   onInsertBlock?: (kind: RichBlockKind) => boolean;
   recallTools?: boolean;
   label?: string;
+  initialMode?: 'write' | 'markdown' | 'preview';
 }) {
   const router = useRouter();
   const imageInput = useRef<HTMLInputElement>(null);
   const uploadRef = useRef<(files: File[], position?: number) => void>(() => {});
   const [linkError, setLinkError] = useState('');
-  const [mode, setMode] = useState<'write' | 'markdown' | 'preview'>('write');
+  const [mode, setMode] = useState<'write' | 'markdown' | 'preview'>(initialMode);
   const { documents, cursor: knowledgeCursor } = useKnowledge();
   const availableIds = useMemo(() => new Set(documents.map((doc) => doc.id)), [documents]);
   const catalogReady = Boolean(knowledgeCursor);
