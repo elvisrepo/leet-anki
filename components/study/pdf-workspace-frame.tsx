@@ -25,6 +25,6 @@ export function PdfWorkspaceFrame({ title, completed, total, desktop, railVisibl
         <StudyDockSurface id="notebook">{notebook}</StudyDockSurface>
       </div>
       <DockWorkspace />
-    </div><div className={s.context}>{context}</div>
+    </div><div className={s.context} hidden={!contextOpen}>{context}</div>
   </div>;
 }
