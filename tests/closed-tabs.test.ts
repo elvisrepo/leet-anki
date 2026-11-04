@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { MAX_TABS } from '../desktop/policy.mjs';
 import { closedTabs } from '../desktop/closed-tabs.mjs';
 
 it('reopens in reverse closure order with only safe URL, pin state, and strip position', () => {
@@ -23,6 +24,6 @@ it('bounds metadata and retains the last entry when a tab cannot be opened', () 
   expect(() => history.reopen(() => { throw new Error('creation failed'); })).toThrow(); expect(history.count).toBe(20);
   let last;
   history.reopen(value => { last = value; return true; });
-  expect(last).toEqual({ url: 'https://example.com/24', index: 7, pinned: false });
+  expect(last).toEqual({ url: 'https://example.com/24', index: Math.min(24, MAX_TABS - 1), pinned: false });
   expect(closedTabs().count).toBe(0);
 });

@@ -1,4 +1,5 @@
 import { writeFile } from 'node:fs/promises';
+import { MAX_TABS } from './policy.mjs';
 
 export async function closedTabsSmoke({ shell, createTab, activeTab, origin }) {
   shell.show(); shell.focus();
@@ -22,11 +23,11 @@ export async function closedTabsSmoke({ shell, createTab, activeTab, origin }) {
   assert(activeTab().view.webContents.id !== firstContentsId, 'Reopening must create a fresh page, rather than retain a closed renderer.');
   const restored = activeTab(); await restored.loaded; await close(restored.id);
   const filling = [];
-  while ((await state()).tabs.length < 8) filling.push(createTab(`${origin}/api/desktop/health?fill=${filling.length}`));
+  while ((await state()).tabs.length < MAX_TABS) filling.push(createTab(`${origin}/api/desktop/health?fill=${filling.length}`));
   await Promise.all(filling.map(tab => tab.loaded));
   const before = await state();
   await shell.webContents.executeJavaScript(`window.desktop.command({ type: 'tab-reopen' })`);
-  const full = await state(); assert(full.tabs.length === 8 && full.closedTabCount === before.closedTabCount, 'A full strip must retain the closed tab entry.');
+  const full = await state(); assert(full.tabs.length === MAX_TABS && full.closedTabCount === before.closedTabCount, 'A full strip must retain the closed tab entry.');
   const last = full.tabs.at(-1).url;
   for (const tab of full.tabs) await close(tab.id);
   assert(!(await state()).visible, 'Closing all browser tabs must hide the pane.');

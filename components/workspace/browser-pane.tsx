@@ -5,6 +5,8 @@ type Bounds = { x: number; y: number; width: number; height: number };
 declare global {
   interface Window {
     workspaceBrowser?: {
+      openGoogleEditor(url: string): Promise<{ ok: boolean; error?: string }>;
+      openGoogleExternal(url: string): Promise<{ ok: boolean; error?: string }>;
       claim(token: string): Promise<{ visible: boolean }>;
       update(token: string, opened: boolean, bounds: Bounds | null): Promise<{ visible: boolean }>;
       release(token: string): Promise<{ visible: boolean }>;

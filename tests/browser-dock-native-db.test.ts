@@ -9,10 +9,17 @@ it.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB || !process.env.LEETANKI_BROWSER_DO
   try {
     const topic = await createStudyResource({ kind: 'topic', title: 'Browser docking' });
     const source = await createStudyResource({ kind: 'external', title: 'Browser docking source', topicId: topic.id, sourceUrl: 'https://example.com/' });
+    const google: { id: string; url: string }[] = [];
+    for (const kind of ['google_docs', 'google_sheets'] as const) {
+      const product = kind === 'google_docs' ? 'document' : 'spreadsheets';
+      const url = `https://docs.google.com/${product}/d/editor-fixture/edit${kind === 'google_sheets' ? '#gid=123' : ''}`;
+      const material = await createStudyResource({ kind, title: `Editing ${kind}`, topicId: topic.id, sourceUrl: url, previewUrl: `https://docs.google.com/${product}/d/e/published-fixture/${kind === 'google_docs' ? 'pub' : 'pubhtml'}` });
+      google.push({ id: material.id, url });
+    }
     const [practiceTopic] = await db.insert(topics).values({ slug: 'browser-dock', name: 'Browser docking', sortOrder: 999 }).returning();
     const [problem] = await db.insert(problems).values({ slug: 'browser-dock-problem', title: 'Browser docking problem', difficulty: 'easy', topicId: practiceTopic.id, orderInTopic: 1, leetcodeUrl: 'https://leetcode.com/problems/two-sum/' }).returning();
     const output = await new Promise<string>((resolve, reject) => {
-      const child = spawn(process.execPath, ['scripts/run-desktop.mjs', '--production', '--smoke-test'], { env: { ...process.env, APP_PASSCODE: '', LEETANKI_DESKTOP_URL: 'http://localhost:3351', LEETANKI_DESKTOP_PROFILE: profile, LEETANKI_DESKTOP_SMOKE_ONLY: 'browser-dock', LEETANKI_BROWSER_DOCK_FIXTURE: JSON.stringify({ source: source.id, slug: problem.slug }) }, stdio: ['ignore', 'pipe', 'pipe'] });
+      const child = spawn(process.execPath, ['scripts/run-desktop.mjs', '--production', '--smoke-test'], { env: { ...process.env, APP_PASSCODE: '', LEETANKI_DESKTOP_URL: 'http://localhost:3351', LEETANKI_DESKTOP_PROFILE: profile, LEETANKI_DESKTOP_SMOKE_ONLY: 'browser-dock', LEETANKI_BROWSER_DOCK_FIXTURE: JSON.stringify({ source: source.id, slug: problem.slug, google }) }, stdio: ['ignore', 'pipe', 'pipe'] });
       let output = ''; child.stdout.on('data', data => { output += data; process.stdout.write(data); }); child.stderr.on('data', data => { output += data; process.stderr.write(data); });
       const timer = setTimeout(() => child.kill('SIGTERM'), 150000);
       child.once('error', reject); child.once('exit', code => { clearTimeout(timer); if (code === 0) resolve(output); else reject(new Error(output)); });

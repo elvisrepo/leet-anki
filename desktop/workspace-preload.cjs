@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld('workspacePresentation', {
   },
 });
 contextBridge.exposeInMainWorld('workspaceBrowser', {
+  openGoogleExternal: url => ipcRenderer.invoke('workspace:open-google-external', url),
+  openGoogleEditor: url => ipcRenderer.invoke('workspace:open-google-editor', url),
   claim: token => ipcRenderer.invoke('workspace:browser', { action: 'claim', token }),
   update: (token, opened, bounds) => ipcRenderer.invoke('workspace:browser', { action: 'update', token, opened, bounds }),
   release: token => ipcRenderer.invoke('workspace:browser', { action: 'release', token }),

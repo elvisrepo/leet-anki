@@ -85,4 +85,8 @@ export async function browserDockSmoke({ win, appView, origin, tabs, active, doc
   await appView.webContents.loadURL(`${origin}/study`);
   await until(() => !dock() && browser.getVisible() && !controls().getVisible() && appView.getBounds().width < win.getContentSize()[0], 'other pages retain the existing desktop browser split');
   assert(await browser.webContents.executeJavaScript("window.__browserContinuity === 'preserved'"), 'leaving a dock workspace must preserve websites');
+  if (fixture.google?.length) {
+    const { googleEditorSmoke } = await import('./google-editor-smoke.mjs');
+    await googleEditorSmoke({ win, appView, tabs, active, origin, fixture });
+  }
 }

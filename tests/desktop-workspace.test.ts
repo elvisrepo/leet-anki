@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { appLocation, fitWindow, restoreWorkspace } from '../desktop/workspace-state.mjs';
+import { MAX_TABS } from '../desktop/policy.mjs';
 import { workspaceStore } from '../desktop/workspace-store.mjs';
 const directories: string[] = [];
 afterEach(async () => { await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true }))); });
@@ -29,7 +30,7 @@ describe('desktop workspace restoration', () => {
     expect(saved.activeTab).toBe(1); expect(saved.visible).toBe(false);
     expect(restoreWorkspace({ visible: false, tabs: [] }).tabs).toEqual([]);
     expect(restoreWorkspace({ tabs: ['data:bad', 'https://user:password@a.test'] }).tabs).toEqual(['https://www.google.com/']);
-    expect(restoreWorkspace({ tabs: Array(30).fill('https://a.test'), activeTab: 29 }).tabs).toHaveLength(8);
+    expect(restoreWorkspace({ tabs: Array(MAX_TABS + 2).fill('https://a.test'), activeTab: MAX_TABS + 1 }).tabs).toHaveLength(MAX_TABS);
     expect(restoreWorkspace({ tabs: ['https://a.test'], activeTab: 99 }).activeTab).toBe(0);
     expect(restoreWorkspace({ ratio: 3 }).ratio).toBe(0.65);
   });

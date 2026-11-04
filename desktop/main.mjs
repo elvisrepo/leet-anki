@@ -14,6 +14,7 @@ import { browserFind } from './find-in-page.mjs';
 import { closedTabs } from './closed-tabs.mjs';
 import { randomUUID } from 'node:crypto';
 import { browserDockLayout } from './browser-dock.mjs';
+import { googleEditorReference, findGoogleEditorTab } from './google-editor.mjs';
 import { selectedStudyContent } from './study-selection.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -131,6 +132,27 @@ ipcMain.handle('workspace:browser', (event, request) => {
   } else throw new Error('Invalid browser pane action.');
   return { visible };
 });
+ipcMain.handle('workspace:open-google-editor', (event, value) => {
+  if (!trustedApp(event)) throw new Error('Untrusted Google editor request.');
+  const reference = googleEditorReference(value);
+  if (!reference) return { ok: false, error: 'Use the original Google Docs or Sheets edit/share link.' };
+  const existing = findGoogleEditorTab(tabs.values(), reference);
+  if (existing) {
+    active = existing.id; visible = true;
+    // Preserve loaded editors; a preview tab must navigate to the editing interface.
+    if (!/\/edit\/?$/.test(new URL(existing.url).pathname)) void existing.view.webContents.loadURL(reference.url).catch(() => {});
+    if (browserDock) browserAction('open');
+    layout(); remember();
+  } else if (!newTab(reference.url)) return { ok: false, error: `The browser has ${MAX_TABS} open tabs. Close a tab, then try Edit in browser pane again.` };
+  return { ok: true };
+});
+ipcMain.handle('workspace:open-google-external', async (event, value) => {
+  if (!trustedApp(event)) throw new Error('Untrusted Google editor request.');
+  const reference = googleEditorReference(value);
+  if (!reference) return { ok: false, error: 'Use the original Google Docs or Sheets edit/share link.' };
+  try { await shell.openExternal(reference.url); return { ok: true }; }
+  catch { return { ok: false, error: 'Could not open your default browser. Check your system browser settings.' }; }
+});
 function presentationState() { return { workspaceOnly, fullscreen: !!win?.isFullScreen() }; }
 function publishPresentation() { if (appView && !appView.webContents.isDestroyed()) appView.webContents.send('workspace:presentation-changed', presentationState()); }
 ipcMain.handle('workspace:presentation', (event, action, value) => {
@@ -230,7 +252,7 @@ function newTab(url = DEFAULT_BROWSER_URL, pinned = false) {
   if (browserDock) browserAction('open');
   const safe = webUrl(url);
   if (!safe) return;
-  if (tabs.size >= MAX_TABS) { notice = 'Close a browser tab before opening another (maximum 8).'; publish(); return; }
+  if (tabs.size >= MAX_TABS) { notice = `Close a browser tab before opening another (maximum ${MAX_TABS}).`; publish(); return; }
   const view = new WebContentsView({ webPreferences: { ...securePreferences, session: browserSession, zoomMode: 'isolated' } });
   const tab = { id: ++sequence, view, title: 'Loading…', url: safe, error: '', failures: [], pinned: pinned === true };
   tabs.set(tab.id, tab); active = tab.id; visible = true; notice = '';
