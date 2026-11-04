@@ -1,5 +1,5 @@
 import type { SerializedDockview } from 'dockview-react';
-export const NOTES_PANES = { explorer: 'Document explorer', editor: 'Note editor', graph: 'Knowledge graph', connections: 'Connections', outline: 'Outline', properties: 'Properties', related: 'Related notes' } as const;
+export const NOTES_PANES = { explorer: 'Document explorer', editor: 'Note editor', graph: 'Knowledge graph', connections: 'Connections', outline: 'Outline', properties: 'Properties', related: 'Related notes', browser: 'Browser' } as const;
 export function readNotesLayout(value: unknown): SerializedDockview | null {
   if (!value || typeof value !== 'object' || JSON.stringify(value).length > 500_000) return null;
   const saved = value as { version?: number; workspaceId?: string; layout?: SerializedDockview };

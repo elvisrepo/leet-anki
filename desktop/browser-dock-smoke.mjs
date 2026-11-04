@@ -1,0 +1,88 @@
+import { writeFile } from 'node:fs/promises';
+export async function browserDockSmoke({ win, appView, origin, tabs, active, dock, controls }) {
+  win.show(); win.setSize(1600, 1000);
+  const js = expression => appView.webContents.executeJavaScript(expression, true);
+  const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const until = async (fn, label) => { const end = Date.now() + 20000; while (Date.now() < end) { if (await fn()) return; await pause(50); } throw new Error(`Browser docking: ${label}`); };
+  const assert = (value, label) => { if (!value) throw new Error(`Browser docking: ${label}`); };
+  const click = text => js(`(() => { const button = [...document.querySelectorAll('button')].find(node => node.textContent.trim() === ${JSON.stringify(text)}); if (!button) throw new Error('Missing button: '+${JSON.stringify(text)}); button.click(); })()`);
+  const browser = tabs.get(active()).view;
+  await browser.webContents.loadURL(`${origin}/api/desktop/health?docking=1`);
+  await browser.webContents.executeJavaScript("window.__browserContinuity = 'preserved'");
+  const identity = browser.webContents.id;
+  const fixture = JSON.parse(process.env.LEETANKI_BROWSER_DOCK_FIXTURE);
+  const slot = 'document.querySelector("[data-native-browser-slot]")';
+  const aligned = async () => {
+    if (!dock()?.bounds || !browser.getVisible()) return false;
+    const rect = await js(`(() => { const r = ${slot}?.getBoundingClientRect(); return r && {x:r.x,y:r.y,width:r.width,height:r.height}; })()`);
+    if (!rect) return false;
+    const app = appView.getBounds(), native = browser.getBounds(), toolbar = controls().getBounds();
+    return Math.abs(native.x - rect.x - app.x) < 2 && Math.abs(toolbar.y - rect.y - app.y) < 2 && Math.abs(native.width - rect.width) < 2 && Math.abs(native.y + native.height - rect.y - rect.height - app.y) < 2;
+  };
+  for (const route of ['/notes', `/study/${fixture.source}`, `/problems/${fixture.slug}/solve`]) {
+    await appView.webContents.loadURL(`${origin}${route}`);
+    await until(aligned, `native browser should align with ${route}`);
+    win.setSize(1440, 900); await until(aligned, 'browser follows window resize');
+    win.setSize(1600, 1000); await until(aligned, 'browser follows restored window size'); await pause(300);
+    assert(appView.getBounds().width === win.getContentSize()[0], 'app should reclaim the old fixed browser column');
+    assert(browser.webContents.id === identity && await browser.webContents.executeJavaScript("window.__browserContinuity === 'preserved'"), 'switching workspaces must preserve websites');
+    await until(() => controls().webContents.executeJavaScript('!!document.querySelector("#tabs .tab")'), 'browser controls should load');
+    // Native toolbar keeps the existing tab, address and find controls.
+    await controls().webContents.executeJavaScript("window.desktop.command({type:'find-open'})");
+    await until(() => controls().getBounds().height === 158, 'find toolbar should resize inside the pane');
+    await controls().webContents.executeJavaScript("window.desktop.command({type:'find-close'})");
+    await until(() => controls().getBounds().height === 118, 'find toolbar should collapse');
+    // Maximize/restore and move below another pane using real tab dragging.
+    const tabPoint = await js(`(() => { const tab = [...document.querySelectorAll('.dv-tab')].find(node => node.textContent.trim() === 'Browser'); const r = tab.getBoundingClientRect(); return {x:Math.round(r.x+35),y:Math.round(r.y+r.height/2)}; })()`);
+    for (const clickCount of [1, 2]) { appView.webContents.sendInputEvent({type:'mouseDown',button:'left',clickCount,...tabPoint}); appView.webContents.sendInputEvent({type:'mouseUp',button:'left',clickCount,...tabPoint}); }
+    await until(async () => await js(`(() => { const r = ${slot}.getBoundingClientRect(); return r.width > innerWidth*.65; })()`), 'maximize browser');
+    await until(aligned, 'maximized native bounds');
+    await click('Restore panes'); await until(aligned, 'restore native bounds'); await pause(300);
+    const drag = await js(`(() => { const tab = [...document.querySelectorAll('.dv-tab')].find(node => node.textContent.trim() === 'Browser'); const r = tab.getBoundingClientRect(); const other = document.querySelector('[data-study-pane="source"], [data-notes-pane="editor"], [data-practice-pane="problem"]').getBoundingClientRect(); return {x:Math.round(r.x+35),y:Math.round(r.y+r.height/2),tx:Math.round(other.x+other.width/2),ty:Math.round(other.bottom-20)}; })()`);
+    appView.webContents.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,x:drag.x,y:drag.y});
+    await until(() => !browser.getVisible() && !controls().getVisible(), 'native views hide during dragging');
+    for (let step=1;step<=20;step++) { appView.webContents.sendInputEvent({type:'mouseMove',x:Math.round(drag.x+(drag.tx-drag.x)*step/20),y:Math.round(drag.y+(drag.ty-drag.y)*step/20),button:'left',movementX:1,movementY:1}); await pause(12); }
+    appView.webContents.sendInputEvent({type:'mouseUp',button:'left',clickCount:1,x:drag.tx,y:drag.ty});
+    await until(aligned, 'native browser follows dragged pane');
+    await until(() => js(`${slot}.getBoundingClientRect().y > ${drag.y+30}`), `browser should move below another pane (${route})`);
+    // Native layers cannot cover local dialogs.
+    await js("const dialog = document.createElement('dialog'); dialog.id = 'dock-check-dialog'; dialog.textContent = 'App dialog'; document.body.append(dialog); dialog.showModal();");
+    await until(() => !browser.getVisible() && !controls().getVisible(), 'app dialog hides native surfaces');
+    await js("document.querySelector('#dock-check-dialog').remove()"); await until(aligned, 'closing dialog restores browser');
+    await js("const modal = document.createElement('div'); modal.id = 'dock-check-modal'; modal.setAttribute('role','dialog'); modal.textContent = 'App modal'; document.body.append(modal);");
+    await until(() => !browser.getVisible() && !controls().getVisible(), 'ARIA app modal hides native surfaces');
+    await js("document.querySelector('#dock-check-modal').remove()"); await until(aligned, 'closing app modal restores browser');
+    // Reload restores the saved docking position without reloading the website.
+    await pause(300);
+    const before = await js(`${slot}.getBoundingClientRect().y`);
+    await js('window.__dockReload = true');
+    appView.webContents.reload();
+    await until(() => js(`!window.__dockReload && !!${slot}`), 'new app document should mount');
+    await until(aligned, 'saved browser pane restores after app reload');
+    await pause(300);
+    const restoredY = await js(`${slot}.getBoundingClientRect().y`);
+    assert(Math.abs(restoredY - before) < 3, `saved pane placement should restore (${route}: ${before} -> ${restoredY}; ${JSON.stringify(await js(`(() => { const r = document.querySelector('[data-workspace-docking], [data-study-docking]').getBoundingClientRect(); return {y:r.y,height:r.height}; })()`))})`);
+    assert(await browser.webContents.executeJavaScript("window.__browserContinuity === 'preserved'"), 'layout restore must keep website state');
+    const companion = route === '/notes' ? 'connections' : route.startsWith('/study/') ? 'cards' : 'notes';
+    await js(`(() => { const set = (label, value) => { const node = document.querySelector('[aria-label="'+label+'"]'); const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set; setter.call(node,value); node.dispatchEvent(new Event('change',{bubbles:true})); }; set('Pane content',${JSON.stringify(companion)}); set('New pane placement','within'); })()`);
+    await click('＋ Add pane');
+    await until(() => !browser.getVisible() && !controls().getVisible(), 'inactive browser tab hides both native surfaces');
+    const browserTabPoint = await js(`(() => { const r = [...document.querySelectorAll('.dv-tab')].find(node => node.textContent.trim() === 'Browser').getBoundingClientRect(); return {x:Math.round(r.x+25),y:Math.round(r.y+r.height/2)}; })()`);
+    appView.webContents.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,...browserTabPoint});
+    appView.webContents.sendInputEvent({type:'mouseUp',button:'left',clickCount:1,...browserTabPoint});
+    await until(aligned, 'selecting browser tab restores both native surfaces');
+    await js("[...document.querySelectorAll('.dv-tab')].find(node => node.textContent.trim() === 'Browser').querySelector('[aria-label=\"Close tab\"]').click()");
+    await until(() => !browser.getVisible() && !controls().getVisible(), 'closing browser pane hides native surfaces');
+    await win.webContents.executeJavaScript("window.desktop.command({type:'toggle'})");
+    await until(aligned, 'Show browser reopens a docked pane');
+    // Remote website gets no docking bridge, even at the same loopback origin.
+    assert(await browser.webContents.executeJavaScript("typeof window.workspaceBrowser === 'undefined'"), 'remote browser must have no workspace IPC bridge');
+  }
+  await pause(200);
+  await writeFile('/tmp/leetanki-browser-docking.png', (await appView.webContents.capturePage()).toPNG());
+  await writeFile('/tmp/leetanki-browser-docking-controls.png', (await controls().webContents.capturePage()).toPNG());
+  await writeFile('/tmp/leetanki-browser-docking-page.png', (await browser.webContents.capturePage()).toPNG());
+  await appView.webContents.loadURL(`${origin}/study`);
+  await until(() => !dock() && browser.getVisible() && !controls().getVisible() && appView.getBounds().width < win.getContentSize()[0], 'other pages retain the existing desktop browser split');
+  assert(await browser.webContents.executeJavaScript("window.__browserContinuity === 'preserved'"), 'leaving a dock workspace must preserve websites');
+}

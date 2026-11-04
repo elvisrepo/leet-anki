@@ -7,6 +7,7 @@ import { useStudyDock } from './dock-context';
 import { paneId, readStudyLayout, type StudyLayout, type StudyPane } from '@/lib/study-dock-layout';
 import s from './dock-workspace.module.css';
 import { FocusablePaneTab, PaneFocusControls } from '../workspace/pane-focus';
+import { BrowserPane, BrowserDockController, useDesktopBrowser } from '../workspace/browser-pane';
 import { useDockPersistence } from '../workspace/use-dock-persistence';
 
 function Pane({ api, params }: IDockviewPanelProps<StudyPane>) {
@@ -22,6 +23,7 @@ function Pane({ api, params }: IDockviewPanelProps<StudyPane>) {
   const materialRef = useCallback((handle: { flush(): Promise<boolean> } | null) => registerGuard(id, handle ? () => handle.flush() : null), [id, registerGuard]);
   const unavailable = params.kind === 'block' && !dock.blocks.some(block => block.id === params.blockId);
   return <section ref={host} aria-label={params.kind === 'source' ? 'Study source' : params.kind === 'notebook' ? 'Study block notes' : `Pane: ${dock.title(params)}`} data-study-pane={id} className={s.pane}>
+    {params.kind === 'browser' && <BrowserPane />}
     {unavailable && <p className="p-4 text-sm text-muted">This block was removed. You can close this pane.</p>}
     {params.kind === 'material' && dock.renderMaterial(params.resourceId, materialRef)}
     {params.kind === 'cards' && <div className="h-full overflow-y-auto p-4">{dock.renderCards()}</div>}
@@ -41,7 +43,7 @@ function defaultLayout(api: DockviewApi, title: string, compact: boolean) {
   if (compact) api.getPanel('source')?.api.setActive();
 }
 export function StudyDockWorkspace() {
-  const dock = useStudyDock()!, latest = useRef(dock);
+  const dock = useStudyDock()!, latest = useRef(dock), desktopBrowser = useDesktopBrowser();
   useEffect(() => { latest.current = dock; }, [dock]);
   const [focusApi, setFocusApi] = useState<DockviewApi | null>(null);
   const [choice, setChoice] = useState('notebook'), [direction, setDirection] = useState<'right' | 'below' | 'within' | null>(null);
@@ -77,7 +79,7 @@ export function StudyDockWorkspace() {
       pane = { kind: 'block', blockId: block.id };
     } else if (choice.startsWith('block:')) pane = { kind: 'block', blockId: choice.slice(6) };
     else if (choice.startsWith('material:')) pane = { kind: 'material', resourceId: choice.slice(9) };
-    else pane = { kind: choice as 'source' | 'notebook' | 'cards' };
+    else pane = { kind: choice as 'source' | 'notebook' | 'cards' | 'browser' };
     dock.open(pane, direction ?? (persistence.compact ? 'within' : 'right'));
   };
   const restore = async (value: unknown) => {
@@ -100,7 +102,7 @@ export function StudyDockWorkspace() {
   return <div className={s.workspace} data-study-docking>
     <div className={s.toolbar}>
       <label className="sr-only" htmlFor="study-add-pane">Pane content</label><select id="study-add-pane" aria-label="Pane content" value={choice} onChange={event => setChoice(event.target.value)}>
-        <optgroup label="Workspace"><option value="source">Current source</option><option value="notebook">Notebook</option><option value="cards">Recall cards</option></optgroup>
+        <optgroup label="Workspace"><option value="source">Current source</option><option value="notebook">Notebook</option><option value="cards">Recall cards</option>{desktopBrowser && <option value="browser">Browser</option>}</optgroup>
         <optgroup label="New notebook block"><option value="new:text">New text block</option><option value="new:board">New drawing block</option><option value="new:code">New code block</option></optgroup>
         <optgroup label="Existing notebook blocks">{dock.blocks.map(block => <option key={block.id} value={`block:${block.id}`}>{dock.title({ kind: 'block', blockId: block.id })}</option>)}</optgroup>
         <optgroup label="Other materials in this topic">{dock.resources.filter(resource => resource.id !== dock.resource.id && resource.kind !== 'topic' && (resource.topicId ?? null) === (dock.resource.topicId ?? null)).map(resource => <option key={resource.id} value={`material:${resource.id}`}>{resource.title}</option>)}</optgroup>
@@ -110,6 +112,7 @@ export function StudyDockWorkspace() {
       <button onClick={() => { void dock.guard().then(ok => { if (ok && dock.api.current) { persistence.prepare(); defaultLayout(dock.api.current, dock.resource.title, persistence.compact); setSelected(''); } }); }}>Reset panes</button>
     </div>
     {(message || dock.error) && <p role="status" className="px-3 py-1 text-xs text-amber-200">{dock.error || message}</p>}
+    <BrowserDockController api={focusApi} scope={`study:${owner}`} onOpen={() => dock.open({ kind: 'browser' }, persistence.compact ? 'within' : 'right')} onClose={() => { void dock.close('browser'); }} />
     <div className={s.canvas}><DockviewReact components={components} defaultTabComponent={Tab} onReady={onReady} theme={themeDark} dndStrategy="pointer" disableFloatingGroups defaultRenderer="always" watermarkComponent={Empty} getTabContextMenuItems={() => []} /></div>
     <p className={s.hint}>Drag a tab to split or stack. Double-click a tab to maximize or restore. Closing a pane keeps its content. Layouts are saved on this device.</p>
   </div>;

@@ -5,6 +5,7 @@ import 'dockview-react/dist/styles/dockview.css';
 import { parkWorkspacePanes, useWorkspaceDock } from './dock-context';
 import s from '../study/dock-workspace.module.css';
 import { FocusablePaneTab, PaneFocusControls } from './pane-focus';
+import { BrowserPane, BrowserDockController, useDesktopBrowser } from './browser-pane';
 import { useDockPersistence } from './use-dock-persistence';
 import { setPaneVisibility } from '@/lib/study-dock-host';
 function Pane({ api, params }: IDockviewPanelProps<{ id: string }>) {
@@ -15,7 +16,7 @@ function Pane({ api, params }: IDockviewPanelProps<{ id: string }>) {
     const visibility = api.onDidVisibilityChange(event => { setPaneVisibility(node, event.isVisible, 'flex'); });
     return () => { visibility.dispose(); registerSlot(params.id, null); };
   }, [api, params.id, registerSlot]);
-  return <section ref={host} data-workspace-pane={params.id} data-practice-pane={dock.config.namespace === 'practice' ? params.id : undefined} data-notes-pane={dock.config.namespace === 'notes' ? params.id : undefined} aria-label={dock.config.paneTitles[params.id]} className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-panel" />;
+  return <section ref={host} data-workspace-pane={params.id} data-practice-pane={dock.config.namespace === 'practice' ? params.id : undefined} data-notes-pane={dock.config.namespace === 'notes' ? params.id : undefined} aria-label={dock.config.paneTitles[params.id]} className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-panel">{params.id === 'browser' && <BrowserPane />}</section>;
 }
 function Tab(props: IDockviewPanelHeaderProps) { const dock = useWorkspaceDock(); return <FocusablePaneTab {...props} onClose={() => { void dock.close(props.api.id); }} />; }
 const components = { practice: Pane, notes: Pane };
@@ -29,7 +30,7 @@ function defaultLayout(dock: ReturnType<typeof useWorkspaceDock>, compact: boole
   if (!compact) for (const id of [...dock.config.defaults].reverse()) { const width = dock.config.widths?.[id]; if (width) api.getPanel(id)?.group.api.setSize({ width: Math.min(width, api.width * .3) }); }
 }
 export function DockLayoutWorkspace() {
-  const dock = useWorkspaceDock(), latest = useRef(dock);
+  const dock = useWorkspaceDock(), latest = useRef(dock), desktopBrowser = useDesktopBrowser();
   const [focusApi, setFocusApi] = useState<DockviewApi | null>(null);
   const [choice, setChoice] = useState(Object.keys(dock.config.paneTitles)[0]), [direction, setDirection] = useState<'right' | 'below' | 'within' | null>(null);
   const [names, setNames] = useState<string[]>([]), [selected, setSelected] = useState(''), [name, setName] = useState(''), [message, setMessage] = useState('');
@@ -58,7 +59,7 @@ export function DockLayoutWorkspace() {
   };
   return <div data-workspace-docking={dock.config.namespace} data-practice-docking={dock.config.namespace === 'practice' ? '' : undefined} data-notes-docking={dock.config.namespace === 'notes' ? '' : undefined} className={s.workspace}>
     <div className={s.toolbar}>
-      <select aria-label="Pane content" value={choice} onChange={event => setChoice(event.target.value)}>{Object.entries(dock.config.paneTitles).map(([id, title]) => <option key={id} value={id}>{title}</option>)}</select>
+      <select aria-label="Pane content" value={choice} onChange={event => setChoice(event.target.value)}>{Object.entries(dock.config.paneTitles).filter(([id]) => id !== 'browser' || desktopBrowser).map(([id, title]) => <option key={id} value={id}>{title}</option>)}</select>
       <select aria-label="New pane placement" value={direction ?? (persistence.compact ? 'within' : 'right')} onChange={event => setDirection(event.target.value as typeof direction)}><option value="right">Split right</option><option value="below">Split below</option><option value="within">As a tab</option></select>
       <button onClick={() => dock.open(choice, direction ?? (persistence.compact ? 'within' : 'right'))}>＋ Add pane</button><PaneFocusControls api={focusApi} /><span className={s.spacer} />
       <select aria-label={`Saved ${dock.config.namespace} layouts`} value={selected} onChange={event => { const next = event.target.value; setSelected(next); setName(next); if (next) try { void restore(JSON.parse(localStorage.getItem(namedKey) || '{}')[next]); } catch { setMessage('Could not read saved layouts.'); } }}><option value="">Saved layouts</option>{names.map(value => <option key={value}>{value}</option>)}</select>
@@ -67,6 +68,7 @@ export function DockLayoutWorkspace() {
       <button onClick={() => { void dock.guard().then(ok => { if (ok && dock.api.current) { persistence.prepare(); defaultLayout(dock, persistence.compact); setSelected(''); } }); }}>Reset panes</button>
     </div>
     {(message || dock.error) && <p role="status" className="px-3 py-1 text-xs text-amber-200">{dock.error || message}</p>}
+    <BrowserDockController api={focusApi} scope={dock.scope} onOpen={() => dock.open('browser', persistence.compact ? 'within' : 'right')} onClose={() => { void dock.close('browser'); }} />
     <div className={s.canvas}><DockviewReact components={components} defaultTabComponent={Tab} onReady={onReady} theme={themeDark} dndStrategy="pointer" disableFloatingGroups defaultRenderer="always" watermarkComponent={Empty} getTabContextMenuItems={() => []} /></div>
     <p className={s.hint}>Drag tabs to split or stack panes. Double-click a tab to maximize or restore. Closing a pane keeps its content. Layouts are saved on this device.</p>
   </div>;

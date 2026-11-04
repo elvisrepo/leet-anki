@@ -13,11 +13,13 @@ import { captureSelection } from '../lib/capture-selection.mjs';
 import { browserFind } from './find-in-page.mjs';
 import { closedTabs } from './closed-tabs.mjs';
 import { randomUUID } from 'node:crypto';
+import { browserDockLayout } from './browser-dock.mjs';
 import { selectedStudyContent } from './study-selection.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const appOrigin = localAppUrl(process.env.LEETANKI_DESKTOP_URL);
 const shellUrl = pathToFileURL(path.join(here, 'shell.html')).href;
+const browserPaneUrl = `${shellUrl}?pane=1`;
 const captureUrl = pathToFileURL(path.join(here, 'capture.html')).href;
 const updatesUrl = pathToFileURL(path.join(here, 'updates.html')).href;
 const updatesLink = 'leetanki-desktop://updates';
@@ -96,7 +98,39 @@ function trusted(event, contents, url) {
   return contents && !contents.isDestroyed() && event.sender === contents
     && event.senderFrame === contents.mainFrame && event.senderFrame.url === url;
 }
-let workspaceOnly = false;
+let workspaceOnly = false, browserDock = null, dockControls = null;
+function trustedApp(event) {
+  const contents = appView?.webContents;
+  return contents && !contents.isDestroyed() && event.sender === contents && event.senderFrame === contents.mainFrame && isApp(event.senderFrame.url);
+}
+function browserAction(action) { appView?.webContents.send('workspace:browser-action', action); }
+function ensureBrowserControls() {
+  if (dockControls) return;
+  dockControls = new WebContentsView({ webPreferences: { ...securePreferences, preload: path.join(here, 'preload.cjs') } });
+  win.contentView.addChildView(dockControls); dockControls.setVisible(false);
+  dockControls.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  dockControls.webContents.on('will-navigate', event => event.preventDefault());
+  dockControls.webContents.on('did-finish-load', () => publish());
+  void dockControls.webContents.loadURL(browserPaneUrl);
+}
+ipcMain.handle('workspace:browser', (event, request) => {
+  if (!trustedApp(event)) throw new Error('Untrusted browser pane request.');
+  if (!request || typeof request.token !== 'string' || request.token.length > 160) throw new Error('Invalid browser pane request.');
+  if (request.action === 'claim') {
+    const wasVisible = visible;
+    browserDock = { token: request.token, bounds: null }; ensureBrowserControls(); layout();
+    return { visible: wasVisible };
+  }
+  if (browserDock?.token !== request.token) return { visible };
+  if (request.action === 'release') { browserDock = null; layout(); }
+  else if (request.action === 'update' && typeof request.opened === 'boolean') {
+    const opening = request.opened && !visible;
+    browserDock.bounds = request.bounds; visible = request.opened;
+    if (opening && !tabs.size) newTab();
+    layout(); remember();
+  } else throw new Error('Invalid browser pane action.');
+  return { visible };
+});
 function presentationState() { return { workspaceOnly, fullscreen: !!win?.isFullScreen() }; }
 function publishPresentation() { if (appView && !appView.webContents.isDestroyed()) appView.webContents.send('workspace:presentation-changed', presentationState()); }
 ipcMain.handle('workspace:presentation', (event, action, value) => {
@@ -110,23 +144,26 @@ ipcMain.handle('workspace:presentation', (event, action, value) => {
 function snapshot() {
   const [width, height] = win.getContentSize();
   return {
-    workspaceOnly, visible, ratio, active, dragging, maxTabs: MAX_TABS, notice, captureShortcut: Boolean(captures?.registered), bookmarks: browserControls?.state().bookmarks || [],
+    workspaceOnly, docked: !!browserDock, visible, ratio, active, dragging, maxTabs: MAX_TABS, notice, captureShortcut: Boolean(captures?.registered), bookmarks: browserControls?.state().bookmarks || [],
     find: tabs.get(active)?.find?.state() || { open: false, text: '', matches: 0, active: 0, searching: false },
     zoom: browserControls?.zoom.factor(tabs.get(active)?.url) ?? 1,
     closedTabCount: recentlyClosed.count,
-    layout: workspaceLayout(width, height, visible, ratio, tabs.get(active)?.find?.state().open === true, workspaceOnly),
+    layout: workspaceLayout(width, height, visible && !browserDock, ratio, tabs.get(active)?.find?.state().open === true, workspaceOnly),
     tabs: orderedBrowserTabs(tabs.values()).map((tab) => ({ id: tab.id, title: tab.title, url: tab.url, pinned: tab.pinned, error: tab.error, failures: tab.failures.length,
       back: tab.view.webContents.navigationHistory.canGoBack(), forward: tab.view.webContents.navigationHistory.canGoForward() })),
   };
 }
 function publish(extra = {}) {
-  if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send('desktop:state-changed', { ...snapshot(), ...extra });
+  if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) { const state = { ...snapshot(), ...extra }; win.webContents.send('desktop:state-changed', state); if (dockControls && !dockControls.webContents.isDestroyed()) dockControls.webContents.send('desktop:state-changed', state); }
 }
 function layout() {
   if (!win || win.isDestroyed()) return;
   const state = snapshot();
   appView.setBounds(state.layout.app); appView.setVisible(true);
-  for (const tab of tabs.values()) { tab.view.setBounds(state.layout.browser); tab.view.setVisible(visible && tab.id === active && !tab.error); }
+  const dock = browserDock && browserDockLayout(browserDock.bounds, state.layout.app, appView.webContents.getZoomFactor(), state.find.open);
+  dockControls?.setVisible(!!dock && visible);
+  if (dock) dockControls.setBounds(dock.controls);
+  for (const tab of tabs.values()) { tab.view.setBounds(dock ? dock.browser : state.layout.browser); tab.view.setVisible(visible && (!browserDock || !!dock && dock.browser.height > 0) && tab.id === active && !tab.error); }
   publish();
 }
 function queueLayout() {
@@ -190,6 +227,7 @@ function attachNavigation(contents, local = false) {
   });
 }
 function newTab(url = DEFAULT_BROWSER_URL, pinned = false) {
+  if (browserDock) browserAction('open');
   const safe = webUrl(url);
   if (!safe) return;
   if (tabs.size >= MAX_TABS) { notice = 'Close a browser tab before opening another (maximum 8).'; publish(); return; }
@@ -223,7 +261,7 @@ function newTab(url = DEFAULT_BROWSER_URL, pinned = false) {
 }
 function openFind(tab = tabs.get(active)) {
   if (!tab) return;
-  visible = true; tab.find.open(); layout(); win.webContents.focus(); publish({ focusFind: true });
+  visible = true; if (browserDock) browserAction('open'); tab.find.open(); layout(); (browserDock ? dockControls : win)?.webContents.focus(); publish({ focusFind: true });
 }
 async function sendBrowserToStudy(contents = tabs.get(active)?.view.webContents, context = {}) {
   const url = contents && !contents.isDestroyed() ? webUrl(contents.getURL()) : null;
@@ -282,7 +320,7 @@ function closeTab(id) {
   tabs.delete(id); win.contentView.removeChildView(tab.view); tab.view.webContents.close();
   const remaining = orderedBrowserTabs(tabs.values());
   if (active === id) active = remaining[Math.min(index, remaining.length - 1)]?.id ?? null;
-  if (!tabs.size) visible = false;
+  if (!tabs.size && !browserDock) visible = false;
   layout(); remember();
 }
 function reopenTab() {
@@ -402,9 +440,9 @@ function trackPaneDrag(contents, offsetX) {
     if (dragging && input.key === 'Escape') { finishDrag(); event.preventDefault(); }
   });
 }
-ipcMain.handle('desktop:state', (event) => { if (!trusted(event, win?.webContents, shellUrl)) throw new Error('Untrusted desktop request.'); return snapshot(); });
+ipcMain.handle('desktop:state', (event) => { if (!trusted(event, win?.webContents, shellUrl) && !trusted(event, dockControls?.webContents, browserPaneUrl)) throw new Error('Untrusted desktop request.'); return snapshot(); });
 ipcMain.handle('desktop:command', (event, command) => {
-  if (!trusted(event, win?.webContents, shellUrl)) throw new Error('Untrusted desktop request.');
+  if (!trusted(event, win?.webContents, shellUrl) && !trusted(event, dockControls?.webContents, browserPaneUrl)) throw new Error('Untrusted desktop request.');
   if (!command || typeof command !== 'object') return { error: 'Invalid command.' };
   const tab = tabs.get(active), contents = tab?.view.webContents;
   switch (command.type) {
@@ -435,8 +473,9 @@ ipcMain.handle('desktop:command', (event, command) => {
     case 'bookmark-context': browserControls?.context(command.id); break;
     case 'capture': captures?.open(); break;
     case 'updates': openUpdates(); break;
-    case 'toggle': visible = !visible; if (visible && !tabs.size) newTab(); layout(); remember(); break;
+    case 'toggle': if (browserDock) { browserAction('toggle'); break; } visible = !visible; if (visible && !tabs.size) newTab(); layout(); remember(); break;
     case 'chatgpt': {
+      if (browserDock) browserAction('open');
       const existing = [...tabs.values()].find((item) => { try { return new URL(item.url).hostname === 'chatgpt.com'; } catch { return false; } });
       if (existing) { active = existing.id; visible = true; layout(); remember(); } else newTab('https://chatgpt.com/'); break;
     }
@@ -496,7 +535,8 @@ async function createWindow() {
   appView.webContents.on('did-navigate-in-page', (_event, _url, mainFrame) => { if (mainFrame) rememberAppPage(); });
   win.on('enter-full-screen', () => { layout(); publishPresentation(); });
   win.on('leave-full-screen', () => { layout(); publishPresentation(); });
-  appView.webContents.on('render-process-gone', () => { workspaceOnly = false; layout(); });
+  appView.webContents.on('render-process-gone', () => { workspaceOnly = false; browserDock = null; layout(); });
+  appView.webContents.on('did-start-navigation', (_event, _url, inPlace, mainFrame) => { if (mainFrame && !inPlace) { browserDock = null; layout(); } });
   win.on('resize', () => { layout(); remember(); });
   win.on('move', remember);
   win.on('maximize', () => { maximized = true; remember(); });
@@ -525,12 +565,13 @@ async function createWindow() {
     browserControls?.dispose();
     if (updatesWindow && !updatesWindow.isDestroyed()) updatesWindow.close();
     clearTimeout(configTimer); clearTimeout(dragTimer); clearTimeout(resizeTimer);
+    if (dockControls && !dockControls.webContents.isDestroyed()) dockControls.webContents.close();
     for (const tab of tabs.values()) if (!tab.view.webContents.isDestroyed()) tab.view.webContents.close();
     tabs.clear(); if (picker) picker.window.close(); app.quit();
   });
   browserControls = await browserTools({ file: path.join(app.getPath('userData'), 'browser-tools.json'), session: browserSession, parent: win, changed: publish, views: () => [...tabs.values()].map(tab => tab.view.webContents), smoke, navigate: (url, fresh = false) => {
     const tab = tabs.get(active);
-    visible = true;
+    visible = true; if (browserDock) browserAction('open');
     if (fresh || !tab) newTab(url); else { tab.url = url; void tab.view.webContents.loadURL(url).catch(() => {}); layout(); remember(); }
   } });
   win.webContents.on('before-input-event', (event, input) => { if (visible) zoomKey(event, input, tabs.get(active)); });
@@ -548,8 +589,8 @@ async function createWindow() {
       { label: 'Pin/unpin current browser tab', click: () => { const tab = tabs.get(active); if (tab) pinTab(tab.id, !tab.pinned); } },
       { label: 'Reopen closed browser tab', accelerator: 'CommandOrControl+Shift+T', click: () => reopenTab() },
       { label: 'Desktop updates & recovery', click: openUpdates },
-      { label: 'Toggle browser pane', accelerator: 'CommandOrControl+Shift+B', click: () => { visible = !visible; if (visible && !tabs.size) newTab(); layout(); remember(); } },
-      { label: 'Website address', accelerator: 'CommandOrControl+L', click: () => { visible = true; if (!tabs.size) newTab(); layout(); remember(); publish({ focusAddress: true }); win.webContents.focus(); } },
+      { label: 'Toggle browser pane', accelerator: 'CommandOrControl+Shift+B', click: () => { if (browserDock) { browserAction('toggle'); return; } visible = !visible; if (visible && !tabs.size) newTab(); layout(); remember(); } },
+      { label: 'Website address', accelerator: 'CommandOrControl+L', click: () => { visible = true; if (browserDock) browserAction('open'); if (!tabs.size) newTab(); layout(); remember(); publish({ focusAddress: true }); (browserDock ? dockControls : win)?.webContents.focus(); } },
       { label: 'Reload workspace', accelerator: 'CommandOrControl+Shift+R', click: () => appView.webContents.reload() },
       { type: 'separator' }, { role: 'quit' },
     ] }, { role: 'editMenu' }, { role: 'viewMenu' },
@@ -671,6 +712,12 @@ async function captureSmokeTest() {
   closing = true; appView.webContents.close(); win.close();
 }
 async function smokeTest() {
+  if (process.env.LEETANKI_DESKTOP_SMOKE_ONLY === 'browser-dock') {
+    if (!process.env.KNOWLEDGE_ISOLATED_DB || !process.env.LEETANKI_BROWSER_DOCK_FIXTURE) throw new Error('Browser docking smoke requires an isolated fixture.');
+    const { browserDockSmoke } = await import('./browser-dock-smoke.mjs');
+    await browserDockSmoke({ win, appView, origin: appOrigin, tabs, active: () => active, dock: () => browserDock, controls: () => dockControls });
+    console.log('DESKTOP_BROWSER_DOCK_SMOKE_OK'); win.close(); return;
+  }
   if (process.env.LEETANKI_DESKTOP_SMOKE_ONLY === 'video-workspace') {
     const fixture = JSON.parse(process.env.LEETANKI_VIDEO_WORKSPACE_FIXTURE || '{}');
     if (!process.env.KNOWLEDGE_ISOLATED_DB || !['video', 'unit', 'next'].every(key => /^[a-f0-9-]{36}$/i.test(fixture[key] || ''))) throw new Error('Video workspace smoke requires an isolated fixture.');

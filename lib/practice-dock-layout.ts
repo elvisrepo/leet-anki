@@ -1,5 +1,5 @@
 import type { SerializedDockview } from 'dockview-react';
-export const PRACTICE_PANES = { problem: 'Problem information', board: 'Drawing board', code: 'Python code', solution: 'My solution', notes: 'Problem notes' } as const;
+export const PRACTICE_PANES = { problem: 'Problem information', board: 'Drawing board', code: 'Python code', solution: 'My solution', notes: 'Problem notes', browser: 'Browser' } as const;
 export type PracticePane = keyof typeof PRACTICE_PANES;
 export type PracticeLayout = { version: 1; problemId: number; layout: SerializedDockview };
 export function readPracticeLayout(value: unknown, problemId: number): PracticeLayout | null {

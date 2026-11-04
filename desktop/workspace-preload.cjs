@@ -11,3 +11,13 @@ contextBridge.exposeInMainWorld('workspacePresentation', {
     return () => ipcRenderer.removeListener('workspace:presentation-changed', listener);
   },
 });
+contextBridge.exposeInMainWorld('workspaceBrowser', {
+  claim: token => ipcRenderer.invoke('workspace:browser', { action: 'claim', token }),
+  update: (token, opened, bounds) => ipcRenderer.invoke('workspace:browser', { action: 'update', token, opened, bounds }),
+  release: token => ipcRenderer.invoke('workspace:browser', { action: 'release', token }),
+  onAction: callback => {
+    const listener = (_event, action) => callback(action);
+    ipcRenderer.on('workspace:browser-action', listener);
+    return () => ipcRenderer.removeListener('workspace:browser-action', listener);
+  },
+});

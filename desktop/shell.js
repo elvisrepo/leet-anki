@@ -1,4 +1,5 @@
 const ui = Object.fromEntries([...document.querySelectorAll('[id]')].map((node) => [node.id, node]));
+const paneWindow = new URLSearchParams(location.search).has('pane');
 let current, dragging = false, dragPointer = null, tabSignature = '', bookmarkSignature = '';
 let findTimer, findTab;
 async function command(type, extra = {}) {
@@ -9,8 +10,8 @@ async function command(type, extra = {}) {
 }
 function render(state) {
   current = state;
-  const top = state.workspaceOnly ? 0 : 44;
-  document.querySelector('.topbar').style.display = state.workspaceOnly ? 'none' : '';
+  const top = paneWindow || state.workspaceOnly ? 0 : 44;
+  document.querySelector('.topbar').style.display = paneWindow || state.workspaceOnly ? 'none' : '';
   ui['browser-tools'].style.top = `${top}px`;
   ui.divider.style.top = `${top}px`;
   ui['quick-capture'].title = state.captureShortcut ? 'Quick capture · Ctrl/⌘+Shift+Space (works outside the app)' : 'Quick capture (global shortcut unavailable; use this button)';
@@ -21,10 +22,10 @@ function render(state) {
   }
   ui.toggle.textContent = state.visible ? 'Hide browser' : 'Show browser';
   ui.toggle.setAttribute('aria-expanded', String(state.visible));
-  ui['browser-tools'].hidden = !state.visible;
-  ui.divider.hidden = !state.visible;
-  ui['browser-tools'].style.width = `${state.layout.browser.width}px`;
-  ui['browser-tools'].style.height = `${state.layout.browser.y - top}px`;
+  ui['browser-tools'].hidden = !state.visible || state.docked && !paneWindow;
+  ui.divider.hidden = !state.visible || state.docked || paneWindow;
+  ui['browser-tools'].style.width = paneWindow ? '100%' : `${state.layout.browser.width}px`;
+  ui['browser-tools'].style.height = paneWindow ? '100%' : `${state.layout.browser.y - top}px`;
   ui['find-form'].hidden = !state.find.open;
   if (findTab !== state.active || document.activeElement !== ui['find-text']) ui['find-text'].value = state.find.text;
   if (findTab !== state.active) clearTimeout(findTimer);
