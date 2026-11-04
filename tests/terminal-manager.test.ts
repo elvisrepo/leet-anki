@@ -1,0 +1,56 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { mkdtemp, rm, mkdir } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { TerminalManager, terminalId, herdrName } from '../desktop/terminals.mjs';
+import { readStudyLayout } from '../lib/study-dock-layout';
+import { readPracticeLayout } from '../lib/practice-dock-layout';
+import { readNotesLayout } from '../lib/notes-dock-layout';
+const managers: TerminalManager[] = [], directories: string[] = [];
+afterEach(async () => { for (const manager of managers.splice(0)) await manager.dispose(); vi.unstubAllEnvs(); await Promise.all(directories.splice(0).map(directory => rm(directory, { recursive: true, force: true }))); });
+const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+async function until(check: () => boolean) { const end = Date.now() + 8000; while (Date.now() < end) { if (check()) return; await pause(25); } throw new Error('Terminal did not settle'); }
+it('runs real interactive PTYs, resizes, interrupts foreground jobs, and reattaches without restarting the shell', async () => {
+  vi.stubEnv('SHELL', '/bin/sh');
+  const directory = await mkdtemp('/tmp/leetanki-pty-'); directories.push(directory); await mkdir(`${directory}/project folder`);
+  const events: { type: string; data?: string; session?: { status: string } }[] = [];
+  const manager = await new TerminalManager({ file: `${directory}/sessions.json`, defaultCwd: directory, emit: (event: { type: string; id?: string; token?: string; seq?: number; data?: string; session?: { status: string } }) => { events.push(event); if (event.type === 'data') manager.control({ action: 'ack', id: event.id, token: event.token, seq: event.seq }); } }).initialize(); managers.push(manager);
+  const id = `terminal:${randomUUID()}`, token = 'viewer-a';
+  await manager.start({ id, kind: 'terminal', cwd: `${directory}/project folder`, name: 'Build shell' }); manager.attach(id, token);
+  manager.control({ action: 'resize', id, token, cols: 91, rows: 27 });
+  manager.control({ action: 'write', id, token, data: "export LEETANKI_STATE=retained; printf '__READY__\\n'; stty size; test -t 0 && printf '__TTY__\\n'\n" });
+  await until(() => events.some(event => event.data?.includes('__TTY__\r\n')));
+  expect(events.map(event => event.data || '').join('')).toContain('27 91');
+  manager.control({ action: 'detach', id, token });
+  const snapshot = manager.attach(id, 'viewer-b'); expect(snapshot?.buffer).toContain('__READY__');
+  manager.control({ action: 'write', id, token: 'viewer-b', data: "printf '__STATE_%s__\\n' \"$LEETANKI_STATE\"\n" });
+  await until(() => events.some(event => event.data?.includes('__STATE_retained__')));
+  manager.control({ action: 'write', id, token: 'viewer-b', data: 'sleep 30\n' }); await pause(100);
+  manager.control({ action: 'write', id, token: 'viewer-b', data: '\x03' });
+  manager.control({ action: 'write', id, token: 'viewer-b', data: "printf '__INTERRUPTED__\\n'\n" });
+  await until(() => events.some(event => event.data?.includes('__INTERRUPTED__\r\n')));
+  manager.control({ action: 'stop', id, token: 'viewer-b' }); await until(() => manager.list().sessions[0].status === 'stopped');
+  const restored = await new TerminalManager({ file: `${directory}/sessions.json`, emit: () => {}, defaultCwd: directory }).initialize(); managers.push(restored);
+  expect(restored.list().sessions[0]).toMatchObject({ id, cwd: `${directory}/project folder`, name: 'Build shell', status: 'stopped' });
+});
+it('validates session IDs and Herdr names, prevents stale viewers from controlling shells, and serializes duplicate starts', async () => {
+  expect(terminalId('terminal:../../file')).toBe(false); expect(herdrName('hello; touch file')).toBe(false);
+  const directory = await mkdtemp('/tmp/leetanki-pty-policy-'); directories.push(directory);
+  const manager = await new TerminalManager({ file: `${directory}/sessions.json`, defaultCwd: directory, emit: () => {} }).initialize(); managers.push(manager);
+  const id = `terminal:${randomUUID()}`;
+  const [first, second] = await Promise.all([manager.start({ id, kind: 'terminal', cwd: directory }), manager.start({ id, kind: 'terminal', cwd: directory })]);
+  expect(first).toEqual(second); expect(manager.list().sessions).toHaveLength(1);
+  manager.attach(id, 'current'); manager.control({ action: 'stop', id, token: 'stale' });
+  expect(manager.list().sessions[0].status).toBe('running');
+  await expect(manager.start({ id: `herdr:${randomUUID()}`, kind: 'terminal', cwd: directory })).rejects.toThrow('Invalid terminal');
+  expect(() => manager.control({ action: 'resize', id, token: 'current', cols: -1, rows: 20 })).toThrow('Invalid terminal size');
+});
+it('restores multiple terminal references in all layouts while rejecting fabricated IDs and components', () => {
+  const id = `terminal:${randomUUID()}`, herdr = `herdr:${randomUUID()}`;
+  const grid = { root: { type: 'branch', data: [], size: 0 }, width: 1000, height: 700, orientation: 'HORIZONTAL' };
+  const shared = (namespace: string) => ({ grid, panels: Object.fromEntries([id, herdr].map(id => [id, { id, contentComponent: namespace, params: { id } }])) });
+  expect(readPracticeLayout({ version: 1, problemId: 1, layout: shared('practice') }, 1)).not.toBeNull();
+  expect(readNotesLayout({ version: 1, workspaceId: 'notes', layout: shared('notes') })).not.toBeNull();
+  const study = { grid, panels: { [id]: { id, contentComponent: 'study', params: { kind: 'terminal', sessionId: id.slice(9) } }, [herdr]: { id: herdr, contentComponent: 'study', params: { kind: 'herdr', sessionId: herdr.slice(6) } } } };
+  expect(readStudyLayout({ version: 1, ownerId: 'unit', layout: study }, 'unit')).not.toBeNull();
+  expect(readNotesLayout({ version: 1, workspaceId: 'notes', layout: shared('shell') })).toBeNull();
+});

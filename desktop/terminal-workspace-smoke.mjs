@@ -1,0 +1,85 @@
+import { writeFile } from 'node:fs/promises';
+export async function terminalWorkspaceSmoke({ win, appView, origin, terminals, tabs }) {
+  win.show(); win.setSize(1800, 1050);
+  const fixture = JSON.parse(process.env.LEETANKI_TERMINAL_FIXTURE);
+  const js = async value => { const result = await appView.webContents.executeJavaScript(`(() => { try { return { value: (${value}) }; } catch(error) { return { error: error.stack || error.message }; } })()`, true); if (result.error) throw new Error(`${result.error} in ${value.slice(0,250)}`); return result.value; };
+  const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const wait = async (check, label) => { const end = Date.now() + 20000; while (Date.now() < end) { if (await check()) return; await pause(50); } throw new Error(`Terminal workspace: ${label}; sessions ${JSON.stringify([...terminals.sessions.values()].map(session => ({id:session.id,status:session.status,token:session.token,buffer:session.buffer.slice(-240)})))}`); };
+  const assert = (value, message) => { if (!value) throw new Error(`Terminal workspace: ${message}`); };
+  const click = label => js(`(() => { const button = [...document.querySelectorAll('button')].find(node => node.textContent.trim() === ${JSON.stringify(label)}); if (!button) throw new Error('Missing button '+${JSON.stringify(label)}); button.click(); })()`);
+  const select = (label, value) => js(`(() => { const node = document.querySelector('[aria-label="'+${JSON.stringify(label)}+'"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(node,${JSON.stringify(value)}); node.dispatchEvent(new Event('change',{bubbles:true})); })()`);
+  const fill = (label, value) => js(`(() => { const node = document.querySelector('[aria-label="'+${JSON.stringify(label)}+'"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(node,${JSON.stringify(value)}); node.dispatchEvent(new Event('input',{bubbles:true})); })()`);
+  const command = async (id, text) => {
+    appView.webContents.focus();
+    await appView.webContents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+    await js(`document.querySelector('[data-terminal-pane="'+${JSON.stringify(id)}+'"] .xterm-helper-textarea').focus()`);
+    await appView.webContents.insertText(text);
+    appView.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Return' }); appView.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Return' });
+  };
+  const text = id => js(`document.querySelector('[data-terminal-pane="'+${JSON.stringify(id)}+'"] .xterm-screen')?.textContent || ''`);
+  const closeTab = id => js(`(() => { const tab = [...document.querySelectorAll('.dv-tab')].find(node => node.textContent.includes(${JSON.stringify(id.slice(-4))})); tab.querySelector('[aria-label="Close tab"]').click(); })()`);
+  const idOf = () => js("[...document.querySelectorAll('[data-terminal-pane]')].at(-1)?.getAttribute('data-terminal-pane')");
+  let herdrId;
+  try {
+    for (const route of ['/notes', `/study/${fixture.source}`, `/problems/${fixture.slug}/solve`]) {
+      await appView.webContents.loadURL(`${origin}${route}`);
+      await wait(() => js("!!document.querySelector('option[value=\"new:terminal\"]')"), 'desktop terminal menu');
+      // Hide the browser to keep native layers out of keyboard and drag tests.
+      if (await js("!!document.querySelector('[data-native-browser-slot]')")) { await win.webContents.executeJavaScript("window.desktop.command({type:'toggle'})"); await wait(() => js("!document.querySelector('[data-native-browser-slot]')"), 'browser closed'); }
+      await select('Pane content', 'new:terminal'); await select('New pane placement', 'below'); await click('＋ Add pane');
+      await wait(() => js("!!document.querySelector('[data-terminal-pane] .xterm-helper-textarea')"), 'terminal renderer');
+      const id = await idOf();
+      await fill('Terminal folder', fixture.cwd); await click('Start terminal');
+      await wait(() => terminals.sessions.get(id)?.status === 'running' && terminals.sessions.get(id)?.token, 'PTY running and attached');
+      const process = terminals.sessions.get(id).child.pid;
+      await command(id, "export LEETANKI_UI_STATE=preserved; printf '__FIRST_COMMAND__\\n'; stty size");
+      await wait(async () => (await text(id)).includes('__FIRST_COMMAND__') && terminals.sessions.get(id).buffer.includes('__FIRST_COMMAND__\r\n'), 'typed command produces terminal output');
+      // Maximize and restore keep the same xterm and PTY.
+      await js(`window.__terminalNode = document.querySelector('[data-terminal-pane="'+${JSON.stringify(id)}+'"] .xterm')`);
+      const point = await js(`(() => { const tab = [...document.querySelectorAll('.dv-tab')].find(node => node.textContent.includes(${JSON.stringify(id.slice(-4))})); const r = tab.getBoundingClientRect(); return {x:Math.round(r.x+30),y:Math.round(r.y+15)}; })()`);
+      for (const clickCount of [1, 2]) { appView.webContents.sendInputEvent({type:'mouseDown',button:'left',clickCount,...point}); appView.webContents.sendInputEvent({type:'mouseUp',button:'left',clickCount,...point}); }
+      await wait(() => js("[...document.querySelectorAll('button')].some(node => node.textContent.trim() === 'Restore panes')"), 'maximize terminal');
+      await click('Restore panes'); await pause(150);
+      assert(await js(`window.__terminalNode === document.querySelector('[data-terminal-pane="'+${JSON.stringify(id)}+'"] .xterm')`) && terminals.sessions.get(id).child.pid === process, 'maximize must preserve the terminal and process');
+      const move = await js(`(() => { const tab = [...document.querySelectorAll('.dv-tab')].find(node => node.textContent.includes(${JSON.stringify(id.slice(-4))})).getBoundingClientRect(); const target = document.querySelector('[data-study-pane="source"], [data-notes-pane="editor"], [data-practice-pane="problem"]').getBoundingClientRect(); return {x:Math.round(tab.x+30),y:Math.round(tab.y+15),tx:Math.round(target.x+target.width/2),ty:Math.round(target.bottom-20)}; })()`);
+      appView.webContents.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,x:move.x,y:move.y});
+      for (let step=1;step<=20;step++) { appView.webContents.sendInputEvent({type:'mouseMove',x:Math.round(move.x+(move.tx-move.x)*step/20),y:Math.round(move.y+(move.ty-move.y)*step/20),movementX:1,movementY:1}); await pause(10); }
+      appView.webContents.sendInputEvent({type:'mouseUp',button:'left',clickCount:1,x:move.tx,y:move.ty}); await pause(200);
+      assert(await js(`window.__terminalNode === document.querySelector('[data-terminal-pane="'+${JSON.stringify(id)}+'"] .xterm')`) && terminals.sessions.get(id).child.pid === process, 'dragging must preserve terminal DOM and process');
+      await closeTab(id); await wait(() => js(`!document.querySelector('[data-terminal-pane="'+${JSON.stringify(id)}+'"]')`), 'closing pane');
+      assert(terminals.sessions.get(id).status === 'running' && terminals.sessions.get(id).child.pid === process, 'closing pane must retain its shell');
+      await click('↻ Sessions'); await wait(() => js(`!!document.querySelector('[aria-label="Terminal sessions"] option[value="'+${JSON.stringify(id)}+'"]')`), 'closed session listed');
+      await select('Terminal sessions', id);
+      await wait(() => js(`!!document.querySelector('[data-terminal-pane="'+${JSON.stringify(id)}+'"] .xterm-helper-textarea')`), 'reopened terminal');
+      await wait(() => !!terminals.sessions.get(id).token, 'reopened viewer attached');
+      await command(id, "printf '__RESTORED_%s__\\n' \"$LEETANKI_UI_STATE\"");
+      await wait(async () => (await text(id)).includes('__RESTORED_preserved__'), 'shell environment survives closing pane');
+      await writeFile('/tmp/leetanki-terminal-panes.png', (await appView.webContents.capturePage()).toPNG());
+      await js('window.__terminalReload = true'); appView.webContents.reload();
+      await wait(() => js(`!window.__terminalReload && !!document.querySelector('[data-terminal-pane="'+${JSON.stringify(id)}+'"] .xterm-helper-textarea')`), 'terminal layout reload');
+      await wait(async () => (await text(id)).includes('__RESTORED_preserved__'), 'terminal scrollback restored');
+      assert(terminals.sessions.get(id).child.pid === process, 'app reload must retain the PTY process');
+      await click('Stop terminal'); await wait(() => terminals.sessions.get(id).status === 'stopped', 'explicit stop ends process');
+    }
+    // Herdr attaches to its own isolated persistent session, with no coding agent started.
+    await select('Pane content', 'new:herdr'); await click('＋ Add pane');
+    await wait(() => js("!!document.querySelector('[aria-label=\"Herdr session name\"]')"), 'Herdr pane');
+    herdrId = await idOf();
+    await fill('Terminal folder', fixture.cwd); await fill('Herdr session name', fixture.herdrSession);
+    await wait(() => js("![...document.querySelectorAll('button')].find(node => node.textContent === 'Attach / create Herdr session')?.disabled"), 'Herdr ready');
+    await click('Attach / create Herdr session');
+    await wait(async () => (await terminals.herdrSessions()).some(session => session.name === fixture.herdrSession && session.running), 'Herdr server running');
+    await wait(() => js(`document.querySelector('[data-terminal-pane="'+${JSON.stringify(herdrId)}+'"] .xterm-rows')?.textContent.split('').filter(character => character.trim()).length > 60`), 'Herdr TUI renders');
+    await appView.webContents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+    await pause(200);
+    await writeFile('/tmp/leetanki-herdr-screen.txt', await js(`document.querySelector('[data-terminal-pane="'+${JSON.stringify(herdrId)}+'"] .xterm-rows').textContent`));
+    await writeFile('/tmp/leetanki-herdr-pane.png', (await appView.webContents.capturePage()).toPNG());
+    await click('Detach Herdr'); await wait(() => terminals.sessions.get(herdrId).status === 'stopped', 'Herdr client detaches');
+    assert((await terminals.herdrSessions()).some(session => session.name === fixture.herdrSession && session.running), 'detaching must preserve named Herdr session');
+    await click('Attach / create Herdr session'); await wait(() => terminals.sessions.get(herdrId).status === 'running', 'reattach Herdr');
+    await wait(() => js("![...document.querySelectorAll('button')].find(node => node.textContent.trim() === 'Stop Herdr session')?.disabled"), 'Herdr start action finished');
+    await click('Stop Herdr session'); await wait(async () => !(await terminals.herdrSessions()).some(session => session.name === fixture.herdrSession && session.running), 'explicit Herdr stop');
+    const remote = [...tabs.values()][0]?.view.webContents;
+    assert(await remote.executeJavaScript("typeof window.workspaceTerminal === 'undefined'"), 'remote browser has no terminal bridge');
+  } finally { if (herdrId) try { await terminals.stopHerdr(herdrId); } catch {} }
+}

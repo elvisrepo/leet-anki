@@ -1,4 +1,4 @@
-import { app, BrowserWindow, WebContentsView, session, ipcMain, shell, dialog, desktopCapturer, Menu, screen } from 'electron';
+import { app, BrowserWindow, WebContentsView, session, ipcMain, shell, dialog, desktopCapturer, Menu, screen, clipboard } from 'electron';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { access, readFile, writeFile } from 'node:fs/promises';
@@ -15,6 +15,7 @@ import { closedTabs } from './closed-tabs.mjs';
 import { randomUUID } from 'node:crypto';
 import { browserDockLayout } from './browser-dock.mjs';
 import { googleEditorReference, findGoogleEditorTab } from './google-editor.mjs';
+import { TerminalManager, terminalId } from './terminals.mjs';
 import { selectedStudyContent } from './study-selection.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -45,7 +46,7 @@ const tabs = new Map();
 const recentlyClosed = closedTabs();
 const preferencesFile = path.join(app.getPath('userData'), 'workspace.json');
 const preferences = workspaceStore(preferencesFile);
-let updatesWindow, captures, browserControls, healthRequested = false;
+let updatesWindow, captures, browserControls, terminals, healthRequested = false;
 const updater = desktopUpdates({ root: path.dirname(here), node: process.env.LEETANKI_DESKTOP_NODE,
   onChange: () => { if (updatesWindow && !updatesWindow.isDestroyed()) updatesWindow.webContents.send('desktop:updates-changed'); } });
 
@@ -104,6 +105,26 @@ function trustedApp(event) {
   const contents = appView?.webContents;
   return contents && !contents.isDestroyed() && event.sender === contents && event.senderFrame === contents.mainFrame && isApp(event.senderFrame.url);
 }
+ipcMain.handle('workspace:terminal', async (event, request) => {
+  if (!trustedApp(event)) throw new Error('Untrusted terminal request.');
+  try {
+    if (!request || typeof request !== 'object' || !terminals) throw new Error('Terminal service is unavailable.');
+    let value;
+    if (request.action === 'clipboard-read' || request.action === 'clipboard-write') {
+      if (!terminalId(request.id) || !request.token || terminals.sessions.get(request.id)?.token !== request.token) throw new Error('Select a terminal before using its clipboard.');
+      if (request.action === 'clipboard-read') value = clipboard.readText();
+      else { if (typeof request.data !== 'string' || request.data.length > 1024 * 1024) throw new Error('Clipboard selection is too large.'); clipboard.writeText(request.data); value = null; }
+    } else if (request.action === 'list') value = terminals.list();
+    else if (request.action === 'herdr-list') value = await terminals.herdrSessions();
+    else if (request.action === 'folder') {
+      const result = await dialog.showOpenDialog(win, { title: 'Choose terminal project folder', properties: ['openDirectory'], defaultPath: terminals.defaultCwd });
+      value = result.canceled ? null : result.filePaths[0];
+    } else if (request.action === 'start') value = await terminals.start(request);
+    else if (request.action === 'herdr-stop' && terminalId(request.id)) value = await terminals.stopHerdr(request.id);
+    else value = terminals.control(request);
+    return { ok: true, value };
+  } catch (error) { return { ok: false, error: error.message || 'Terminal request failed.' }; }
+});
 function browserAction(action) { appView?.webContents.send('workspace:browser-action', action); }
 function ensureBrowserControls() {
   if (dockControls) return;
@@ -529,6 +550,9 @@ ipcMain.handle('desktop:command', (event, command) => {
 });
 
 async function createWindow() {
+  terminals = await new TerminalManager({ file: path.join(app.getPath('userData'), 'terminal-sessions.json'), defaultCwd: process.cwd(), emit: event => {
+    if (appView && !appView.webContents.isDestroyed()) appView.webContents.send('workspace:terminal-event', event);
+  } }).initialize();
   const saved = await preferences.read();
   visible = saved.visible; ratio = saved.ratio; appPath = saved.appPath; maximized = saved.maximized;
   if (smoke && !workspacePhase) visible = true;
@@ -557,8 +581,8 @@ async function createWindow() {
   appView.webContents.on('did-navigate-in-page', (_event, _url, mainFrame) => { if (mainFrame) rememberAppPage(); });
   win.on('enter-full-screen', () => { layout(); publishPresentation(); });
   win.on('leave-full-screen', () => { layout(); publishPresentation(); });
-  appView.webContents.on('render-process-gone', () => { workspaceOnly = false; browserDock = null; layout(); });
-  appView.webContents.on('did-start-navigation', (_event, _url, inPlace, mainFrame) => { if (mainFrame && !inPlace) { browserDock = null; layout(); } });
+  appView.webContents.on('render-process-gone', () => { workspaceOnly = false; browserDock = null; terminals?.detachAll(); layout(); });
+  appView.webContents.on('did-start-navigation', (_event, _url, inPlace, mainFrame) => { if (mainFrame && !inPlace) { browserDock = null; terminals?.detachAll(); layout(); } });
   win.on('resize', () => { layout(); remember(); });
   win.on('move', remember);
   win.on('maximize', () => { maximized = true; remember(); });
@@ -583,6 +607,7 @@ async function createWindow() {
     appView.webContents.close({ waitForBeforeUnload: true });
   });
   win.on('closed', () => {
+    void terminals?.dispose();
     captures?.dispose();
     browserControls?.dispose();
     if (updatesWindow && !updatesWindow.isDestroyed()) updatesWindow.close();
@@ -734,6 +759,12 @@ async function captureSmokeTest() {
   closing = true; appView.webContents.close(); win.close();
 }
 async function smokeTest() {
+  if (process.env.LEETANKI_DESKTOP_SMOKE_ONLY === 'terminal-workspace') {
+    if (!process.env.KNOWLEDGE_ISOLATED_DB || !process.env.LEETANKI_TERMINAL_FIXTURE) throw new Error('Terminal workspace smoke requires an isolated fixture.');
+    const { terminalWorkspaceSmoke } = await import('./terminal-workspace-smoke.mjs');
+    await terminalWorkspaceSmoke({ win, appView, origin: appOrigin, terminals, tabs });
+    console.log('DESKTOP_TERMINAL_WORKSPACE_SMOKE_OK'); win.close(); return;
+  }
   if (process.env.LEETANKI_DESKTOP_SMOKE_ONLY === 'browser-dock') {
     if (!process.env.KNOWLEDGE_ISOLATED_DB || !process.env.LEETANKI_BROWSER_DOCK_FIXTURE) throw new Error('Browser docking smoke requires an isolated fixture.');
     const { browserDockSmoke } = await import('./browser-dock-smoke.mjs');

@@ -5,6 +5,7 @@ import type { JournalBlock } from '@/lib/journal';
 import type { StudyResource } from '@/lib/study';
 import { parkStudyPanes } from '@/lib/study-dock-host';
 import { paneId, type StudyPane } from '@/lib/study-dock-layout';
+import { terminalPaneTitle } from '@/lib/terminal-panes';
 import { blockLabel } from '@/lib/study-notebook';
 
 export type StudyDockProps = {
@@ -33,7 +34,7 @@ export function StudyDockProvider(props: StudyDockProps) {
       setError(''); return true;
     } catch { setError('Could not save pending work. The current panes have been kept open.'); return false; }
   };
-  const title = (pane: StudyPane) => pane.kind === 'browser' ? 'Browser' : pane.kind === 'source' ? props.resource.title : pane.kind === 'notebook' ? 'Notebook' : pane.kind === 'cards' ? 'Recall cards' : pane.kind === 'block' ? blockLabel(props.blocks.find(block => block.id === pane.blockId) ?? { id: '', type: 'text', text: 'Unavailable block' }) : props.resources.find(resource => resource.id === pane.resourceId)?.title ?? 'Unavailable material';
+  const title = (pane: StudyPane) => pane.kind === 'terminal' || pane.kind === 'herdr' ? terminalPaneTitle(paneId(pane)) : pane.kind === 'browser' ? 'Browser' : pane.kind === 'source' ? props.resource.title : pane.kind === 'notebook' ? 'Notebook' : pane.kind === 'cards' ? 'Recall cards' : pane.kind === 'block' ? blockLabel(props.blocks.find(block => block.id === pane.blockId) ?? { id: '', type: 'text', text: 'Unavailable block' }) : props.resources.find(resource => resource.id === pane.resourceId)?.title ?? 'Unavailable material';
   const open = (pane: StudyPane, direction: 'right' | 'below' | 'within' = 'right') => {
     const dock = api.current; if (!dock) return;
     const existing = dock.getPanel(paneId(pane)); if (existing) { existing.api.setActive(); return; }

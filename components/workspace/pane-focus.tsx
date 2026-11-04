@@ -24,7 +24,7 @@ export function PaneFocusControls({ api }: { api: DockviewApi | null }) {
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || !api.hasMaximizedGroup()) return;
       // Let editors, graph selections, and dialogs keep their own Escape behavior.
-      if (document.querySelector('dialog[open]') || event.target instanceof Element && event.target.closest('input,textarea,[contenteditable],.monaco-editor,.excalidraw,.react-flow,[role="dialog"]')) return;
+      if (document.querySelector('dialog[open]') || event.target instanceof Element && event.target.closest('input,textarea,[contenteditable],.monaco-editor,.xterm,.excalidraw,.react-flow,[role="dialog"]')) return;
       event.preventDefault(); api.exitMaximizedGroup();
     };
     window.addEventListener('keydown', escape);

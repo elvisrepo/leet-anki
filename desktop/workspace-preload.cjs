@@ -23,3 +23,12 @@ contextBridge.exposeInMainWorld('workspaceBrowser', {
     return () => ipcRenderer.removeListener('workspace:browser-action', listener);
   },
 });
+
+contextBridge.exposeInMainWorld('workspaceTerminal', {
+  request: request => ipcRenderer.invoke('workspace:terminal', request),
+  onEvent: callback => {
+    const listener = (_event, value) => callback(value);
+    ipcRenderer.on('workspace:terminal-event', listener);
+    return () => ipcRenderer.removeListener('workspace:terminal-event', listener);
+  },
+});

@@ -2,6 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type RefObject, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { DockviewApi } from 'dockview-react';
+import { terminalPaneKind, terminalPaneTitle } from '@/lib/terminal-panes';
 import { movePaneHost } from '@/lib/study-dock-host';
 import type { SerializedDockview } from 'dockview-react';
 export type DockLayoutConfig = { namespace: string; ownerId: string; paneTitles: Record<string, string>; defaults: string[]; widths?: Record<string, number>; read(value: unknown): SerializedDockview | null; serialize(layout: SerializedDockview): unknown };
@@ -30,9 +31,11 @@ export function DockLayoutProvider({ config, children }: { config: DockLayoutCon
   }, []);
   const guard = async () => { try { if (await beforeChange.current?.() === false || !await (async () => { for (const callback of guards.current.values()) if (!await callback()) return false; return true; })()) { setError('Save or resolve pending work before changing the layout. Your panes remain open.'); return false; } setError(''); return true; } catch { setError('Could not save pending work. Your panes remain open.'); return false; } };
   const open = (id: string, direction: 'right' | 'below' | 'within' = 'right') => {
-    const dock = api.current; if (!dock || !Object.hasOwn(config.paneTitles, id)) return;
+    const dock = api.current; if (!dock) return;
+    if (id === 'new:terminal' || id === 'new:herdr') id = `${id.slice(4)}:${crypto.randomUUID()}`;
+    if (!Object.hasOwn(config.paneTitles, id) && !terminalPaneKind(id)) return;
     const existing = dock.getPanel(id); if (existing) { existing.api.setActive(); return; }
-    dock.addPanel({ id, component: config.namespace, title: config.paneTitles[id], params: { id }, renderer: 'always', position: dock.activePanel ? { referencePanel: dock.activePanel.id, direction } : undefined });
+    dock.addPanel({ id, component: config.namespace, title: config.paneTitles[id] || terminalPaneTitle(id), params: { id }, renderer: 'always', position: dock.activePanel ? { referencePanel: dock.activePanel.id, direction } : undefined });
   };
   return <Context value={{ config, scope, error, slots, opened, api, setApi: value => { api.current = value; }, setGuard, registerGuard, registerSlot, open, guard,
 
