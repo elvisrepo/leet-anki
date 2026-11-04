@@ -7,7 +7,6 @@ export const PracticePaneSurface = DockPaneSurface;
 function SearchBridge() {
   const dock = useWorkspaceDock();
   useEffect(() => {
-    if (!dock.enabled) return;
     const code = () => dock.open('code');
     const solution = () => { if (new URLSearchParams(location.search).get('tab') === 'solution') dock.open('solution'); };
     window.addEventListener('global-search-open-code', code); window.addEventListener('global-search-open-block', solution);

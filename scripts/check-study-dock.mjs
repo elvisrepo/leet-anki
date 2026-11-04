@@ -1,3 +1,4 @@
+import { checkCompactPanes, checkCompactStartup } from './check-compact-panes.mjs';
 import { checkPaneFocus } from './check-pane-focus.mjs';
 import {spawn} from 'node:child_process';
 import {readFile,mkdtemp,writeFile,rm} from 'node:fs/promises';
@@ -32,8 +33,7 @@ try{
  const click=async text=>{console.log('Click: '+text);const clicked=await evaluate(`(()=>{const b=${findButton(text)};if(!b||b.disabled)return false;b.click();return true;})()`);if(!clicked)throw new Error('Missing button: '+text);};
  const select=async(label,value)=>evaluate(`(()=>{const el=document.querySelector('select[aria-label='+${JSON.stringify(JSON.stringify(label))}+']');if(!el)throw new Error('Missing select');el.value=${JSON.stringify(value)};el.dispatchEvent(new Event('change',{bubbles:true}));})()`);
  const panel=key=>`document.querySelector('[data-study-pane="${key}"]')`;
- await until(()=>evaluate(`(()=>{const notes=document.querySelector('[data-testid="study-notes"]');return notes&&!notes.textContent.includes('Checking browser drafts')&&!!${findButton('Arrange panes')};})()`));
- await click('Arrange panes');
+ await until(()=>evaluate(`(()=>{const notes=document.querySelector('[data-testid="study-notes"]');return notes&&!notes.textContent.includes('Checking browser drafts')&&!!document.querySelector('[data-study-docking]');})()`));
  await until(()=>evaluate(`Boolean(${panel('source')} && ${panel('notebook')} && ${panel('notebook')}.querySelector('[data-testid="study-notes"]'))`));
  // A source DOM node and its local state must survive moving and splitting.
  await evaluate(`window.__sourceNode=${panel('source')}.firstElementChild;window.__sourceNode.dataset.preserved='yes';`);
@@ -91,14 +91,17 @@ try{
  await until(()=>evaluate(`document.querySelectorAll('[data-study-pane]').length===2`));
  await select('Saved study layouts','Video notes layout');
  await until(()=>evaluate(`Boolean(${panel('block:fixture-text')}?.querySelector('[contenteditable="true"]')?.textContent.includes('Docked edit survives') && ${panel('block:fixture-drawing')}?.querySelector('.excalidraw'))`));
+ await checkCompactPanes({evaluate,send,until,...{"rootSelector": "[data-study-docking]", "paneAttribute": "data-study-pane", "defaultIds": ["source", "notebook"], "activeTitle": "Notebook", "identitySelectors": ["[data-study-pane=\"block:fixture-text\"] [contenteditable=\"true\"]", "[data-study-pane=\"block:fixture-drawing\"] .excalidraw"]}});
+ await evaluate(`localStorage.setItem('study-dock-mode:${process.env.DOCK_FIXTURE_NOTE}','false')`);
  console.log('Reloading');await send('Page.reload');
  await until(()=>evaluate(`typeof window.__sourceNode==='undefined'`));
  await until(()=>evaluate(`Boolean(${panel('block:fixture-text')}?.querySelector('[contenteditable="true"]')?.textContent.includes('Docked edit survives') && ${panel('block:fixture-drawing')}?.querySelector('.excalidraw'))`));
  console.log('Taking optional screenshot');try{await send('Page.bringToFront');const screenshot=await send('Page.captureScreenshot',{format:'png',optimizeForSpeed:true,captureBeyondViewport:false});await writeFile('/tmp/leetanki-study-docking.png',Buffer.from(screenshot.data,'base64'));}catch(error){console.log('Screenshot unavailable: '+error.message);}
- await click('Fixed layout');
- await until(()=>evaluate(`!document.querySelector('[data-study-docking]') && Boolean(document.querySelector('[data-testid="study-notes"]'))`));
+ await evaluate(`window.__finalText=document.querySelector('[data-study-pane="block:fixture-text"] [contenteditable="true"]');void 0`);
+ await click('Reset panes');await until(()=>evaluate(`document.querySelectorAll('[data-study-pane]').length===2&&document.querySelector('[data-testid="study-notes"]')?.contains(window.__finalText)`));
+ await checkCompactStartup({evaluate,send,until,click,...{"rootSelector": "[data-study-docking]", "paneAttribute": "data-study-pane", "defaultIds": ["source", "notebook"], "readyExpression": "Boolean(document.querySelector('[data-testid=\"study-notes\"]'))&&!document.body.textContent.includes('Checking browser drafts')", "screenshotName": "leetanki-study-mobile.png"}});
  if(exceptions.length)throw new Error(exceptions.join('\n'));
- console.log('Study docking browser check passed: split, tab drag, single editor identity, extra material, recall cards, named layout, reload, fixed layout.');
+ console.log('Study docking browser check passed: split, tab drag, single editor identity, extra material, recall cards, named layout, reload, default panes.');
 }catch(error){try{await debugScreen?.();}catch{}throw error;}finally{
  ws?.close();if(browser&&browser.exitCode===null){const ended=once(browser,'exit');browser.kill('SIGTERM');await ended;}if(server.exitCode===null){server.kill('SIGTERM');const kill=setTimeout(()=>server.kill('SIGKILL'),3000);await serverExit;clearTimeout(kill);}await rm(profile,{recursive:true,force:true});
 }

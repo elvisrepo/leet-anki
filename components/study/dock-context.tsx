@@ -14,19 +14,16 @@ export type StudyDockProps = {
   renderMaterial: (resourceId: string, ref: (handle: { flush(): Promise<boolean> } | null) => void) => ReactNode;
   renderCards: () => ReactNode;
 };
-type DockContext = StudyDockProps & { enabled: boolean; error: string; setEnabled(value: boolean): void; slots: ReadonlyMap<string, HTMLElement>; registerSlot(id: string, node: HTMLElement | null): void; setApi(api: DockviewApi | null): void; api: React.RefObject<DockviewApi | null>; open(pane: StudyPane, direction?: 'right' | 'below' | 'within'): void; close(id: string): Promise<void>; guard(): Promise<boolean>; registerGuard(id: string, callback: (() => Promise<boolean>) | null): void; title(pane: StudyPane): string };
+type DockContext = StudyDockProps & { error: string; slots: ReadonlyMap<string, HTMLElement>; registerSlot(id: string, node: HTMLElement | null): void; setApi(api: DockviewApi | null): void; api: React.RefObject<DockviewApi | null>; open(pane: StudyPane, direction?: 'right' | 'below' | 'within'): void; close(id: string): Promise<void>; guard(): Promise<boolean>; registerGuard(id: string, callback: (() => Promise<boolean>) | null): void; title(pane: StudyPane): string };
 const Context = createContext<DockContext | null>(null);
 export const useStudyDock = () => useContext(Context);
 export function StudyDockProvider(props: StudyDockProps) {
-  const [enabled, setMode] = useState(false), [loaded, setLoaded] = useState(false), [error, setError] = useState('');
+  const [error, setError] = useState('');
   const [slots, setSlots] = useState(new Map<string, HTMLElement>());
   const api = useRef<DockviewApi | null>(null), guards = useRef(new Map<string, () => Promise<boolean>>()), current = useRef(props);
   useEffect(() => { current.current = props; }, [props]);
   const registerSlot = useCallback((id: string, node: HTMLElement | null) => setSlots(before => { if (before.get(id) === node || !node && !before.has(id)) return before; const next = new Map(before); if (node) next.set(id, node); else next.delete(id); return next; }), []);
   const registerGuard = useCallback((id: string, callback: (() => Promise<boolean>) | null) => { if (callback) guards.current.set(id, callback); else guards.current.delete(id); }, []);
-  const key = `study-dock-mode:${props.ownerId}`;
-  useEffect(() => { const frame = requestAnimationFrame(() => { try { setMode(localStorage.getItem(key) === 'true'); } catch {} setLoaded(true); }); return () => cancelAnimationFrame(frame); }, [key]);
-  useEffect(() => { if (loaded) try { localStorage.setItem(key, String(enabled)); } catch {} }, [enabled, key, loaded]);
   const flushExtras = async () => { for (const flush of guards.current.values()) if (!await flush()) return false; return true; };
   useImperativeHandle(props.flushRef, () => ({ flush: flushExtras }));
   const guard = async () => {
@@ -43,7 +40,6 @@ export function StudyDockProvider(props: StudyDockProps) {
     dock.addPanel({ id: paneId(pane), component: 'study', params: pane, title: title(pane), renderer: 'always', position: dock.activePanel ? { referencePanel: dock.activePanel.id, direction } : undefined });
   };
   useEffect(() => {
-    if (!enabled) return;
     const reveal = (event: Event) => {
       const focus = (event as CustomEvent).detail?.focus ? new URL(location.href).searchParams.get('focus') : null;
       const panel = focus?.startsWith('block:') ? api.current?.getPanel(focus) : undefined;
@@ -54,8 +50,8 @@ export function StudyDockProvider(props: StudyDockProps) {
     window.addEventListener('study-open-notebook-pane', reveal);
     return () => { window.removeEventListener('study-open-notebook-pane', reveal); window.removeEventListener('study-open-source-pane', source); };
   });
-  return <Context value={{ ...props, enabled, error, slots, registerSlot, registerGuard, api, setApi: value => { api.current = value; }, title, open,
-    setEnabled: value => { void guard().then(ok => { if (ok) { if (!value) parkStudyPanes(); setMode(value); } }); },
+  return <Context value={{ ...props, error, slots, registerSlot, registerGuard, api, setApi: value => { api.current = value; }, title, open,
+
     close: async id => { if (await guard()) { parkStudyPanes(id, true); api.current?.getPanel(id)?.api.close(); } }, guard,
   }}>{props.children}</Context>;
 }

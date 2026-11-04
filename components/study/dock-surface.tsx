@@ -16,7 +16,7 @@ export function StudyDockSurface({ id, children }: { id: string; children: React
     const frame = requestAnimationFrame(() => setHost(node));
     return () => { window.removeEventListener(PARK_STUDY_PANES, park); cancelAnimationFrame(frame); node.remove(); };
   }, [id]);
-  const target = dock?.enabled ? dock.slots.get(id) : null;
+  const target = dock?.slots.get(id);
   useLayoutEffect(() => {
     const node = nodeRef.current, destination = target ?? inline.current;
     if (!node || !destination || node.parentElement === destination) return;

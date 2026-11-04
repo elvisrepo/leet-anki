@@ -3,7 +3,6 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { createPortal } from 'react-dom';
 import { PARK_STUDY_PANES, movePaneHost, pausePaneMedia } from '@/lib/study-dock-host';
 import { useStudyDock } from './study/dock-context';
-import { useBlockPane, useBlockPaneSlot } from './study/block-pane-context';
 function syncInert(node: HTMLElement, inline: HTMLElement | null) {
   const owner = inline?.closest<HTMLElement>('[data-recall-blocks]');
   node.inert = !!owner?.inert || !!node.parentElement?.closest('[inert]');
@@ -11,12 +10,11 @@ function syncInert(node: HTMLElement, inline: HTMLElement | null) {
 /** Move a stable portal host, preserving the editor instance and its undo stack. */
 export function NotebookBlockSurface({ id, children }: { id: string; children: ReactNode }) {
   const workspace = useStudyDock();
-  const dockTarget = workspace?.enabled ? workspace.slots.get(`block:${id}`) : null;
-  const pane = useBlockPane(), slotRef = useBlockPaneSlot(), hostRef = useRef<HTMLDivElement>(null), inlineRef = useRef<HTMLDivElement>(null);
+  const dockTarget = workspace?.slots.get(`block:${id}`);
+  const hostRef = useRef<HTMLDivElement>(null), inlineRef = useRef<HTMLDivElement>(null);
   const [host, setHost] = useState<HTMLDivElement | null>(null);
-  const enabled = !!pane;
-  const docked = workspace?.enabled ? !!dockTarget : pane?.blockId === id;
-  const hidden = !!pane?.focusId && pane.focusId !== id && !docked;
+  const enabled = !!workspace;
+  const docked = !!dockTarget;
   useEffect(() => {
     if (!enabled) return;
     const node = document.createElement('div'); hostRef.current = node; node.style.minWidth = '0';
@@ -37,7 +35,7 @@ export function NotebookBlockSurface({ id, children }: { id: string; children: R
     if (!node) return;
     let frame = 0, attempts = 0;
     const move = () => {
-      const target = dockTarget ?? (docked ? slotRef?.current : inlineRef.current);
+      const target = dockTarget ?? inlineRef.current;
       if (!target) { if (attempts++ < 10) frame = requestAnimationFrame(move); return; }
       if (node.parentElement !== target) {
         const active = document.activeElement instanceof HTMLElement && node.contains(document.activeElement) ? document.activeElement : null;
@@ -50,9 +48,9 @@ export function NotebookBlockSurface({ id, children }: { id: string; children: R
     };
     move();
     return () => cancelAnimationFrame(frame);
-  }, [host, docked, slotRef, dockTarget]);
-  return <div hidden={hidden} className="min-w-0">
-    {docked && <div data-docked-placeholder={id} className="rounded-lg border border-dashed border-panel-border p-4 text-xs text-muted">This block is open in the side pane.<button type="button" className="ml-2 text-accent underline" onClick={() => { if (workspace?.enabled) void workspace.close(`block:${id}`); else pane?.dock(null); }}>Return to notebook</button></div>}
+  }, [host, docked, dockTarget]);
+  return <div className="min-w-0">
+    {docked && <div data-docked-placeholder={id} className="rounded-lg border border-dashed border-panel-border p-4 text-xs text-muted">This block is open in another pane.<button type="button" className="ml-2 text-accent underline" onClick={() => { void workspace?.close(`block:${id}`); }}>Return to notebook</button></div>}
     <div ref={inlineRef} />
     {host ? createPortal(children, host) : children}
   </div>;

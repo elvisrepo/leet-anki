@@ -4,7 +4,6 @@ import { waitForRichTextUploads } from '@/lib/pending-rich-text-uploads';
 import { useEffect, useRef, useState } from 'react';
 import { pullActivityDraft, searchProblemsForLink, uploadJournalAsset } from '@/app/actions';
 import { useStudyDock } from './study/dock-context';
-import { useBlockPane, useBlockPaneSlot } from './study/block-pane-context';
 import { NotebookBlock } from './notebook-block';
 import { nextNotebookBlock } from '@/lib/notebook-blocks';
 import { Button } from '@/components/ui';
@@ -53,10 +52,9 @@ export function JournalEditor({
   emptyMessage?: string;
   onCommit?: () => Promise<boolean>;
 }) {
-  const blockPane = useBlockPane(), blockPaneSlotRef = useBlockPaneSlot();
   const workspaceDock = useStudyDock();
-  const dockedId = blockPane?.blockId;
-  const dockedKeys = workspaceDock?.enabled ? [...workspaceDock.slots.keys()].filter(id => id.startsWith('block:')).map(id => id.slice(6)).sort().join('\0') : dockedId ?? '';
+  const dockSlots = workspaceDock?.slots;
+  const dockedKeys = [...(workspaceDock?.slots.keys() ?? [])].filter(id => id.startsWith('block:')).map(id => id.slice(6)).sort().join('\0');
   const [editingIds, setEditingIds] = useState<Set<string>>(() => new Set(focusBlockId ? [focusBlockId] : []));
   useEffect(() => { if (!dockedKeys) return; const frame = requestAnimationFrame(() => setEditingIds(before => new Set([...before, ...dockedKeys.split('\0')]))); return () => cancelAnimationFrame(frame); }, [dockedKeys]);
   const [focusedId, setFocusedId] = useState<string | null>(focusBlockId ?? null);
@@ -68,11 +66,11 @@ export function JournalEditor({
   useEffect(() => { current.current = blocks; }, [blocks]);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const edit = (id: string) => { setEditingIds((before) => new Set(before).add(id)); setFocusedId(id); setFocusIntent({ id, edit: true }); };
-  const addBlock = (block: JournalBlock) => { actions.addBlock(block); if (blockPane?.focusId) blockPane.focus(block.id); edit(block.id); };
+  const addBlock = (block: JournalBlock) => { actions.addBlock(block); edit(block.id); };
   const insert = (anchorId: string, position: 'before' | 'after', block: JournalBlock, discovered: ProblemCard[] = []) => {
     if (!actions.insertBlock(anchorId, position, block)) { setNotice('Could not insert the block. Check the block limit or resolve any save conflict.'); return false; }
     if (discovered.length) actions.discoverCards(discovered);
-    setNotice(null); if (blockPane?.focusId) blockPane.focus(block.id); edit(block.id); return true;
+    setNotice(null); edit(block.id); return true;
   };
   const finish = async (id: string, advance: boolean) => {
     if (committing.current) return;
@@ -81,7 +79,7 @@ export function JournalEditor({
       if (!await waitForRichTextUploads()) { setNotice('An image upload failed. Your block stays open; add the image again or finish without it.'); return; }
       if (onCommit && !await onCommit()) { setNotice('Could not save. Your block stays open; resolve the save error and try again.'); return; }
       if (!alive.current) return;
-      setEditingIds((before) => { const next = new Set(before); if (blockPane?.blockId !== id) next.delete(id); return next; });
+      setEditingIds((before) => { const next = new Set(before); if (!workspaceDock?.slots.has(`block:${id}`)) next.delete(id); return next; });
       if (!advance) { setFocusedId(id); setFocusIntent({ id, edit: false }); return; }
       const target = nextNotebookBlock(current.current, id);
       if (!target) {
@@ -98,7 +96,7 @@ export function JournalEditor({
     let frame = 0, attempts = 0;
     const focus = () => {
       const selector = `[data-journal-block-id="${CSS.escape(focusIntent.id)}"]`;
-      const node = root.current?.querySelector<HTMLElement>(selector) ?? blockPaneSlotRef?.current?.querySelector<HTMLElement>(selector);
+      const node = root.current?.querySelector<HTMLElement>(selector) ?? dockSlots?.get(`block:${focusIntent.id}`)?.querySelector<HTMLElement>(selector);
       const type = current.current.find((block) => block.id === focusIntent.id)?.type;
       const target = focusIntent.edit && (type === 'text' || type === 'code') ? node?.querySelector<HTMLElement>('[contenteditable="true"],textarea') : node;
       if ((!node || !target || node.closest('[inert]')) && attempts++ < 90) { frame = requestAnimationFrame(focus); return; }
@@ -107,7 +105,7 @@ export function JournalEditor({
     };
     frame = requestAnimationFrame(focus);
     return () => cancelAnimationFrame(frame);
-  }, [blockPaneSlotRef, focusIntent]);
+  }, [dockSlots, focusIntent]);
   const [embedOpen, setEmbedOpen] = useState(false);
   const [embedUrl, setEmbedUrl] = useState('');
   const [embedError, setEmbedError] = useState<string | null>(null);
@@ -251,7 +249,7 @@ export function JournalEditor({
 
         {blocks.map((block, index) => (
           <NotebookBlock key={block.id} block={block} index={index} total={blocks.length} cards={cards} actions={actions}
-            editing={editingIds.has(block.id) || dockedId === block.id} focused={focusedId === block.id} saving={committingId === block.id}
+            editing={editingIds.has(block.id) || !!workspaceDock?.slots.has(`block:${block.id}`)} focused={focusedId === block.id} saving={committingId === block.id}
             onInsert={(position, added, discovered) => insert(block.id, position, added, discovered)}
             onFocus={() => setFocusedId(block.id)} onEdit={() => edit(block.id)} onFinish={() => void finish(block.id, false)} onAdvance={() => void finish(block.id, true)} />
         ))}

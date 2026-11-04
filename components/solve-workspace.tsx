@@ -31,43 +31,9 @@ function readStoredLeftTextSize(): string | null {
   try { return window.localStorage.getItem(LEFT_TEXT_SIZE_KEY); } catch { return null; }
 }
 
-const SPLIT_STORAGE_KEY = 'leetanki:solve-split';
-const CODE_SPLIT_STORAGE_KEY = 'leetanki:solve-code-split';
-const CODE_OPEN_STORAGE_KEY = 'leetanki:solve-code-open';
-const DEFAULT_RATIO = 0.4;
-const MIN_RATIO = 0.2;
-const MAX_RATIO = 0.7;
-const DEFAULT_CODE_RATIO = 0.46;
-const MIN_CODE_RATIO = 0.3;
-const MAX_CODE_RATIO = 0.62;
-
 function subscribeToStorage(callback: () => void) {
   window.addEventListener('storage', callback);
   return () => window.removeEventListener('storage', callback);
-}
-
-function readStoredRatio(): string | null {
-  return window.localStorage.getItem(SPLIT_STORAGE_KEY);
-}
-
-function parseStoredRatio(raw: string | null): number | null {
-  const value = Number(raw);
-  return Number.isFinite(value) && value >= MIN_RATIO && value <= MAX_RATIO ? value : null;
-}
-
-function readStoredCodeRatio(): string | null {
-  return window.localStorage.getItem(CODE_SPLIT_STORAGE_KEY);
-}
-
-function parseStoredCodeRatio(raw: string | null): number | null {
-  const value = Number(raw);
-  return Number.isFinite(value) && value >= MIN_CODE_RATIO && value <= MAX_CODE_RATIO
-    ? value
-    : null;
-}
-
-function readStoredCodeOpen(): string | null {
-  return window.localStorage.getItem(CODE_OPEN_STORAGE_KEY);
 }
 
 interface DescriptionState {
@@ -139,28 +105,16 @@ function SolveWorkspaceInner({
         }
       : { status: 'loading', html: '', python3: null, error: '' },
   );
-  const storedRatio = useSyncExternalStore(subscribeToStorage, readStoredRatio, () => null);
-  const [draggedRatio, setDraggedRatio] = useState<number | null>(null);
-  const ratio = draggedRatio ?? parseStoredRatio(storedRatio) ?? DEFAULT_RATIO;
-  const [dragging, setDragging] = useState(false);
-  const storedCodeRatio = useSyncExternalStore(subscribeToStorage, readStoredCodeRatio, () => null);
-  const [draggedCodeRatio, setDraggedCodeRatio] = useState<number | null>(null);
-  const codeRatio = draggedCodeRatio ?? parseStoredCodeRatio(storedCodeRatio) ?? DEFAULT_CODE_RATIO;
-  const [draggingCode, setDraggingCode] = useState(false);
-  const storedCodeOpen = useSyncExternalStore(subscribeToStorage, readStoredCodeOpen, () => null);
-  const [codeOpenOverride, setCodeOpenOverride] = useState<boolean | null>(null);
-  const codeOpen = codeOpenOverride ?? storedCodeOpen !== '0';
-  const [solutionOpened, setSolutionOpened] = useState(initialTab === 'solution');
-  const [problemTab, setProblemTab] = useState<(typeof PROBLEM_TABS)[number]>(initialTab);
-  const selectedProblemTab = dock.enabled && problemTab === 'solution' ? 'description' : problemTab;
+  const [problemTab, setProblemTab] = useState<(typeof PROBLEM_TABS)[number]>(initialTab === 'solution' ? 'description' : initialTab);
+  const selectedProblemTab = problemTab;
   const [techniquesOpened, setTechniquesOpened] = useState(false);
   const relatedGuides = relatedCheatsheets(topicName, patternTags);
   const [cheatsheetsOpened, setCheatsheetsOpened] = useState(false);
   const [cheatsheetSelection, setCheatsheetSelection] = useState<CheatsheetSelection>(() => ({ ...(relatedGuides[0] ?? { guideId: 'array' }), request: 0 }));
   const selectCheatsheet = (target: CheatsheetTarget) => setCheatsheetSelection((previous) => ({ ...target, request: previous.request + 1 }));
   const openCheatsheet = (target: CheatsheetTarget) => {
-    if (dock.enabled) dock.open('problem');
-    selectCheatsheet(target); setCheatsheetsOpened(true); setProblemTab('cheatsheets'); setCollapsed(false); setMobileView('description');
+    dock.open('problem');
+    selectCheatsheet(target); setCheatsheetsOpened(true); setProblemTab('cheatsheets');
   };
   const storedLeftTextSize = useSyncExternalStore(subscribeToStorage, readStoredLeftTextSize, () => null);
   const [leftTextSizeOverride, setLeftTextSizeOverride] = useState<number | null>(null);
@@ -173,20 +127,10 @@ function SolveWorkspaceInner({
     try { window.localStorage.setItem(LEFT_TEXT_SIZE_KEY, String(next)); } catch { /* Keep the control usable when storage is unavailable. */ }
   };
   const leftTextStyle = { zoom: leftTextSize / 100 };
-  const [collapsed, setCollapsed] = useState(false);
-  const [mobileView, setMobileView] = useState<'description' | 'board' | 'code'>('description');
-  useEffect(() => {
-    const code = () => { setCodeOpenOverride(true); setMobileView('code'); };
-    const block = () => { if (new URLSearchParams(location.search).get('tab') === 'solution') { setSolutionOpened(true); setProblemTab('solution'); setCollapsed(false); setMobileView('description'); } };
-    window.addEventListener('global-search-open-code', code); window.addEventListener('global-search-open-block', block);
-    return () => { window.removeEventListener('global-search-open-code', code); window.removeEventListener('global-search-open-block', block); };
-  }, []);
   const [showLog, setShowLog] = useState(false);
   const [clearSignal, setClearSignal] = useState(0);
-  const splitRef = useRef<HTMLDivElement | null>(null);
-  const rightPaneRef = useRef<HTMLDivElement | null>(null);
   const fetchedOnce = useRef(false);
-  const latestSceneRef = useRef<unknown>(null);
+  const latestSceneRef = useRef<unknown>(initialScene);
   const timerRef = useRef<SolveTimerHandle | null>(null);
   const recorderRef = useRef<VideoRecorderHandle | null>(null);
   const codeRef = useRef<PythonCodePaneHandle | null>(null);
@@ -214,53 +158,6 @@ function SolveWorkspaceInner({
       void load(false);
     }
   }, [initialDescription, load]);
-
-  const onDividerPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
-    setDragging(true);
-  };
-
-  const onDividerPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (!dragging || !splitRef.current) return;
-    const rect = splitRef.current.getBoundingClientRect();
-    const next = Math.min(MAX_RATIO, Math.max(MIN_RATIO, (event.clientX - rect.left) / rect.width));
-    setDraggedRatio(next);
-  };
-
-  const onDividerPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
-    setDragging(false);
-    event.currentTarget.releasePointerCapture(event.pointerId);
-    window.localStorage.setItem(SPLIT_STORAGE_KEY, String(ratio));
-  };
-
-  const onCodeDividerPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
-    setDraggingCode(true);
-  };
-
-  const onCodeDividerPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (!draggingCode || !rightPaneRef.current) return;
-    const rect = rightPaneRef.current.getBoundingClientRect();
-    const next = Math.min(
-      MAX_CODE_RATIO,
-      Math.max(MIN_CODE_RATIO, (rect.right - event.clientX) / rect.width),
-    );
-    setDraggedCodeRatio(next);
-  };
-
-  const onCodeDividerPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
-    setDraggingCode(false);
-    event.currentTarget.releasePointerCapture(event.pointerId);
-    window.localStorage.setItem(CODE_SPLIT_STORAGE_KEY, String(codeRatio));
-  };
-
-  const toggleCode = () => {
-    const next = !codeOpen;
-    setCodeOpenOverride(next);
-    window.localStorage.setItem(CODE_OPEN_STORAGE_KEY, next ? '1' : '0');
-  };
 
   const loadAttemptScene = async (attempt: AttemptSnapshotSummary) => {
     const when = formatDisplay(attempt.studyDate);
@@ -296,7 +193,6 @@ function SolveWorkspaceInner({
         })}</div>
 
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          <button type="button" onClick={() => { void dock.setEnabled(!dock.enabled); }} aria-pressed={dock.enabled} className="rounded-lg border border-panel-border px-2.5 py-1.5 text-xs text-muted hover:text-accent">{dock.enabled ? 'Fixed layout' : 'Arrange panes'}</button>
           {attempts.find((attempt) => attempt.hasCode) && <AttemptInsights attemptId={attempts.find((attempt) => attempt.hasCode)!.id} label="Review last attempt" />}
           <SolveTimer
             key={`timer-${problemId}`}
@@ -350,39 +246,8 @@ function SolveWorkspaceInner({
         </div>
       )}
 
-      <div style={dock.enabled ? { display: 'none' } : undefined} className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row lg:gap-0">
-        <div className="flex items-center gap-1 lg:hidden" role="tablist" aria-label="Workspace panes">
-          {(['description', 'board', 'code'] as const).map((view) => (
-            <button
-              key={view}
-              type="button"
-              role="tab"
-              aria-selected={mobileView === view}
-              onClick={() => setMobileView(view)}
-              className={cn(
-                'cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium capitalize transition-colors',
-                mobileView === view
-                  ? 'bg-accent/20 text-accent'
-                  : 'text-muted hover:text-slate-200',
-              )}
-            >
-              {view}
-            </button>
-          ))}
-        </div>
-
-        <div ref={splitRef} className="flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row">
-          <section
-            aria-label="Problem information"
-            style={{ width: collapsed ? undefined : `${ratio * 100}%` }}
-            className={cn(
-              'flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-panel-border bg-panel max-lg:w-full!',
-              collapsed && 'lg:hidden',
-              mobileView !== 'description' && 'max-lg:hidden',
-              !collapsed && 'lg:mr-3',
-            )}
-          >
-            <PracticePaneSurface id="problem"><div className="flex h-full min-h-0 min-w-0 flex-col">
+      <div hidden data-practice-pane-store>
+        <PracticePaneSurface id="problem"><div className="flex h-full min-h-0 min-w-0 flex-col">
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-panel-border px-3 py-2">
               <div role="tablist" aria-label="Problem information tabs" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                 {PROBLEM_TABS.map((tab) => (
@@ -394,7 +259,7 @@ function SolveWorkspaceInner({
                     aria-selected={selectedProblemTab === tab}
                     aria-controls={`problem-${tab}-panel`}
                     tabIndex={selectedProblemTab === tab ? 0 : -1}
-                    onClick={() => { if (dock.enabled && tab === 'solution') { dock.open('solution'); return; } if (tab === 'solution') setSolutionOpened(true); if (tab === 'techniques') setTechniquesOpened(true); if (tab === 'cheatsheets') setCheatsheetsOpened(true); setProblemTab(tab); }}
+                    onClick={() => { if (tab === 'solution') { dock.open('solution'); return; } if (tab === 'techniques') setTechniquesOpened(true); if (tab === 'cheatsheets') setCheatsheetsOpened(true); setProblemTab(tab); }}
                     onKeyDown={(event) => {
                       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
                       event.preventDefault();
@@ -402,7 +267,7 @@ function SolveWorkspaceInner({
                       const next = event.key === 'Home' ? PROBLEM_TABS[0]
                         : event.key === 'End' ? PROBLEM_TABS[PROBLEM_TABS.length - 1]
                         : PROBLEM_TABS[(index + (event.key === 'ArrowRight' ? 1 : -1) + PROBLEM_TABS.length) % PROBLEM_TABS.length];
-                      if (next === 'solution') { if (dock.enabled) { dock.open('solution'); return; } setSolutionOpened(true); }
+                      if (next === 'solution') { dock.open('solution'); return; }
                       if (next === 'techniques') setTechniquesOpened(true);
                       if (next === 'cheatsheets') setCheatsheetsOpened(true);
                       setProblemTab(next);
@@ -431,11 +296,11 @@ function SolveWorkspaceInner({
                 )}
                 <button
                   type="button"
-                  onClick={() => { if (dock.enabled) void dock.close('problem'); else setCollapsed(true); }}
-                  aria-label="Collapse problem pane"
-                  className="hidden cursor-pointer rounded border border-panel-border px-1.5 py-0.5 transition-colors hover:border-slate-500 hover:text-slate-200 lg:inline-block"
+                  onClick={() => { void dock.close('problem'); }}
+                  aria-label="Close problem pane"
+                  className="cursor-pointer rounded border border-panel-border px-1.5 py-0.5 transition-colors hover:border-slate-500 hover:text-slate-200"
                 >
-                  Collapse ‹
+                  Close pane
                 </button>
               </span>
             </div>
@@ -483,11 +348,6 @@ function SolveWorkspaceInner({
                 </>
               )}
             </div>
-            <div hidden={problemTab !== 'solution' || dock.enabled} className="min-h-0 flex-1">
-              <PracticePaneSurface id="solution"><div style={leftTextStyle} id="problem-solution-panel" role="tabpanel" aria-labelledby="problem-solution-tab" tabIndex={0} className="h-full min-h-0 overflow-y-auto px-5 py-4">
-                {(solutionOpened || dock.opened.has('solution')) && <ProblemSolution saveRef={solutionRef} key={problemId} problemId={problemId} initialBlocks={initialSolution} initialCards={solutionCards} />}
-              </div></PracticePaneSurface>
-            </div>
             <div
               style={leftTextStyle}
               id="problem-framework-panel"
@@ -506,51 +366,16 @@ function SolveWorkspaceInner({
               {cheatsheetsOpened && <InterviewCheatsheets related={relatedGuides} selection={cheatsheetSelection} onSelect={selectCheatsheet} />}
             </div>
             </div></PracticePaneSurface>
-          </section>
-
-          <div
-            role="separator"
-            aria-orientation="vertical"
-            onPointerDown={onDividerPointerDown}
-            onPointerMove={onDividerPointerMove}
-            onPointerUp={onDividerPointerUp}
-            className={cn(
-              'hidden w-1.5 shrink-0 cursor-col-resize rounded-full transition-colors lg:block',
-              dragging ? 'bg-accent/70' : 'bg-panel-border hover:bg-accent/40',
-              collapsed && 'lg:hidden',
-            )}
-          />
-
-          <div
-            ref={rightPaneRef}
-            className="flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row"
-          >
-            <section
-              aria-label="Scratch board"
-              className={cn(
-                'flex min-h-0 min-w-0 flex-1 flex-col',
-                mobileView !== 'board' && 'max-lg:hidden',
-              )}
-            >
-              <PracticePaneSurface id="board"><div className="flex h-full min-h-0 flex-col">
+        <PracticePaneSurface id="board"><div className="flex h-full min-h-0 flex-col">
               <div className="mb-2 flex items-center gap-2">
-                {collapsed && (
-                  <button
-                    type="button"
-                    onClick={() => setCollapsed(false)}
-                    className="hidden cursor-pointer rounded-lg border border-panel-border px-2.5 py-1 text-xs text-muted transition-colors hover:border-slate-500 hover:text-slate-200 lg:block"
-                  >
-                    Show problem ›
-                  </button>
-                )}
                 <div className="ml-auto flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => { if (dock.enabled) dock.open('code'); else toggleCode(); }}
-                    aria-expanded={codeOpen}
-                    className="hidden cursor-pointer rounded-lg border border-panel-border px-2.5 py-1 text-xs text-muted transition-colors hover:border-slate-500 hover:text-slate-200 lg:block"
+                    onClick={() => dock.open('code')}
+                    aria-expanded={dock.slots.has('code')}
+                    className="cursor-pointer rounded-lg border border-panel-border px-2.5 py-1 text-xs text-muted transition-colors hover:border-slate-500 hover:text-slate-200"
                   >
-                    {dock.enabled ? 'Show code' : codeOpen ? 'Hide code' : 'Show code'}
+                    Show code
                   </button>
                   <AttemptHistoryMenu
                     attempts={attempts}
@@ -583,30 +408,7 @@ function SolveWorkspaceInner({
                 }}
               />
               </div></PracticePaneSurface>
-            </section>
-
-            <div
-              role="separator"
-              aria-orientation="vertical"
-              onPointerDown={onCodeDividerPointerDown}
-              onPointerMove={onCodeDividerPointerMove}
-              onPointerUp={onCodeDividerPointerUp}
-              className={cn(
-                'hidden w-1.5 shrink-0 cursor-col-resize rounded-full transition-colors lg:mx-1.5 lg:block',
-                draggingCode ? 'bg-accent/70' : 'bg-panel-border hover:bg-accent/40',
-                !codeOpen && 'lg:hidden',
-              )}
-            />
-
-            <div
-              style={codeOpen ? { width: `${codeRatio * 100}%` } : undefined}
-              className={cn(
-                'flex min-h-0 min-w-0 flex-col max-lg:w-full! max-lg:flex-1 lg:shrink-0',
-                !codeOpen && 'lg:hidden',
-                mobileView !== 'code' && 'max-lg:hidden',
-              )}
-            >
-              <PracticePaneSurface id="code"><PythonCodePane
+        <PracticePaneSurface id="code"><PythonCodePane
                 key={problemId}
                 ref={codeRef}
                 problemId={problemId}
@@ -614,13 +416,12 @@ function SolveWorkspaceInner({
                 starterCode={desc.python3}
                 attempts={attempts}
               /></PracticePaneSurface>
-            </div>
-          </div>
-        </div>
+        <PracticePaneSurface id="solution"><div style={leftTextStyle} id="problem-solution-panel" role="tabpanel" aria-labelledby="problem-solution-tab" tabIndex={0} className="h-full min-h-0 overflow-y-auto px-5 py-4">
+                {dock.opened.has('solution') && <ProblemSolution saveRef={solutionRef} key={problemId} problemId={problemId} initialBlocks={initialSolution} initialCards={solutionCards} />}
+              </div></PracticePaneSurface>
+        <PracticePaneSurface id="notes"><div className="h-full overflow-y-auto p-4">{dock.opened.has('notes') && <><h2 className="mb-4 text-sm font-semibold">Problem notes</h2><NotesForm saveRef={notesRef} problemId={problemId} initial={initialNotes ?? { keyInsight: '', commonMistake: '', notes: '' }} /></>}</div></PracticePaneSurface>
       </div>
-      <div hidden><PracticePaneSurface id="notes"><div className="h-full overflow-y-auto p-4">{dock.opened.has('notes') && <><h2 className="mb-4 text-sm font-semibold">Problem notes</h2><NotesForm saveRef={notesRef} problemId={problemId} initial={initialNotes ?? { keyInsight: '', commonMistake: '', notes: '' }} /></>}</div></PracticePaneSurface></div>
-      {dock.enabled && <PracticeDockWorkspace />}
-      {dock.error && !dock.enabled && <p role="status" className="text-xs text-rose-300">{dock.error}</p>}
+      <PracticeDockWorkspace />
     </div>
   );
 }

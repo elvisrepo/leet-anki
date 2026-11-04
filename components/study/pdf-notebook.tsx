@@ -1,6 +1,5 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { BlockPaneControls } from './block-pane-context';
 import { BlockBody } from '../journal-reader';
 import { RecallLibrary } from '../recall/library';
 import { RECALL_EVENT } from '../recall/events';
@@ -77,7 +76,6 @@ export function PdfNotebook({ resource, topic, noteDocument, sourceUnit, page, r
       const next = event.key === 'ArrowRight' ? tabs[(index + 1) % tabs.length] : event.key === 'ArrowLeft' ? tabs[(index + 2) % tabs.length] : event.key === 'Home' ? tabs[0] : event.key === 'End' ? tabs[2] : null;
       if (!next) return; event.preventDefault(); onTab(next); document.getElementById(`pdf-notebook-${next}-tab`)?.focus();
     }}>{value[0].toUpperCase() + value.slice(1)}<b>{value === 'notes' ? textNotes.length : value === 'blocks' ? blocks.length : count ?? ''}</b></button>)}</div>
-    {tab === 'blocks' && <BlockPaneControls />}
     <section ref={scrollRef} className={s.notebookBody} aria-label="Notebook content">
       <div id="pdf-notebook-notes-panel" role="tabpanel" aria-labelledby="pdf-notebook-notes-tab" hidden={tab !== 'notes'}>
         <div className={s.chips}><button className={s.chip} aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>All {textNotes.length}</button>{resources.filter(item => textNotes.some(note => note.sources.some(source => source.resourceId === item.id))).map(item => <button type="button" key={item.id} title={item.title} className={s.chip} aria-pressed={filter === item.id} onClick={() => setFilter(item.id)}><StudyKindIcon kind={item.kind} /><span>{item.title}</span><b>{textNotes.filter(note => note.sources.some(source => source.resourceId === item.id)).length}</b></button>)}</div>

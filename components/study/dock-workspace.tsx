@@ -2,11 +2,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DockviewReact, themeDark, type DockviewReadyEvent, type IDockviewPanelProps, type IDockviewPanelHeaderProps, type DockviewApi } from 'dockview-react';
 import 'dockview-react/dist/styles/dockview.css';
-import { parkStudyPanes, pausePaneMedia } from '@/lib/study-dock-host';
+import { parkStudyPanes, pausePaneMedia, setPaneVisibility } from '@/lib/study-dock-host';
 import { useStudyDock } from './dock-context';
 import { paneId, readStudyLayout, type StudyLayout, type StudyPane } from '@/lib/study-dock-layout';
 import s from './dock-workspace.module.css';
 import { FocusablePaneTab, PaneFocusControls } from '../workspace/pane-focus';
+import { useDockPersistence } from '../workspace/use-dock-persistence';
 
 function Pane({ api, params }: IDockviewPanelProps<StudyPane>) {
   const dock = useStudyDock()!, host = useRef<HTMLDivElement>(null);
@@ -14,8 +15,8 @@ function Pane({ api, params }: IDockviewPanelProps<StudyPane>) {
   useEffect(() => {
     const element = host.current;
     registerSlot(id, element);
-    if (element) element.inert = !api.isVisible;
-    const visibility = api.onDidVisibilityChange(event => { if (element) element.inert = !event.isVisible; if (!event.isVisible) pausePaneMedia(element); });
+    setPaneVisibility(element, api.isVisible);
+    const visibility = api.onDidVisibilityChange(event => { setPaneVisibility(element, event.isVisible); if (!event.isVisible) pausePaneMedia(element); });
     return () => { pausePaneMedia(element); visibility.dispose(); registerSlot(id, null); registerGuard(id, null); };
   }, [id, api, registerSlot, registerGuard]);
   const materialRef = useCallback((handle: { flush(): Promise<boolean> } | null) => registerGuard(id, handle ? () => handle.flush() : null), [id, registerGuard]);
@@ -32,39 +33,40 @@ function Tab(props: IDockviewPanelHeaderProps) {
 }
 const components = { study: Pane };
 const Empty = () => <div className="flex h-full items-center justify-center p-5 text-sm text-muted">No panes open. Choose content above and click Add pane.</div>;
-function defaultLayout(api: DockviewApi, title: string) {
+function defaultLayout(api: DockviewApi, title: string, compact: boolean) {
   parkStudyPanes();
   api.clear();
   api.addPanel({ id: 'source', component: 'study', title, params: { kind: 'source' }, renderer: 'always' });
-  api.addPanel({ id: 'notebook', component: 'study', title: 'Notebook', params: { kind: 'notebook' }, renderer: 'always', position: { referencePanel: 'source', direction: 'right' } });
+  api.addPanel({ id: 'notebook', component: 'study', title: 'Notebook', params: { kind: 'notebook' }, renderer: 'always', position: { referencePanel: 'source', direction: compact ? 'within' : 'right' } });
+  if (compact) api.getPanel('source')?.api.setActive();
 }
 export function StudyDockWorkspace() {
-  const dock = useStudyDock()!, latest = useRef(dock), dispose = useRef<(() => void) | null>(null);
+  const dock = useStudyDock()!, latest = useRef(dock);
   useEffect(() => { latest.current = dock; }, [dock]);
   const [focusApi, setFocusApi] = useState<DockviewApi | null>(null);
-  const [choice, setChoice] = useState('notebook'), [direction, setDirection] = useState<'right' | 'below' | 'within'>('right');
+  const [choice, setChoice] = useState('notebook'), [direction, setDirection] = useState<'right' | 'below' | 'within' | null>(null);
   const [names, setNames] = useState<string[]>([]), [selected, setSelected] = useState(''), [layoutName, setLayoutName] = useState(''), [message, setMessage] = useState('');
   const owner = `${dock.ownerId}:${dock.resource.id}`;
   const key = `study-dock-layout:${owner}`, namedKey = `study-dock-presets:${owner}`;
-  useEffect(() => () => { dispose.current?.(); latest.current.setApi(null); }, []);
-  const onReady = ({ api }: DockviewReadyEvent) => {
-    dock.setApi(api); setFocusApi(api);
-    try {
-      const saved = readStudyLayout(JSON.parse(localStorage.getItem(key) || 'null'), owner);
-      if (saved) api.fromJSON(saved.layout); else {
-        defaultLayout(api, dock.resource.title);
+  const persistence = useDockPersistence({ key,
+    read: value => readStudyLayout(value, owner)?.layout ?? null,
+    serialize: layout => ({ version: 1, ownerId: owner, layout }), park: () => parkStudyPanes(), beforeChange: dock.guard, onError: setMessage,
+    defaults: (api, compact) => {
+      defaultLayout(api, dock.resource.title, compact);
+      // Import old companion/block references once when no movable arrangement exists.
+      try {
         const companion = localStorage.getItem(`study-companion:${dock.resource.id}`);
-        if (dock.resources.some(resource => resource.id === companion && resource.id !== dock.resource.id && resource.kind !== 'topic' && (resource.topicId ?? null) === (dock.resource.topicId ?? null))) api.addPanel({ id: `material:${companion}`, component: 'study', title: dock.resources.find(resource => resource.id === companion)!.title, params: { kind: 'material', resourceId: companion }, renderer: 'always', position: { referencePanel: 'source', direction: 'below' } });
+        if (dock.resources.some(resource => resource.id === companion && resource.id !== dock.resource.id && resource.kind !== 'topic' && (resource.topicId ?? null) === (dock.resource.topicId ?? null))) api.addPanel({ id: `material:${companion}`, component: 'study', title: dock.resources.find(resource => resource.id === companion)!.title, params: { kind: 'material', resourceId: companion }, renderer: 'always', position: { referencePanel: 'source', direction: compact ? 'within' : 'below' } });
         const legacy = JSON.parse(localStorage.getItem(`study-block-layout:${dock.ownerId}`) || 'null');
-        if (legacy?.blockId && dock.blocks.some(block => block.id === legacy.blockId)) api.addPanel({ id: `block:${legacy.blockId}`, component: 'study', title: dock.title({ kind: 'block', blockId: legacy.blockId }), params: { kind: 'block', blockId: legacy.blockId }, renderer: 'always', position: { referencePanel: 'notebook', direction: 'right' } });
-      }
-    } catch { defaultLayout(api, dock.resource.title); setMessage('The saved layout could not load. Your content is intact; the default layout is open.'); }
+        if (legacy?.blockId && dock.blocks.some(block => block.id === legacy.blockId)) api.addPanel({ id: `block:${legacy.blockId}`, component: 'study', title: dock.title({ kind: 'block', blockId: legacy.blockId }), params: { kind: 'block', blockId: legacy.blockId }, renderer: 'always', position: { referencePanel: 'notebook', direction: compact ? 'within' : 'right' } });
+      } catch {}
+      if (compact) api.getPanel('source')?.api.setActive();
+    },
+  });
+  useEffect(() => () => { latest.current.setApi(null); }, []);
+  const onReady = ({ api }: DockviewReadyEvent) => {
+    dock.setApi(api); setFocusApi(api); persistence.initialize(api);
     try { const names = JSON.parse(localStorage.getItem(namedKey) || '{}'); if (names && typeof names === 'object' && !Array.isArray(names)) setNames(Object.keys(names)); } catch {}
-    const changed = api.onDidLayoutChange(() => {
-      try { localStorage.setItem(key, JSON.stringify({ version: 1, ownerId: owner, layout: api.toJSON() })); }
-      catch { setMessage('Layout could not be saved on this device. Your study content still saves separately.'); }
-    });
-    dispose.current = () => changed.dispose();
   };
   useEffect(() => { for (const panel of dock.api.current?.panels ?? []) { const pane = panel.params as StudyPane; const title = dock.title(pane); if (panel.title !== title) panel.api.setTitle(title); } }, [dock]);
   const add = () => {
@@ -76,13 +78,13 @@ export function StudyDockWorkspace() {
     } else if (choice.startsWith('block:')) pane = { kind: 'block', blockId: choice.slice(6) };
     else if (choice.startsWith('material:')) pane = { kind: 'material', resourceId: choice.slice(9) };
     else pane = { kind: choice as 'source' | 'notebook' | 'cards' };
-    dock.open(pane, direction);
+    dock.open(pane, direction ?? (persistence.compact ? 'within' : 'right'));
   };
   const restore = async (value: unknown) => {
     const saved = readStudyLayout(value, owner);
     if (!saved) { setMessage('That layout is invalid or belongs to a different notebook.'); return; }
     if (!await dock.guard() || !dock.api.current) return;
-    const previous = dock.api.current.toJSON();
+    const previous = dock.api.current.toJSON(); persistence.prepare();
     try { parkStudyPanes(); dock.api.current.fromJSON(saved.layout); setMessage('Layout restored.'); }
     catch { dock.api.current.fromJSON(previous); setMessage('Could not restore that layout. The previous layout has been kept.'); }
   };
@@ -102,10 +104,10 @@ export function StudyDockWorkspace() {
         <optgroup label="New notebook block"><option value="new:text">New text block</option><option value="new:board">New drawing block</option><option value="new:code">New code block</option></optgroup>
         <optgroup label="Existing notebook blocks">{dock.blocks.map(block => <option key={block.id} value={`block:${block.id}`}>{dock.title({ kind: 'block', blockId: block.id })}</option>)}</optgroup>
         <optgroup label="Other materials in this topic">{dock.resources.filter(resource => resource.id !== dock.resource.id && resource.kind !== 'topic' && (resource.topicId ?? null) === (dock.resource.topicId ?? null)).map(resource => <option key={resource.id} value={`material:${resource.id}`}>{resource.title}</option>)}</optgroup>
-      </select><select aria-label="New pane placement" value={direction} onChange={event => setDirection(event.target.value as typeof direction)}><option value="right">Split right</option><option value="below">Split below</option><option value="within">As a tab</option></select><button onClick={add}>＋ Add pane</button><PaneFocusControls api={focusApi} />
+      </select><select aria-label="New pane placement" value={direction ?? (persistence.compact ? 'within' : 'right')} onChange={event => setDirection(event.target.value as typeof direction)}><option value="right">Split right</option><option value="below">Split below</option><option value="within">As a tab</option></select><button onClick={add}>＋ Add pane</button><PaneFocusControls api={focusApi} />
       <span className={s.spacer} /><select aria-label="Saved study layouts" value={selected} onChange={event => { setSelected(event.target.value); setLayoutName(event.target.value); if (event.target.value) try { void restore(JSON.parse(localStorage.getItem(namedKey) || '{}')[event.target.value]); } catch { setMessage('Could not read saved layouts.'); } }}><option value="">Saved layouts</option>{names.map(name => <option key={name}>{name}</option>)}</select><input aria-label="Layout name" placeholder="Layout name…" maxLength={80} value={layoutName} onChange={event => setLayoutName(event.target.value)} /><button disabled={!layoutName.trim() && !selected} onClick={save}>Save layout</button>
       {selected && <button onClick={() => { try { const presets = JSON.parse(localStorage.getItem(namedKey) || '{}'); delete presets[selected]; localStorage.setItem(namedKey, JSON.stringify(presets)); setNames(Object.keys(presets)); setSelected(''); setLayoutName(''); } catch { setMessage('Could not remove the saved layout.'); } }}>Delete layout</button>}
-      <button onClick={() => { void dock.guard().then(ok => { if (ok && dock.api.current) { defaultLayout(dock.api.current, dock.resource.title); setSelected(''); } }); }}>Reset panes</button>
+      <button onClick={() => { void dock.guard().then(ok => { if (ok && dock.api.current) { persistence.prepare(); defaultLayout(dock.api.current, dock.resource.title, persistence.compact); setSelected(''); } }); }}>Reset panes</button>
     </div>
     {(message || dock.error) && <p role="status" className="px-3 py-1 text-xs text-amber-200">{dock.error || message}</p>}
     <div className={s.canvas}><DockviewReact components={components} defaultTabComponent={Tab} onReady={onReady} theme={themeDark} dndStrategy="pointer" disableFloatingGroups defaultRenderer="always" watermarkComponent={Empty} getTabContextMenuItems={() => []} /></div>

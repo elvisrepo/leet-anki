@@ -1,3 +1,4 @@
+import { checkCompactPanes, checkCompactStartup } from './check-compact-panes.mjs';
 import { checkPaneFocus } from './check-pane-focus.mjs';
 import {spawn} from 'node:child_process';
 import {readFile,mkdtemp,writeFile,rm} from 'node:fs/promises';
@@ -37,7 +38,6 @@ try{
  await until(()=>evaluate(`Boolean(document.querySelector('[data-testid="knowledge-note-editor"]'))&&!document.body.textContent.includes('Checking browser drafts')`));
  await click('Graph');await until(()=>evaluate(`Boolean(document.querySelector('.react-flow'))`));
  await evaluate(`window.__graph=document.querySelector('.react-flow');void 0`);
- await click('Arrange panes');
  await until(()=>evaluate(`Boolean(${panel('editor')}?.querySelector('[data-testid="knowledge-note-editor"]')&&${panel('graph')}?.querySelector('.react-flow'))`));
  await until(()=>evaluate(`window.__graph===${panel('graph')}?.querySelector('.react-flow')&&${panel('graph')}.querySelector('[data-testid="knowledge-graph"]').getBoundingClientRect().height>200&&${panel('explorer')}.getBoundingClientRect().width<310`));
  await evaluate(`${panel('editor')}.querySelector('[aria-label="Edit block 1"]').click()`);
@@ -71,11 +71,11 @@ try{
  await select('Saved notes layouts','Notes focus');await until(()=>evaluate(`document.querySelectorAll('[data-notes-pane]').length===5&&window.__editor===${panel('editor')}?.querySelector('[contenteditable="true"]')`));
  await send('Emulation.setDeviceMetricsOverride',{width:900,height:1000,deviceScaleFactor:1,mobile:false});
  await until(()=>evaluate(`Boolean(document.querySelector('[data-notes-docking]'))&&window.__editor===${panel('editor')}?.querySelector('[contenteditable="true"]')&&!document.querySelector('dialog[open]')`));await send('Emulation.clearDeviceMetricsOverride');
+ await checkCompactPanes({evaluate,send,until,...{"rootSelector": "[data-notes-docking]", "paneAttribute": "data-notes-pane", "defaultIds": ["explorer", "editor", "graph"], "activeTitle": "Note editor", "identitySelectors": ["[data-notes-pane=\"editor\"] [contenteditable=\"true\"]", "[data-notes-pane=\"graph\"] .react-flow"]}});
+ await evaluate(`localStorage.setItem('notes-dock-mode:workspace','false')`);
  console.log('Reloading Notes');await send('Page.reload');await until(()=>evaluate(`typeof window.__editor==='undefined'&&document.querySelectorAll('[data-notes-pane]').length===5&&${panel('editor')}?.innerText.includes('Docked note survives')&&${panel('graph')}?.querySelector('.react-flow')&&!document.body.textContent.includes('Checking browser drafts')`));
  await evaluate(`window.__finalEditor=${panel('editor')}.querySelector('[data-testid="knowledge-note-editor"]');void 0`);
  await send('Page.bringToFront');try{await evaluate(`new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))`);const screenshot=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});await writeFile('/tmp/leetanki-notes-docking.png',Buffer.from(screenshot.data,'base64'));}catch(error){console.log('Screenshot unavailable: '+error.message);}
- await click('Fixed layout');await until(()=>evaluate(`!document.querySelector('[data-notes-docking]')&&window.__finalEditor===document.querySelector('[data-testid="knowledge-note-editor"]')`));
- await click('Arrange panes');await until(()=>evaluate(`document.querySelectorAll('[data-notes-pane]').length===5`));
  // Clicking a graph node selects that note without discarding the saved arrangement.
  await until(()=>evaluate(`Boolean(${panel('graph')}?.querySelector('[data-id="note:${process.env.DOCK_FIXTURE_TARGET}"]'))`));
  await evaluate(`${panel('graph')}.querySelector('[data-id="note:${process.env.DOCK_FIXTURE_TARGET}"]').dispatchEvent(new MouseEvent('click',{bubbles:true}))`);
@@ -88,8 +88,9 @@ try{
  await close('Note editor');await until(()=>evaluate(`!${panel('editor')}`));
  await select('Pane content','editor');await click('＋ Add pane');
  await until(()=>evaluate(`${panel('editor')}?.querySelector('textarea[aria-label="Key insight"]')?.value==='Docked problem insight'`));
+ await checkCompactStartup({evaluate,send,until,click,...{"rootSelector": "[data-notes-docking]", "paneAttribute": "data-notes-pane", "defaultIds": ["explorer", "editor", "graph"], "readyExpression": "document.querySelector('[data-notes-pane=\"editor\"] textarea[aria-label=\"Key insight\"]')?.value==='Docked problem insight'", "screenshotName": "leetanki-notes-mobile.png"}});
  if(exceptions.length)throw new Error(exceptions.join('\n'));
- console.log('Notes docking browser check passed: live editing, graph, properties, outline, tab drag, save failure, presets, reload, fixed layout, home and problem notes.');
+ console.log('Notes docking browser check passed: live editing, graph, properties, outline, tab drag, save failure, presets, reload, default panes, home and problem notes.');
 }catch(error){try{await debugScreen?.();}catch{}throw error;}finally{
  ws?.close();if(browser&&browser.exitCode===null){const ended=once(browser,'exit');browser.kill('SIGTERM');await ended;}if(server.exitCode===null){server.kill('SIGTERM');const kill=setTimeout(()=>server.kill('SIGKILL'),3000);await serverExit;clearTimeout(kill);}await rm(profile,{recursive:true,force:true});
 }

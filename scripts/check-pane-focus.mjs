@@ -2,6 +2,8 @@
 export async function checkPaneFocus({ evaluate, send, until, click, paneSelector, paneAttribute, rootSelector, tabTitle }) {
   console.log('Checking pane maximize/restore: '+tabTitle);
   const rects = () => evaluate(`(()=>{const result={};for(const pane of document.querySelectorAll(${JSON.stringify(`[${paneAttribute}]`)})){const r=pane.getBoundingClientRect();if(r.width>0&&r.height>0&&!pane.closest('[inert]'))result[pane.getAttribute(${JSON.stringify(paneAttribute)})]={x:r.x,y:r.y,width:r.width,height:r.height};}return result;})()`);
+  await until(()=>evaluate(`(()=>{const root=document.querySelector(${JSON.stringify(rootSelector)});if(!root)return false;const bounds=root.getBoundingClientRect();return [...root.querySelectorAll(${JSON.stringify(`[${paneAttribute}]`)})].every(pane=>{const r=pane.getBoundingClientRect();return !r.width||!r.height||!!pane.closest('[inert]')||r.x>=bounds.x-2&&r.y>=bounds.y-2&&r.right<=bounds.right+2&&r.bottom<=bounds.bottom+2;});})()`));
+  await evaluate(`new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))`);
   const before = await rects();
   await evaluate(`window.__focusPaneElement=document.querySelector(${JSON.stringify(paneSelector)});window.__focusPaneChild=window.__focusPaneElement.firstElementChild;void 0`);
   const doubleClick = async () => {

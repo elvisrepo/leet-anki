@@ -1,3 +1,4 @@
+import { checkCompactPanes, checkCompactStartup } from './check-compact-panes.mjs';
 import { checkPaneFocus } from './check-pane-focus.mjs';
 import {spawn} from 'node:child_process';
 import {readFile,mkdtemp,writeFile,rm} from 'node:fs/promises';
@@ -32,9 +33,8 @@ try{
  const click=async text=>{console.log('Click: '+text);const clicked=await evaluate(`(()=>{const b=${findButton(text)};if(!b||b.disabled)return false;b.click();return true;})()`);if(!clicked)throw new Error('Missing button: '+text);};
  const select=async(label,value)=>evaluate(`(()=>{const el=document.querySelector('select[aria-label='+${JSON.stringify(JSON.stringify(label))}+']');if(!el)throw new Error('Missing select');el.value=${JSON.stringify(value)};el.dispatchEvent(new Event('change',{bubbles:true}));})()`);
  const panel=key=>`document.querySelector('[data-practice-pane="${key}"]')`;
- await until(()=>evaluate(`Boolean(document.querySelector('.monaco-editor')&&document.querySelector('.excalidraw')&&${findButton('Arrange panes')})`));
+ await until(()=>evaluate(`Boolean(document.querySelector('.monaco-editor')&&document.querySelector('.excalidraw')&&document.querySelector('[data-practice-docking]'))`));
  await evaluate(`window.__code=document.querySelector('.monaco-editor');window.__board=document.querySelector('.excalidraw');void 0`);
- await click('Arrange panes');
  await until(()=>evaluate(`Boolean(${panel('problem')}&&${panel('board')}?.querySelector('.excalidraw')&&${panel('code')}?.querySelector('.monaco-editor'))`));
  await evaluate(`document.querySelector('.monaco-editor textarea').focus()`);
  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'End',code:'End',windowsVirtualKeyCode:35,modifiers:2});
@@ -74,6 +74,8 @@ try{
  await until(()=>evaluate(`window.__code===${panel('code')}?.querySelector('.monaco-editor')&&window.__solution===${panel('solution')}?.querySelector('[contenteditable="true"]')`));
  await send('Emulation.setDeviceMetricsOverride',{width:900,height:1000,deviceScaleFactor:1,mobile:false});
  await until(()=>evaluate(`Boolean(document.querySelector('[data-practice-docking]'))&&window.__code===${panel('code')}?.querySelector('.monaco-editor')`));await send('Emulation.clearDeviceMetricsOverride');
+ await checkCompactPanes({evaluate,send,until,...{"rootSelector": "[data-practice-docking]", "paneAttribute": "data-practice-pane", "defaultIds": ["problem", "board", "code"], "activeTitle": "Python code", "identitySelectors": [".monaco-editor", ".excalidraw", "[data-practice-pane=\"solution\"] [contenteditable=\"true\"]"]}});
+ await evaluate(`localStorage.setItem('practice-dock-mode:${process.env.DOCK_FIXTURE_PROBLEM}','false')`);
  await send('Page.reload');await until(()=>evaluate(`typeof window.__code==='undefined'&&document.querySelectorAll('[data-practice-pane]').length===5&&!!document.querySelector('.monaco-editor')&&${panel('notes')}?.querySelector('textarea[aria-label="Key insight"]')?.value==='Updated docking insight'&&${panel('solution')}?.innerText.includes('Docked solution survives')`));
  await until(()=>evaluate(`Boolean(${panel('board')}?.querySelector('.excalidraw'))`));
  await until(()=>evaluate(`Boolean(${panel('code')}?.querySelector('.view-lines')?.textContent.includes('survives'))`));
@@ -81,9 +83,10 @@ try{
  await send('Page.bringToFront');
  try{const screenshot=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});await writeFile('/tmp/leetanki-practice-docking.png',Buffer.from(screenshot.data,'base64'));}catch(error){console.log('Screenshot unavailable: '+error.message);}
  await evaluate(`window.__finalCode=document.querySelector('.monaco-editor');window.__finalBoard=document.querySelector('.excalidraw');void 0`);
- await click('Fixed layout');await until(()=>evaluate(`!document.querySelector('[data-practice-docking]')&&window.__finalCode===document.querySelector('.monaco-editor')&&window.__finalBoard===document.querySelector('.excalidraw')`));
+ await click('Reset panes');await until(()=>evaluate(`document.querySelectorAll('[data-practice-pane]').length===3&&window.__finalCode===document.querySelector('.monaco-editor')&&window.__finalBoard===document.querySelector('.excalidraw')`));
+ await checkCompactStartup({evaluate,send,until,click,...{"rootSelector": "[data-practice-docking]", "paneAttribute": "data-practice-pane", "defaultIds": ["problem", "board", "code"], "readyExpression": "Boolean(document.querySelector('.monaco-editor'))", "screenshotName": "leetanki-practice-mobile.png"}});
  if(exceptions.length)throw new Error(exceptions.join('\n'));
- console.log('Practice docking browser check passed: code edits, notes, solution, tab drag, editor identity, close/reopen, named layouts, reload, narrow viewport, fixed layout.');
+ console.log('Practice docking browser check passed: code edits, notes, solution, tab drag, editor identity, close/reopen, named layouts, reload, narrow viewport, default panes.');
 }catch(error){try{await debugScreen?.();}catch{}throw error;}finally{
  ws?.close();if(browser&&browser.exitCode===null){const ended=once(browser,'exit');browser.kill('SIGTERM');await ended;}if(server.exitCode===null){server.kill('SIGTERM');const kill=setTimeout(()=>server.kill('SIGKILL'),3000);await serverExit;clearTimeout(kill);}await rm(profile,{recursive:true,force:true});
 }

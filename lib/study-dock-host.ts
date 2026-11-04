@@ -12,3 +12,10 @@ export function movePaneHost(node: HTMLElement, target: HTMLElement) {
 }
 /** Park editors before the docking library removes its slot elements. */
 export function parkStudyPanes(id?: string, pause = false) { window.dispatchEvent(new CustomEvent(PARK_STUDY_PANES, { detail: { id, pause } })); }
+
+/** Viewer children can override inherited visibility; display:none also contains their overlays. */
+export function setPaneVisibility(node: HTMLElement | null, visible: boolean, display = '') {
+  if (!node) return;
+  node.inert = !visible;
+  node.style.display = visible ? display : 'none';
+}
