@@ -5,10 +5,10 @@ import { movePaneHost } from '@/lib/study-dock-host';
 import { ExcalidrawCanvas } from './excalidraw-canvas';
 import type { DrawingScene } from '@/lib/excalidraw-scene';
 type Bounds = Pick<CSSProperties, 'left' | 'top' | 'width' | 'height'>;
-function getPane(host: HTMLElement | null) { return host?.closest<HTMLElement>('[data-study-pane], [aria-label="Study block notes"]'); }
+function getPane(host: HTMLElement | null) { return host?.closest<HTMLElement>('[data-study-pane], [data-workspace-pane], [aria-label="Study block notes"]'); }
 function measureDrawingPane(host: HTMLElement | null): Bounds {
   const pane = getPane(host);
-  if (pane && (pane.hasAttribute('data-study-pane') || window.innerWidth >= 1024)) {
+  if (pane && (pane.hasAttribute('data-study-pane') || pane.hasAttribute('data-workspace-pane') || window.innerWidth >= 1024)) {
     const rect = pane.getBoundingClientRect(), left = Math.max(0, rect.left), top = Math.max(0, rect.top);
     return { left, top, width: Math.max(0, Math.min(innerWidth, rect.right) - left), height: Math.max(0, Math.min(innerHeight, rect.bottom) - top) };
   }

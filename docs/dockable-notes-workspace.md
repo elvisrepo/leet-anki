@@ -1,0 +1,11 @@
+# Dockable Notes workspace
+
+Choose **Arrange panes** at the top of Notes. The initial layout opens the document explorer, note editor (or notebook home), and knowledge graph. **Fixed layout** restores the original explorer/editor/sidebar arrangement.
+
+Use **Pane content** to add the explorer, editor, graph, connections, outline, properties, or related notes. Choose **Split right**, **Split below**, or **As a tab**. Drag tabs to edges or other tab bars, and drag separators to resize. A view already open is focused rather than duplicated.
+
+The graph fills the available pane and retains its scope and display controls when moved or tabbed. **Expand graph** remains available for a full-window graph. Properties edits the same live title, folder, and tags as the note editor. Outline links reopen the editor pane when needed.
+
+Closing panes hides their views and keeps the document. Reopen them with **Add pane**. Layout changes flush pending work first; failed saves or unresolved recovery keep the current panes open. Problem notes use their existing problem record and save form.
+
+The current arrangement is shared across Notes pages on this device, including notebook home and problem notes. Enter a name and **Save layout**, then select it in **Saved layouts** to restore it. **Delete layout** removes the preset; **Reset panes** restores the three initial panes. Layouts are local preferences, while note content continues to use the database, draft recovery, and existing backups.

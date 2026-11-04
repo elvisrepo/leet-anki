@@ -4,7 +4,7 @@ import { getProblemCards } from '@/lib/queries';
 import { NotesWorkspace } from '@/components/notes-workspace';
 import { NoteDocumentProvider } from '@/components/note-document-context';
 import { KnowledgeNoteEditor } from '@/components/knowledge-note-editor';
-import { NotesForm } from '@/components/notes-form';
+import { NotesProblemNoteForm } from '@/components/notes/problem-note-form';
 import Link from 'next/link';
 import { readKnowledgeSources } from '@/lib/knowledge-index';
 import { db } from '@/lib/db/client';
@@ -22,7 +22,7 @@ export default async function NotesPage({ params, searchParams }: { params: Prom
       <div data-testid="problem-note-editor" className="space-y-5">
         <header className="space-y-2"><p className="text-xs text-muted">Problem notes</p><h2 className="text-xl font-semibold text-white">{problem.title}</h2>
           <Link href={`/problems/${problem.slug}#problem-notes`} className="inline-block text-xs text-accent hover:underline">Open problem →</Link></header>
-        <NotesForm problemId={problem.id} design={problem.track === 'design'} initial={{ keyInsight: problem.keyInsight ?? '', commonMistake: problem.commonMistake ?? '', notes: problem.notes ?? '', notesFormat: problem.notesFormat ?? 'plain' }} />
+        <NotesProblemNoteForm problemId={problem.id} design={problem.track === 'design'} initial={{ keyInsight: problem.keyInsight ?? '', commonMistake: problem.commonMistake ?? '', notes: problem.notes ?? '', notesFormat: problem.notesFormat ?? 'plain' }} />
       </div>
     </NotesWorkspace>;
   }
