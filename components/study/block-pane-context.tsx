@@ -1,5 +1,6 @@
 'use client';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useStudyDock } from './dock-context';
 import { blockLabel } from '@/lib/study-notebook';
 import type { JournalBlock } from '@/lib/journal';
 type Layout = { blockId: string | null; focusId: string | null; sourceWidth: number; sideWidth: number };
@@ -33,9 +34,10 @@ export function StudyBlockPaneProvider({ ownerId, blocks, children }: { ownerId:
   }}>{children}</Context></SlotContext>;
 }
 export function BlockPaneControls() {
-  const pane = useBlockPane(); if (!pane) return null;
+  const workspace = useStudyDock();
+  const pane = useBlockPane(); if (!pane || workspace?.enabled) return null;
   return <div className="flex flex-wrap items-center gap-2 border-b border-panel-border px-4 py-2 text-xs">
     <label className="flex min-w-0 flex-1 items-center gap-2 text-muted">Notebook view<select aria-label="Notebook block view" className="min-w-0 flex-1 rounded border border-panel-border bg-panel p-1 text-slate-200" value={pane.focusId ?? ''} onChange={event => pane.focus(event.target.value || null)}><option value="">All blocks</option>{pane.blocks.filter(block => block.id !== pane.blockId).map((block, index) => <option key={block.id} value={block.id}>{index + 1}. {blockLabel(block)}</option>)}</select></label>
-    {!pane.blockId && <select aria-label="Open block in side pane" className="max-w-48 rounded border border-panel-border bg-panel p-1 text-accent" value="" onChange={event => pane.dock(event.target.value || null)}><option value="">＋ Block pane</option>{pane.blocks.filter(canDock).map((block, index) => <option key={block.id} value={block.id}>{index + 1}. {blockLabel(block)}</option>)}</select>}
+    {!pane.blockId && <select aria-label="Open block in side pane" className="max-w-48 rounded border border-panel-border bg-panel p-1 text-accent" value="" onChange={event => { if (workspace?.enabled && event.target.value) workspace.open({ kind: 'block', blockId: event.target.value }); else pane.dock(event.target.value || null); }}><option value="">＋ Block pane</option>{pane.blocks.filter(canDock).map((block, index) => <option key={block.id} value={block.id}>{index + 1}. {blockLabel(block)}</option>)}</select>}
   </div>;
 }

@@ -33,7 +33,7 @@ export function NotebookDrawingEditor({ scene, title, onChange, docked = false }
   return <div ref={hostRef} className={docked ? 'relative h-full min-h-0 min-w-0' : 'relative h-[420px] min-w-0'}>
     <div data-expanded-drawing={expanded && !docked ? 'true' : 'false'} role="region" aria-label={expanded && !docked ? 'Expanded drawing editor' : 'Drawing editor'} className={`${expanded && !docked ? 'fixed z-[70]' : 'relative h-full'} flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border border-panel-border bg-panel`} style={expanded && !docked ? bounds : undefined}>
       {!docked && <header className="flex shrink-0 items-center justify-between gap-3 border-b border-panel-border px-3 py-2"><span className="truncate text-xs text-muted">{title || 'Drawing'}</span><button ref={buttonRef} type="button" aria-expanded={expanded} className="shrink-0 cursor-pointer rounded border border-panel-border px-2 py-1 text-xs text-accent hover:bg-accent/10" onClick={() => { if (!expanded) setBounds(measure()); setExpanded(value => !value); }}>{expanded ? 'Return to block' : 'Expand drawing'}</button></header>}
-      <div className="relative min-h-0 flex-1"><ExcalidrawCanvas initialScene={scene} onChange={onChange} /></div>
+      <div className="relative min-h-0 flex-1"><ExcalidrawCanvas initialScene={scene} onChange={onChange} fitContent={docked} /></div>
     </div>
   </div>;
 }

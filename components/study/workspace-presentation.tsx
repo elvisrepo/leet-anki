@@ -1,5 +1,6 @@
 'use client';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { useStudyDock } from './dock-context';
 import { useSourceFocus } from './source-focus';
 import s from './workspace-presentation.module.css';
 type NativeState = { workspaceOnly: boolean; fullscreen: boolean };
@@ -38,9 +39,10 @@ export function WorkspacePresentationProvider({ topicId, children }: { topicId: 
 }
 export function WorkspacePresentationMenu() {
   const mode = useWorkspacePresentation();
+  const dock = useStudyDock();
   if (!mode?.active) return null;
   return <details data-workspace-menu className={s.menu}><summary>Workspace ▾</summary><div className={s.content}>
-    <button onClick={() => mode.setActive(false)}>Restore navigation</button>
+    <button onClick={() => mode.setActive(false)}>Restore navigation</button>{dock && <button onClick={() => dock.setEnabled(!dock.enabled)}>{dock.enabled ? 'Fixed layout' : 'Arrange panes'}</button>}
     <label><input type="checkbox" checked={mode.hideMaterials} onChange={event => mode.setHideMaterials(event.target.checked)} /> Hide materials sidebar</label>
     <label><input type="checkbox" checked={mode.controls} onChange={event => mode.setControls(event.target.checked)} /> Show source controls</label>
     <span>Video / PDF balance</span><VideoSizePresets />

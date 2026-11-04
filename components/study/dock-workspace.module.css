@@ -1,0 +1,16 @@
+.workspace { display:flex; flex-direction:column; flex:1; height:100%; min-width:0; min-height:0; background:#0b0d12; }
+.toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:6px; padding:8px; flex:none; border-bottom:1px solid #232736; background:#11141d; }
+.toolbar select, .toolbar button, .toolbar input { min-width:0; max-width:240px; border:1px solid #30354a; border-radius:6px; background:#171b28; padding:5px 8px; font-size:11px; color:#dce0ed; }
+.toolbar button { cursor:pointer; }
+.toolbar button:hover { border-color:#8b7cf7; color:#b7abff; }
+.toolbar :focus-visible { outline:2px solid #8b7cf7; outline-offset:2px; }
+.spacer { flex:1; }
+.canvas { flex:1; min-width:0; min-height:0; position:relative; }
+.canvas > div { height:100%; width:100%; --dv-background-color:#0b0d12; --dv-group-view-background-color:#10131c; --dv-tabs-and-actions-container-background-color:#11141d; --dv-activegroup-visiblepanel-tab-background-color:#282344; --dv-activegroup-visiblepanel-tab-color:#e8e3ff; --dv-inactivegroup-visiblepanel-tab-background-color:#1b1e2c; --dv-tab-divider-color:#292e40; --dv-separator-border:#30364c; --dv-active-sash-color:#8b7cf7; --dv-drag-over-background-color:#8b7cf72e; --dv-drag-over-border-color:#8b7cf7; --dv-tabs-and-actions-container-height:34px; }
+.pane { height:100%; width:100%; min-height:0; min-width:0; overflow:auto; background:#0f1119; }
+.pane[data-study-pane=source], .pane[data-study-pane=notebook], .pane[data-study-pane^="material:"] { overflow:hidden; display:flex; flex-direction:column; }
+.pane[data-study-pane^="block:"] { overflow:hidden; }
+.hint { flex:none; padding:5px 10px; font-size:10px; color:#8991a8; border-top:1px solid #232736; }
+
+.toolbar input { width:150px; }
+.toolbar button:disabled { opacity:.4; cursor:default; }

@@ -3,6 +3,7 @@ import { waitForRichTextUploads } from '@/lib/pending-rich-text-uploads';
 
 import { useEffect, useRef, useState } from 'react';
 import { pullActivityDraft, searchProblemsForLink, uploadJournalAsset } from '@/app/actions';
+import { useStudyDock } from './study/dock-context';
 import { useBlockPane, useBlockPaneSlot } from './study/block-pane-context';
 import { NotebookBlock } from './notebook-block';
 import { nextNotebookBlock } from '@/lib/notebook-blocks';
@@ -53,9 +54,11 @@ export function JournalEditor({
   onCommit?: () => Promise<boolean>;
 }) {
   const blockPane = useBlockPane(), blockPaneSlotRef = useBlockPaneSlot();
+  const workspaceDock = useStudyDock();
   const dockedId = blockPane?.blockId;
+  const dockedKeys = workspaceDock?.enabled ? [...workspaceDock.slots.keys()].filter(id => id.startsWith('block:')).map(id => id.slice(6)).sort().join('\0') : dockedId ?? '';
   const [editingIds, setEditingIds] = useState<Set<string>>(() => new Set(focusBlockId ? [focusBlockId] : []));
-  useEffect(() => { if (!dockedId) return; const frame = requestAnimationFrame(() => setEditingIds(before => new Set(before).add(dockedId))); return () => cancelAnimationFrame(frame); }, [dockedId]);
+  useEffect(() => { if (!dockedKeys) return; const frame = requestAnimationFrame(() => setEditingIds(before => new Set([...before, ...dockedKeys.split('\0')]))); return () => cancelAnimationFrame(frame); }, [dockedKeys]);
   const [focusedId, setFocusedId] = useState<string | null>(focusBlockId ?? null);
   const [focusIntent, setFocusIntent] = useState<{ id: string; edit: boolean } | null>(focusBlockId ? { id: focusBlockId, edit: true } : null);
   const [committingId, setCommittingId] = useState<string | null>(null);
