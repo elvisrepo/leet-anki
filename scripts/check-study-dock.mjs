@@ -36,6 +36,19 @@ try{
  await until(()=>evaluate(`Boolean(${panel('source')} && ${panel('notebook')} && ${panel('notebook')}.querySelector('[data-testid="study-notes"]'))`));
  // A source DOM node and its local state must survive moving and splitting.
  await evaluate(`window.__sourceNode=${panel('source')}.firstElementChild;window.__sourceNode.dataset.preserved='yes';`);
+ // Expanding an inline drawing in a docked notebook must escape ancestor clipping.
+ await evaluate(`document.querySelector('[aria-label="Edit block 2"]').click()`);
+ await until(()=>evaluate(`Boolean(${panel('notebook')}.querySelector('.excalidraw'))`));
+ await evaluate(`window.__inlineDrawing=${panel('notebook')}.querySelector('.excalidraw');void 0`);
+ await click('Expand drawing');
+ await until(()=>evaluate(`(()=>{const expanded=document.querySelector('[data-expanded-drawing="true"]'),pane=${panel('notebook')};if(!expanded||!pane)return false;const r=expanded.getBoundingClientRect(),p=pane.getBoundingClientRect(),button=expanded.querySelector('button'),b=button.getBoundingClientRect();return Math.abs(r.left-p.left)<2&&Math.abs(r.top-p.top)<2&&Math.abs(r.width-p.width)<2&&Math.abs(r.height-p.height)<2&&button.contains(document.elementFromPoint(b.left+b.width/2,b.top+b.height/2))&&expanded.querySelector('.excalidraw')===window.__inlineDrawing;})()`));
+ try{const shot=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});await writeFile('/tmp/leetanki-expanded-drawing.png',Buffer.from(shot.data,'base64'));}catch{}
+ await click('Return to block');
+ await until(()=>evaluate(`!document.querySelector('[data-expanded-drawing="true"]')&&${panel('notebook')}.querySelector('.excalidraw')===window.__inlineDrawing`));
+ await click('Expand drawing');
+ await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+ await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+ await until(()=>evaluate(`!document.querySelector('[data-expanded-drawing="true"]')&&${panel('notebook')}.querySelector('.excalidraw')===window.__inlineDrawing`));
  await select('Pane content','block:fixture-text'); await click('＋ Add pane');
  await until(()=>evaluate(`Boolean(${panel('block:fixture-text')}?.querySelector('[contenteditable="true"]'))`));
  await evaluate(`(()=>{const e=${panel('block:fixture-text')}.querySelector('[contenteditable="true"]');window.__textEditor=e;e.focus();const r=document.createRange();r.selectNodeContents(e);r.collapse(false);const s=getSelection();s.removeAllRanges();s.addRange(r);document.execCommand('insertText',false,' Docked edit survives');})()`);
