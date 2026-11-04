@@ -2,7 +2,7 @@
 
 import { insertNotebookBlock } from '@/lib/notebook-blocks';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { saveProblemSolutionNotes } from '@/app/actions';
 import { JournalEditor, type JournalEditorActions } from '@/components/journal-editor';
 import type { JournalBlock } from '@/lib/journal';
@@ -10,10 +10,12 @@ import { DocumentConnections } from './document-connections';
 import { notifyKnowledgeChanged } from './knowledge-context';
 import type { ProblemCard } from '@/lib/queries';
 
+export type ProblemSolutionHandle = { flush(): Promise<boolean> };
 type Status = 'idle' | 'dirty' | 'saving' | 'saved' | 'error';
 
 /** A problem's own solution document, using the same blocks as the journal. */
-export function ProblemSolution({ problemId, initialBlocks, initialCards }: {
+export function ProblemSolution({ problemId, initialBlocks, initialCards, saveRef }: {
+  saveRef?: Ref<ProblemSolutionHandle>;
   problemId: number;
   initialBlocks: JournalBlock[];
   initialCards: ProblemCard[];
@@ -54,6 +56,7 @@ export function ProblemSolution({ problemId, initialBlocks, initialCards }: {
     return request;
   }, [problemId]);
 
+  useImperativeHandle(saveRef, () => ({ flush }), [flush]);
   useEffect(() => {
     mounted.current = true;
     const onHide = () => { if (document.visibilityState === 'hidden') void flush(); };

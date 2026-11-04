@@ -90,6 +90,7 @@ try{
  await select('Saved study layouts','Video notes layout');
  await until(()=>evaluate(`Boolean(${panel('block:fixture-text')}?.querySelector('[contenteditable="true"]')?.textContent.includes('Docked edit survives') && ${panel('block:fixture-drawing')}?.querySelector('.excalidraw'))`));
  console.log('Reloading');await send('Page.reload');
+ await until(()=>evaluate(`typeof window.__sourceNode==='undefined'`));
  await until(()=>evaluate(`Boolean(${panel('block:fixture-text')}?.querySelector('[contenteditable="true"]')?.textContent.includes('Docked edit survives') && ${panel('block:fixture-drawing')}?.querySelector('.excalidraw'))`));
  console.log('Taking optional screenshot');try{await send('Page.bringToFront');const screenshot=await send('Page.captureScreenshot',{format:'png',optimizeForSpeed:true,captureBeyondViewport:false});await writeFile('/tmp/leetanki-study-docking.png',Buffer.from(screenshot.data,'base64'));}catch(error){console.log('Screenshot unavailable: '+error.message);}
  await click('Fixed layout');

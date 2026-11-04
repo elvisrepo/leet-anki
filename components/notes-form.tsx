@@ -3,7 +3,7 @@
 import { hasPendingRichTextUploads } from '@/lib/pending-rich-text-uploads';
 import dynamic from 'next/dynamic';
 import { plainToMarkdown } from '@/lib/recall-presentation';
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, useTransition, type Ref } from 'react';
 import { updateProblemNotes } from '@/app/actions';
 import { BROWSER_NOTE_SAVED } from '@/lib/browser-selection';
 import { notifyKnowledgeChanged } from './knowledge-context';
@@ -13,11 +13,14 @@ const RichText = dynamic(()=>import('./journal-rich-text').then(module=>module.J
 const textareaClass =
   'w-full rounded-lg border border-panel-border bg-[#0b0d12] px-3 py-2 text-sm outline-none focus:border-accent';
 
+export type NotesFormHandle = { flush(): Promise<boolean> };
 export function NotesForm({
   problemId,
   initial,
   design = false,
+  saveRef,
 }: {
+  saveRef?: Ref<NotesFormHandle>;
   problemId: number;
   initial: { keyInsight: string; commonMistake: string; notes: string; notesFormat?: 'plain'|'markdown' };
   design?: boolean;
@@ -59,15 +62,29 @@ export function NotesForm({
     document.addEventListener(BROWSER_NOTE_SAVED, saved); return () => { if(node) delete node.dataset.problemNotesReady; document.removeEventListener(BROWSER_NOTE_SAVED, saved); };
   }, [problemId]);
 
-  const save = () => {
-    if (hasPendingRichTextUploads()) { setStatus('error'); return; }
-    setStatus('idle');
-    startTransition(async () => {
-      const res = await updateProblemNotes({ problemId, keyInsight, commonMistake, notes, notesFormat: content.format });
-      setStatus(res.ok ? 'saved' : 'error');
-      if (res.ok) notifyKnowledgeChanged();
-    });
-  };
+  const current = useRef({ keyInsight, commonMistake, notes, notesFormat: content.format });
+  const saved = useRef(JSON.stringify({ keyInsight: initial.keyInsight, commonMistake: initial.commonMistake, notes: initial.notes, notesFormat: initial.notesFormat || 'plain' }));
+  const saving = useRef<Promise<boolean> | null>(null);
+  useEffect(() => { current.current = { keyInsight, commonMistake, notes, notesFormat: content.format }; }, [keyInsight, commonMistake, notes, content.format]);
+  const flush = useCallback(async (): Promise<boolean> => {
+    if (saving.current) return saving.current;
+    if (saved.current === JSON.stringify(current.current)) return true;
+    if (hasPendingRichTextUploads()) { setStatus('error'); return false; }
+    const request = (async () => {
+      try {
+        while (saved.current !== JSON.stringify(current.current)) {
+          const value = current.current, snapshot = JSON.stringify(value);
+          const result = await updateProblemNotes({ problemId, ...value });
+          if (!result.ok) { setStatus('error'); return false; }
+          saved.current = snapshot;
+        }
+        setStatus('saved'); notifyKnowledgeChanged(); return true;
+      } catch { setStatus('error'); return false; }
+    })().finally(() => { saving.current = null; });
+    saving.current = request; return request;
+  }, [problemId]);
+  useImperativeHandle(saveRef, () => ({ flush }), [flush]);
+  const save = () => { setStatus('idle'); startTransition(async () => { await flush(); }); };
 
   return (
     <div ref={root} className="space-y-4">

@@ -74,6 +74,7 @@ function clampEditorFontSize(size: number): number {
 
 export interface PythonCodePaneHandle {
   getCode(): string;
+  flush(): Promise<boolean>;
 }
 
 export const PythonCodePane = forwardRef<
@@ -119,12 +120,30 @@ export const PythonCodePane = forwardRef<
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [tutorCode, setTutorCode] = useState<string | null>(null);
 
+  const saveQueue = useRef<Promise<{ ok: boolean }>>(Promise.resolve({ ok: true }));
+  const lastSaved = useRef(initialCode ?? starterCode ?? '');
+  const persistCode = useCallback((code: string) => {
+    const next = saveQueue.current.catch(() => ({ ok: false })).then(async () => {
+      if (lastSaved.current === code) return { ok: true };
+      const result = await saveProblemCodeDraft({ problemId, code });
+      if (result.ok) { lastSaved.current = code; if (viewRef.current?.getValue() === code) dirtyRef.current = false; }
+      return result;
+    }).catch(() => ({ ok: false }));
+    saveQueue.current = next;
+    return next;
+  }, [problemId]);
+  const flush = useCallback(async () => {
+    if (saveTimerRef.current) { clearTimeout(saveTimerRef.current); saveTimerRef.current = null; }
+    try { const result = await persistCode(viewRef.current?.getValue() ?? seedRef.current); setSaveState(result.ok ? 'saved' : 'error'); return result.ok; }
+    catch { setSaveState('error'); return false; }
+  }, [persistCode]);
   useImperativeHandle(
     ref,
     () => ({
       getCode: () => viewRef.current?.getValue() ?? seedRef.current,
+      flush,
     }),
-    [],
+    [flush],
   );
 
   const applyBreakpoints = useCallback((next: number[]) => {
@@ -210,7 +229,7 @@ export const PythonCodePane = forwardRef<
         setSaveState('saving');
         saveTimerRef.current = setTimeout(() => {
           saveTimerRef.current = null;
-          void saveProblemCodeDraft({ problemId, code: model.getValue() }).then((result) => {
+          void persistCode(model.getValue()).then((result) => {
             if (!cancelled) setSaveState(result.ok ? 'saved' : 'error');
           });
         }, 700);
@@ -224,7 +243,7 @@ export const PythonCodePane = forwardRef<
         if (saveTimerRef.current) {
           clearTimeout(saveTimerRef.current);
           saveTimerRef.current = null;
-          if (dirtyRef.current) void saveProblemCodeDraft({ problemId, code: model.getValue() });
+          if (dirtyRef.current) void persistCode(model.getValue());
         }
         contentListener.dispose();
         mouseListener.dispose();
@@ -239,7 +258,7 @@ export const PythonCodePane = forwardRef<
       if (!cancelled) setLanguageStatus('error');
     });
     return () => { cancelled = true; disposeEditor?.(); };
-  }, [measured, problemId]);
+  }, [measured, problemId, persistCode]);
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
@@ -505,7 +524,7 @@ export const PythonCodePane = forwardRef<
     dirtyRef.current = true;
     setSaveState('saving');
     clearRunState();
-    void saveProblemCodeDraft({ problemId, code: text }).then((result) => {
+    void persistCode(text).then((result) => {
       setSaveState(result.ok ? 'saved' : 'error');
     });
   };
@@ -529,7 +548,7 @@ export const PythonCodePane = forwardRef<
     dirtyRef.current = true;
     setSaveState('saving');
     clearRunState();
-    const saved = await saveProblemCodeDraft({ problemId, code: result.code });
+    const saved = await persistCode(result.code);
     setSaveState(saved.ok ? 'saved' : 'error');
     return { ok: true };
   };

@@ -45,6 +45,7 @@ export default async function SolvePage({ params, searchParams }: { params: Prom
       initialBoardVersion={detail.boardVersion}
       initialDescription={description}
       initialCode={code}
+      initialNotes={{ keyInsight: detail.keyInsight ?? '', commonMistake: detail.commonMistake ?? '', notes: detail.notes ?? '', notesFormat: detail.notesFormat ?? 'plain' }}
       attempts={attempts}
     />
   );

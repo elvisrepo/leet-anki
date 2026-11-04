@@ -4,6 +4,9 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import Link from 'next/link';
 import { ensureProblemDescription, fetchAttemptScene } from '@/app/actions';
 import { VideoRecorder, type VideoRecorderHandle } from '@/components/video-recorder';
+import { PracticeDockProvider, PracticePaneSurface, usePracticeDock } from './practice/dock-context';
+import { NotesForm, type NotesFormHandle } from './notes-form';
+import type { ProblemSolutionHandle } from './problem-solution';
 import { DifficultyBadge } from '@/components/badges';
 import { AttemptHistoryMenu } from '@/components/attempt-history-menu';
 import { AttemptInsights } from '@/components/attempt-insights';
@@ -83,9 +86,13 @@ const InterviewTechniques = dynamic(() => import('@/components/interview-techniq
 const ProblemSolution = dynamic(() => import('@/components/problem-solution').then((module) => module.ProblemSolution), {
   loading: () => <p className="p-4 text-xs text-muted">Loading solution…</p>,
 });
+const PracticeDockWorkspace = dynamic(() => import('./practice/dock-workspace').then(module => module.PracticeDockWorkspace), { ssr: false });
 const PROBLEM_TABS = ['description', 'solution', 'framework', 'techniques', 'cheatsheets'] as const;
 
-export function SolveWorkspace({
+export function SolveWorkspace(props: Parameters<typeof SolveWorkspaceInner>[0]) {
+  return <PracticeDockProvider key={props.problemId} problemId={props.problemId}><SolveWorkspaceInner {...props} /></PracticeDockProvider>;
+}
+function SolveWorkspaceInner({
   initialTab = 'description',
   problemId,
   slug,
@@ -100,6 +107,7 @@ export function SolveWorkspace({
   initialBoardVersion,
   initialDescription,
   initialCode,
+  initialNotes,
   attempts,
 }: {
   initialTab?: 'description' | 'solution';
@@ -116,8 +124,11 @@ export function SolveWorkspace({
   initialBoardVersion?: string;
   initialDescription: { html: string; python3: string | null; fetchedAt: string } | null;
   initialCode: string | null;
+  initialNotes?: { keyInsight: string; commonMistake: string; notes: string; notesFormat?: 'plain' | 'markdown' };
   attempts: AttemptSnapshotSummary[];
 }) {
+  const dock = usePracticeDock();
+  const notesRef = useRef<NotesFormHandle | null>(null), solutionRef = useRef<ProblemSolutionHandle | null>(null);
   const [desc, setDesc] = useState<DescriptionState>(() =>
     initialDescription
       ? {
@@ -141,12 +152,14 @@ export function SolveWorkspace({
   const codeOpen = codeOpenOverride ?? storedCodeOpen !== '0';
   const [solutionOpened, setSolutionOpened] = useState(initialTab === 'solution');
   const [problemTab, setProblemTab] = useState<(typeof PROBLEM_TABS)[number]>(initialTab);
+  const selectedProblemTab = dock.enabled && problemTab === 'solution' ? 'description' : problemTab;
   const [techniquesOpened, setTechniquesOpened] = useState(false);
   const relatedGuides = relatedCheatsheets(topicName, patternTags);
   const [cheatsheetsOpened, setCheatsheetsOpened] = useState(false);
   const [cheatsheetSelection, setCheatsheetSelection] = useState<CheatsheetSelection>(() => ({ ...(relatedGuides[0] ?? { guideId: 'array' }), request: 0 }));
   const selectCheatsheet = (target: CheatsheetTarget) => setCheatsheetSelection((previous) => ({ ...target, request: previous.request + 1 }));
   const openCheatsheet = (target: CheatsheetTarget) => {
+    if (dock.enabled) dock.open('problem');
     selectCheatsheet(target); setCheatsheetsOpened(true); setProblemTab('cheatsheets'); setCollapsed(false); setMobileView('description');
   };
   const storedLeftTextSize = useSyncExternalStore(subscribeToStorage, readStoredLeftTextSize, () => null);
@@ -178,6 +191,9 @@ export function SolveWorkspace({
   const recorderRef = useRef<VideoRecorderHandle | null>(null);
   const codeRef = useRef<PythonCodePaneHandle | null>(null);
   const boardRef = useRef<DesignBoardHandle | null>(null);
+
+  const { setGuard } = dock;
+  useEffect(() => { setGuard(async () => await codeRef.current?.flush() !== false && await boardRef.current?.flush() !== false && await solutionRef.current?.flush() !== false && await notesRef.current?.flush() !== false); return () => setGuard(null); }, [setGuard]);
 
   const load = useCallback(
     async (force: boolean) => {
@@ -280,6 +296,7 @@ export function SolveWorkspace({
         })}</div>
 
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          <button type="button" onClick={() => { void dock.setEnabled(!dock.enabled); }} aria-pressed={dock.enabled} className="rounded-lg border border-panel-border px-2.5 py-1.5 text-xs text-muted hover:text-accent">{dock.enabled ? 'Fixed layout' : 'Arrange panes'}</button>
           {attempts.find((attempt) => attempt.hasCode) && <AttemptInsights attemptId={attempts.find((attempt) => attempt.hasCode)!.id} label="Review last attempt" />}
           <SolveTimer
             key={`timer-${problemId}`}
@@ -333,7 +350,7 @@ export function SolveWorkspace({
         </div>
       )}
 
-      <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row lg:gap-0">
+      <div style={dock.enabled ? { display: 'none' } : undefined} className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row lg:gap-0">
         <div className="flex items-center gap-1 lg:hidden" role="tablist" aria-label="Workspace panes">
           {(['description', 'board', 'code'] as const).map((view) => (
             <button
@@ -365,6 +382,7 @@ export function SolveWorkspace({
               !collapsed && 'lg:mr-3',
             )}
           >
+            <PracticePaneSurface id="problem"><div className="flex h-full min-h-0 min-w-0 flex-col">
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-panel-border px-3 py-2">
               <div role="tablist" aria-label="Problem information tabs" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                 {PROBLEM_TABS.map((tab) => (
@@ -373,10 +391,10 @@ export function SolveWorkspace({
                     id={`problem-${tab}-tab`}
                     type="button"
                     role="tab"
-                    aria-selected={problemTab === tab}
+                    aria-selected={selectedProblemTab === tab}
                     aria-controls={`problem-${tab}-panel`}
-                    tabIndex={problemTab === tab ? 0 : -1}
-                    onClick={() => { if (tab === 'solution') setSolutionOpened(true); if (tab === 'techniques') setTechniquesOpened(true); if (tab === 'cheatsheets') setCheatsheetsOpened(true); setProblemTab(tab); }}
+                    tabIndex={selectedProblemTab === tab ? 0 : -1}
+                    onClick={() => { if (dock.enabled && tab === 'solution') { dock.open('solution'); return; } if (tab === 'solution') setSolutionOpened(true); if (tab === 'techniques') setTechniquesOpened(true); if (tab === 'cheatsheets') setCheatsheetsOpened(true); setProblemTab(tab); }}
                     onKeyDown={(event) => {
                       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
                       event.preventDefault();
@@ -384,13 +402,13 @@ export function SolveWorkspace({
                       const next = event.key === 'Home' ? PROBLEM_TABS[0]
                         : event.key === 'End' ? PROBLEM_TABS[PROBLEM_TABS.length - 1]
                         : PROBLEM_TABS[(index + (event.key === 'ArrowRight' ? 1 : -1) + PROBLEM_TABS.length) % PROBLEM_TABS.length];
-                      if (next === 'solution') setSolutionOpened(true);
+                      if (next === 'solution') { if (dock.enabled) { dock.open('solution'); return; } setSolutionOpened(true); }
                       if (next === 'techniques') setTechniquesOpened(true);
                       if (next === 'cheatsheets') setCheatsheetsOpened(true);
                       setProblemTab(next);
                       document.getElementById(`problem-${next}-tab`)?.focus();
                     }}
-                    className={cn('cursor-pointer border-b-2 py-0.5 text-xs font-semibold capitalize transition-colors', problemTab === tab ? 'border-accent text-accent' : 'border-transparent text-muted hover:text-slate-200')}
+                    className={cn('cursor-pointer border-b-2 py-0.5 text-xs font-semibold capitalize transition-colors', selectedProblemTab === tab ? 'border-accent text-accent' : 'border-transparent text-muted hover:text-slate-200')}
                   >
                     {tab}
                   </button>
@@ -402,7 +420,7 @@ export function SolveWorkspace({
                   <button type="button" aria-label="Reset left pane text size to 100%" title="Reset left pane text size to 100%" onClick={() => changeLeftTextSize(100)} className="min-w-9 cursor-pointer border-x border-panel-border px-1.5 py-0.5 text-[10px] leading-none tabular-nums text-muted hover:bg-white/5 hover:text-slate-200">{leftTextSize}%</button>
                   <button type="button" aria-label="Increase left pane text size" title="Increase left pane text size" disabled={leftTextSize >= MAX_LEFT_TEXT_SIZE} onClick={() => changeLeftTextSize(leftTextSize + 10)} className="cursor-pointer px-1.5 py-0.5 text-[10.5px] leading-none text-slate-300 hover:bg-white/5 disabled:cursor-default disabled:opacity-35">A+</button>
                 </span>
-                {problemTab === 'description' && desc.status === 'ready' && (
+                {selectedProblemTab === 'description' && desc.status === 'ready' && (
                   <button
                     type="button"
                     onClick={() => void load(true)}
@@ -413,7 +431,7 @@ export function SolveWorkspace({
                 )}
                 <button
                   type="button"
-                  onClick={() => setCollapsed(true)}
+                  onClick={() => { if (dock.enabled) void dock.close('problem'); else setCollapsed(true); }}
                   aria-label="Collapse problem pane"
                   className="hidden cursor-pointer rounded border border-panel-border px-1.5 py-0.5 transition-colors hover:border-slate-500 hover:text-slate-200 lg:inline-block"
                 >
@@ -426,7 +444,7 @@ export function SolveWorkspace({
               id="problem-description-panel"
               role="tabpanel"
               aria-labelledby="problem-description-tab"
-              hidden={problemTab !== 'description'}
+              hidden={selectedProblemTab !== 'description'}
               tabIndex={0}
               className="min-h-0 flex-1 overflow-y-auto px-5 py-4"
             >
@@ -465,16 +483,10 @@ export function SolveWorkspace({
                 </>
               )}
             </div>
-            <div
-              style={leftTextStyle}
-              id="problem-solution-panel"
-              role="tabpanel"
-              aria-labelledby="problem-solution-tab"
-              hidden={problemTab !== 'solution'}
-              tabIndex={0}
-              className="min-h-0 flex-1 overflow-y-auto px-5 py-4"
-            >
-              {solutionOpened && <ProblemSolution key={problemId} problemId={problemId} initialBlocks={initialSolution} initialCards={solutionCards} />}
+            <div hidden={problemTab !== 'solution' || dock.enabled} className="min-h-0 flex-1">
+              <PracticePaneSurface id="solution"><div style={leftTextStyle} id="problem-solution-panel" role="tabpanel" aria-labelledby="problem-solution-tab" tabIndex={0} className="h-full min-h-0 overflow-y-auto px-5 py-4">
+                {(solutionOpened || dock.opened.has('solution')) && <ProblemSolution saveRef={solutionRef} key={problemId} problemId={problemId} initialBlocks={initialSolution} initialCards={solutionCards} />}
+              </div></PracticePaneSurface>
             </div>
             <div
               style={leftTextStyle}
@@ -493,6 +505,7 @@ export function SolveWorkspace({
             <div style={leftTextStyle} id="problem-cheatsheets-panel" role="tabpanel" aria-labelledby="problem-cheatsheets-tab" hidden={problemTab !== 'cheatsheets'} tabIndex={0} className="min-h-0 flex-1 overflow-hidden">
               {cheatsheetsOpened && <InterviewCheatsheets related={relatedGuides} selection={cheatsheetSelection} onSelect={selectCheatsheet} />}
             </div>
+            </div></PracticePaneSurface>
           </section>
 
           <div
@@ -519,6 +532,7 @@ export function SolveWorkspace({
                 mobileView !== 'board' && 'max-lg:hidden',
               )}
             >
+              <PracticePaneSurface id="board"><div className="flex h-full min-h-0 flex-col">
               <div className="mb-2 flex items-center gap-2">
                 {collapsed && (
                   <button
@@ -532,11 +546,11 @@ export function SolveWorkspace({
                 <div className="ml-auto flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={toggleCode}
+                    onClick={() => { if (dock.enabled) dock.open('code'); else toggleCode(); }}
                     aria-expanded={codeOpen}
                     className="hidden cursor-pointer rounded-lg border border-panel-border px-2.5 py-1 text-xs text-muted transition-colors hover:border-slate-500 hover:text-slate-200 lg:block"
                   >
-                    {codeOpen ? 'Hide code' : 'Show code'}
+                    {dock.enabled ? 'Show code' : codeOpen ? 'Hide code' : 'Show code'}
                   </button>
                   <AttemptHistoryMenu
                     attempts={attempts}
@@ -568,6 +582,7 @@ export function SolveWorkspace({
                   latestSceneRef.current = scene;
                 }}
               />
+              </div></PracticePaneSurface>
             </section>
 
             <div
@@ -591,18 +606,21 @@ export function SolveWorkspace({
                 mobileView !== 'code' && 'max-lg:hidden',
               )}
             >
-              <PythonCodePane
+              <PracticePaneSurface id="code"><PythonCodePane
                 key={problemId}
                 ref={codeRef}
                 problemId={problemId}
                 initialCode={initialCode}
                 starterCode={desc.python3}
                 attempts={attempts}
-              />
+              /></PracticePaneSurface>
             </div>
           </div>
         </div>
       </div>
+      <div hidden><PracticePaneSurface id="notes"><div className="h-full overflow-y-auto p-4">{dock.opened.has('notes') && <><h2 className="mb-4 text-sm font-semibold">Problem notes</h2><NotesForm saveRef={notesRef} problemId={problemId} initial={initialNotes ?? { keyInsight: '', commonMistake: '', notes: '' }} /></>}</div></PracticePaneSurface></div>
+      {dock.enabled && <PracticeDockWorkspace />}
+      {dock.error && !dock.enabled && <p role="status" className="text-xs text-rose-300">{dock.error}</p>}
     </div>
   );
 }

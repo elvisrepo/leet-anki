@@ -1,0 +1,87 @@
+import {spawn} from 'node:child_process';
+import {readFile,mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {once} from 'node:events';
+const root=process.cwd();
+const release=JSON.parse(await readFile(`${root}/.desktop-builds/current.json`,'utf8')).build;
+if(!process.env.KNOWLEDGE_ISOLATED_DB) throw new Error('Run only in a disposable database.');
+const profile=await mkdtemp('/tmp/leetanki-practice-dock-');
+let browser,ws,debugScreen,serverLogs='',browserLogs='';
+const server=spawn(process.execPath,[`${root}/node_modules/next/dist/bin/next`,'start','--port','3348','--hostname','127.0.0.1'],{cwd:root,env:{...process.env,LEETANKI_DESKTOP_BUILD:release},stdio:['ignore','pipe','pipe']});
+const serverExit=once(server,'exit');
+server.stdout.on('data',d=>serverLogs+=d);server.stderr.on('data',d=>serverLogs+=d);
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+async function until(fn,timeout=30000){const deadline=Date.now()+timeout;while(Date.now()<deadline){const result=await fn();if(result)return result;await pause(100);}throw new Error('Timed out waiting for practice: '+serverLogs.slice(-300)+' '+browserLogs.slice(-300));}
+try{
+ await until(()=>serverLogs.includes('Ready in'));
+ browser=spawn('/usr/bin/google-chrome-stable',['--headless=new','--disable-gpu',`--user-data-dir=${profile}`,'--remote-debugging-port=0','--window-size=1920,1080',`http://127.0.0.1:3348/problems/practice-dock-fixture/solve`],{stdio:['ignore','ignore','pipe']});
+ browser.stderr.on('data',d=>browserLogs+=d);
+ const match=await until(()=>browserLogs.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/));
+ const pages=await fetch(`http://127.0.0.1:${match[1]}/json/list`).then(r=>r.json());
+ ws=new WebSocket(pages.find(p=>p.type==='page').webSocketDebuggerUrl);await once(ws,'open');
+ let seq=0;const pending=new Map();
+ ws.addEventListener('message',event=>{const data=JSON.parse(event.data);if(data.id){const promise=pending.get(data.id);if(!promise)return;pending.delete(data.id);if(data.error)promise.reject(new Error(data.error.message));else promise.resolve(data.result);}});
+ const send=(method,params={})=>new Promise((resolve,reject)=>{const id=++seq;const timer=setTimeout(()=>{pending.delete(id);reject(new Error('Browser command timed out: '+method));},15000);pending.set(id,{resolve:value=>{clearTimeout(timer);resolve(value);},reject:error=>{clearTimeout(timer);reject(error);}});ws.send(JSON.stringify({id,method,params}));});
+ debugScreen=async()=>{const shot=await send('Page.captureScreenshot',{format:'png'});await writeFile('/tmp/leetanki-practice-docking-failure.png',Buffer.from(shot.data,'base64'));};
+ const evaluate=async expression=>{const result=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(result.exceptionDetails)throw new Error(JSON.stringify(result.exceptionDetails));return result.result.value;};
+
+ const exceptions=[];
+ ws.addEventListener('message',event=>{const data=JSON.parse(event.data);if(data.method==='Runtime.exceptionThrown')exceptions.push(data.params.exceptionDetails.exception?.description||data.params.exceptionDetails.text);});
+ await send('Runtime.enable');
+ const findButton=text=>`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(text)})`;
+ const click=async text=>{console.log('Click: '+text);const clicked=await evaluate(`(()=>{const b=${findButton(text)};if(!b||b.disabled)return false;b.click();return true;})()`);if(!clicked)throw new Error('Missing button: '+text);};
+ const select=async(label,value)=>evaluate(`(()=>{const el=document.querySelector('select[aria-label='+${JSON.stringify(JSON.stringify(label))}+']');if(!el)throw new Error('Missing select');el.value=${JSON.stringify(value)};el.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+ const panel=key=>`document.querySelector('[data-practice-pane="${key}"]')`;
+ await until(()=>evaluate(`Boolean(document.querySelector('.monaco-editor')&&document.querySelector('.excalidraw')&&${findButton('Arrange panes')})`));
+ await evaluate(`window.__code=document.querySelector('.monaco-editor');window.__board=document.querySelector('.excalidraw');void 0`);
+ await click('Arrange panes');
+ await until(()=>evaluate(`Boolean(${panel('problem')}&&${panel('board')}?.querySelector('.excalidraw')&&${panel('code')}?.querySelector('.monaco-editor'))`));
+ await evaluate(`document.querySelector('.monaco-editor textarea').focus()`);
+ await send('Input.dispatchKeyEvent',{type:'keyDown',key:'End',code:'End',windowsVirtualKeyCode:35,modifiers:2});
+ await send('Input.dispatchKeyEvent',{type:'keyUp',key:'End',code:'End',windowsVirtualKeyCode:35});
+ await send('Input.insertText',{text:'\n# Docked code survives'});
+ await select('Pane content','notes');await select('New pane placement','below');await click('＋ Add pane');
+ await until(()=>evaluate(`Boolean(${panel('notes')}?.querySelector('textarea[aria-label="Key insight"]'))`));
+ await evaluate(`(()=>{const e=${panel('notes')}.querySelector('textarea[aria-label="Key insight"]');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,'Updated docking insight');e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+ const close=async title=>evaluate(`(()=>{const tab=[...document.querySelectorAll('.dv-tab')].find(e=>e.textContent.trim()===${JSON.stringify(title)});if(!tab)throw new Error('Tab missing');tab.querySelector('button[aria-label="Close tab"]').click();})()`);
+ await send('Network.enable');
+ await send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:-1,uploadThroughput:-1});
+ await close('Problem notes');
+ await until(()=>evaluate(`Boolean(${panel('notes')})&&document.body.textContent.includes('Save or resolve pending work')`));
+ await send('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
+ await close('Problem notes');await until(()=>evaluate(`!${panel('notes')}`));
+ await select('Pane content','solution');await select('New pane placement','right');await click('＋ Add pane');
+ await until(()=>evaluate(`Boolean(${panel('solution')}?.querySelector('[aria-label="Edit block 1"]'))`));
+ await evaluate(`${panel('solution')}.querySelector('[aria-label="Edit block 1"]').click()`);
+ await until(()=>evaluate(`Boolean(${panel('solution')}?.querySelector('[contenteditable="true"]'))`));
+ await evaluate(`(()=>{const e=${panel('solution')}.querySelector('[contenteditable="true"]');window.__solution=e;e.focus();const r=document.createRange();r.selectNodeContents(e);r.collapse(false);const s=getSelection();s.removeAllRanges();s.addRange(r);document.execCommand('insertText',false,' Docked solution survives');})()`);
+ // Trusted tab drag stacks the live code editor beside the board.
+ const move=await evaluate(`(()=>{const tabs=[...document.querySelectorAll('.dv-tab')],a=tabs.find(e=>e.textContent.trim()==='Python code').getBoundingClientRect(),b=tabs.find(e=>e.textContent.trim()==='Drawing board').getBoundingClientRect();return {x:a.left+20,y:a.top+a.height/2,tx:b.left+35,ty:b.top+b.height/2};})()`);
+ await send('Input.dispatchMouseEvent',{type:'mousePressed',x:move.x,y:move.y,button:'left',buttons:1,clickCount:1});
+ for(let i=1;i<=16;i++)await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:move.x+(move.tx-move.x)*i/16,y:move.y+(move.ty-move.y)*i/16,buttons:1});
+ await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:move.tx,y:move.ty,button:'left',buttons:0,clickCount:1});
+ await until(()=>evaluate(`(()=>{const tabs=[...document.querySelectorAll('.dv-tab')],a=tabs.find(e=>e.textContent.trim()==='Python code'),b=tabs.find(e=>e.textContent.trim()==='Drawing board');return !!a?.closest('.dv-groupview')&&a.closest('.dv-groupview')===b?.closest('.dv-groupview');})()`));
+ await close('Python code');await until(()=>evaluate(`!${panel('code')}`));
+ await select('Pane content','code');await click('＋ Add pane');
+ await until(()=>evaluate(`window.__code===${panel('code')}?.querySelector('.monaco-editor')&&window.__board===${panel('board')}?.querySelector('.excalidraw')&&window.__solution===${panel('solution')}?.querySelector('[contenteditable="true"]')`));
+ await select('Pane content','notes');await click('＋ Add pane');
+ await until(()=>evaluate(`${panel('notes')}?.querySelector('textarea[aria-label="Key insight"]')?.value==='Updated docking insight'`));
+ await evaluate(`(()=>{const e=document.querySelector('input[aria-label="Layout name"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'Practice layout');e.dispatchEvent(new Event('input',{bubbles:true}));})()`);await click('Save layout');
+ await until(()=>evaluate(`document.body.textContent.includes('Saved “Practice layout”')`));
+ await click('Reset panes');await until(()=>evaluate(`document.querySelectorAll('[data-practice-pane]').length===3`));
+ await select('Saved practice layouts','Practice layout');await until(()=>evaluate(`document.querySelectorAll('[data-practice-pane]').length===5`));
+ await until(()=>evaluate(`window.__code===${panel('code')}?.querySelector('.monaco-editor')&&window.__solution===${panel('solution')}?.querySelector('[contenteditable="true"]')`));
+ await send('Emulation.setDeviceMetricsOverride',{width:900,height:1000,deviceScaleFactor:1,mobile:false});
+ await until(()=>evaluate(`Boolean(document.querySelector('[data-practice-docking]'))&&window.__code===${panel('code')}?.querySelector('.monaco-editor')`));await send('Emulation.clearDeviceMetricsOverride');
+ await send('Page.reload');await until(()=>evaluate(`typeof window.__code==='undefined'&&document.querySelectorAll('[data-practice-pane]').length===5&&!!document.querySelector('.monaco-editor')&&${panel('notes')}?.querySelector('textarea[aria-label="Key insight"]')?.value==='Updated docking insight'&&${panel('solution')}?.innerText.includes('Docked solution survives')`));
+ await until(()=>evaluate(`Boolean(${panel('board')}?.querySelector('.excalidraw'))`));
+ await until(()=>evaluate(`Boolean(${panel('code')}?.querySelector('.view-lines')?.textContent.includes('survives'))`));
+ await evaluate(`new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))`);
+ await send('Page.bringToFront');
+ try{const screenshot=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});await writeFile('/tmp/leetanki-practice-docking.png',Buffer.from(screenshot.data,'base64'));}catch(error){console.log('Screenshot unavailable: '+error.message);}
+ await evaluate(`window.__finalCode=document.querySelector('.monaco-editor');window.__finalBoard=document.querySelector('.excalidraw');void 0`);
+ await click('Fixed layout');await until(()=>evaluate(`!document.querySelector('[data-practice-docking]')&&window.__finalCode===document.querySelector('.monaco-editor')&&window.__finalBoard===document.querySelector('.excalidraw')`));
+ if(exceptions.length)throw new Error(exceptions.join('\n'));
+ console.log('Practice docking browser check passed: code edits, notes, solution, tab drag, editor identity, close/reopen, named layouts, reload, narrow viewport, fixed layout.');
+}catch(error){try{await debugScreen?.();}catch{}throw error;}finally{
+ ws?.close();if(browser&&browser.exitCode===null){const ended=once(browser,'exit');browser.kill('SIGTERM');await ended;}if(server.exitCode===null){server.kill('SIGTERM');const kill=setTimeout(()=>server.kill('SIGKILL'),3000);await serverExit;clearTimeout(kill);}await rm(profile,{recursive:true,force:true});
+}

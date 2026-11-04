@@ -13,6 +13,7 @@ import { BoardAutosave, type BoardSaveState } from '@/lib/board-autosave';
 const EMPTY_SCENE = drawingScene([]);
 
 export interface DesignBoardHandle {
+  flush(): Promise<boolean>;
   loadScene(scene: unknown): Promise<{ ok: boolean; error?: string }>;
 }
 
@@ -85,6 +86,7 @@ const BoardSession = forwardRef<DesignBoardHandle, DesignBoardProps>(function Bo
   };
 
   useImperativeHandle(ref, () => ({
+    flush: async () => !!ready && !resolvingRef.current && (await saverRef.current!.flush()).ok,
     loadScene: async (scene: unknown) => {
       if (!ready || resolvingRef.current) return { ok: false, error: 'The board is still loading.' };
       if (!sceneHasElements(scene)) return { ok: false, error: 'That sketch is empty.' };
