@@ -11,3 +11,5 @@ Closing a pane keeps its editor alive and preserves content, undo history, and d
 The current arrangement is restored automatically for that problem on this device. Enter a layout name and choose **Save layout** to keep a named arrangement; use **Saved layouts** to restore it. **Delete layout** removes a preset. **Reset panes** returns to the three default panes without deleting content.
 
 The timer, recorder, attempt logging, and snapshot history continue to use the same live code and drawing editors, including when their panes are closed. The native Electron browser remains separate. Layout preferences are local to this browser/Electron profile; saved code, notes, solution blocks, and drawing scenes continue to use the database and existing backups.
+
+Double-click a pane tab to maximize its tab group; double-click it again to restore the surrounding panes and their previous split sizes. The toolbar offers **Maximize pane** and **Restore panes** too. Escape restores panes when focus is outside an editor, graph, or dialog. Maximizing preserves editor instances and works with the existing layout persistence.

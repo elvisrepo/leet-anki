@@ -14,3 +14,5 @@ The current arrangement is remembered automatically in this browser/Electron pro
 Pane close, reset, restore, and switching layout modes check pending saves first. If a save fails or draft recovery needs attention, the current layout remains open. Video players are paused when their tabs are hidden. Stateful editors and viewers remain mounted to preserve drafts, undo history, and reading position during docking.
 
 This rollout covers Study materials. The Electron browser remains in its native side pane. Practice, standalone Notes, and cross-device layout synchronization are not part of this rollout. Layout preferences are stored locally; content continues to use the existing database and backup system.
+
+Double-click a pane tab to maximize its tab group; double-click it again to restore the surrounding panes and their previous split sizes. The toolbar offers **Maximize pane** and **Restore panes** too. Escape restores panes when focus is outside an editor, graph, or dialog. Maximizing preserves editor instances and works with the existing layout persistence.

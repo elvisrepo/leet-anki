@@ -1,3 +1,4 @@
+import { checkPaneFocus } from './check-pane-focus.mjs';
 import {spawn} from 'node:child_process';
 import {readFile,mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {once} from 'node:events';
@@ -60,6 +61,7 @@ try{
  for(let i=1;i<=16;i++)await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:move.x+(move.tx-move.x)*i/16,y:move.y+(move.ty-move.y)*i/16,buttons:1});
  await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:move.tx,y:move.ty,button:'left',buttons:0,clickCount:1});
  await until(()=>evaluate(`(()=>{const tabs=[...document.querySelectorAll('.dv-tab')],a=tabs.find(e=>e.textContent.trim()==='Outline'),b=tabs.find(e=>e.textContent.trim()==='Properties');return !!a?.closest('.dv-groupview')&&a.closest('.dv-groupview')===b?.closest('.dv-groupview');})()`));
+ await checkPaneFocus({evaluate,send,until,click,...{"paneSelector": "[data-notes-pane=\"editor\"]", "paneAttribute": "data-notes-pane", "rootSelector": "[data-notes-docking]", "tabTitle": "Note editor"}});
  for(const id of ['connections','related']){await select('Pane content',id);await select('New pane placement','within');await click('＋ Add pane');await until(()=>evaluate(`Boolean(${panel(id)})`));}
  await close('Connections');await until(()=>evaluate(`!${panel('connections')}`));await close('Related notes');await until(()=>evaluate(`!${panel('related')}`));
  await click('Expand graph ↗');await until(()=>evaluate(`Boolean(document.querySelector('dialog[open] [data-testid="knowledge-graph"]'))`));

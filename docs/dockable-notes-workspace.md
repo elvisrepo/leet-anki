@@ -9,3 +9,5 @@ The graph fills the available pane and retains its scope and display controls wh
 Closing panes hides their views and keeps the document. Reopen them with **Add pane**. Layout changes flush pending work first; failed saves or unresolved recovery keep the current panes open. Problem notes use their existing problem record and save form.
 
 The current arrangement is shared across Notes pages on this device, including notebook home and problem notes. Enter a name and **Save layout**, then select it in **Saved layouts** to restore it. **Delete layout** removes the preset; **Reset panes** restores the three initial panes. Layouts are local preferences, while note content continues to use the database, draft recovery, and existing backups.
+
+Double-click a pane tab to maximize its tab group; double-click it again to restore the surrounding panes and their previous split sizes. The toolbar offers **Maximize pane** and **Restore panes** too. Escape restores panes when focus is outside an editor, graph, or dialog. Maximizing preserves editor instances and works with the existing layout persistence.

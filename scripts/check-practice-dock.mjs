@@ -1,3 +1,4 @@
+import { checkPaneFocus } from './check-pane-focus.mjs';
 import {spawn} from 'node:child_process';
 import {readFile,mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {once} from 'node:events';
@@ -63,6 +64,7 @@ try{
  await close('Python code');await until(()=>evaluate(`!${panel('code')}`));
  await select('Pane content','code');await click('＋ Add pane');
  await until(()=>evaluate(`window.__code===${panel('code')}?.querySelector('.monaco-editor')&&window.__board===${panel('board')}?.querySelector('.excalidraw')&&window.__solution===${panel('solution')}?.querySelector('[contenteditable="true"]')`));
+ await checkPaneFocus({evaluate,send,until,click,...{"paneSelector": "[data-practice-pane=\"code\"]", "paneAttribute": "data-practice-pane", "rootSelector": "[data-practice-docking]", "tabTitle": "Python code"}});
  await select('Pane content','notes');await click('＋ Add pane');
  await until(()=>evaluate(`${panel('notes')}?.querySelector('textarea[aria-label="Key insight"]')?.value==='Updated docking insight'`));
  await evaluate(`(()=>{const e=document.querySelector('input[aria-label="Layout name"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'Practice layout');e.dispatchEvent(new Event('input',{bubbles:true}));})()`);await click('Save layout');

@@ -1,11 +1,12 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DockviewReact, DockviewDefaultTab, themeDark, type DockviewReadyEvent, type IDockviewPanelProps, type IDockviewPanelHeaderProps, type DockviewApi } from 'dockview-react';
+import { DockviewReact, themeDark, type DockviewReadyEvent, type IDockviewPanelProps, type IDockviewPanelHeaderProps, type DockviewApi } from 'dockview-react';
 import 'dockview-react/dist/styles/dockview.css';
 import { parkStudyPanes, pausePaneMedia } from '@/lib/study-dock-host';
 import { useStudyDock } from './dock-context';
 import { paneId, readStudyLayout, type StudyLayout, type StudyPane } from '@/lib/study-dock-layout';
 import s from './dock-workspace.module.css';
+import { FocusablePaneTab, PaneFocusControls } from '../workspace/pane-focus';
 
 function Pane({ api, params }: IDockviewPanelProps<StudyPane>) {
   const dock = useStudyDock()!, host = useRef<HTMLDivElement>(null);
@@ -27,7 +28,7 @@ function Pane({ api, params }: IDockviewPanelProps<StudyPane>) {
 }
 function Tab(props: IDockviewPanelHeaderProps) {
   const dock = useStudyDock()!;
-  return <DockviewDefaultTab {...props} closeActionOverride={() => { void dock.close(props.api.id); }} />;
+  return <FocusablePaneTab {...props} onClose={() => { void dock.close(props.api.id); }} />;
 }
 const components = { study: Pane };
 const Empty = () => <div className="flex h-full items-center justify-center p-5 text-sm text-muted">No panes open. Choose content above and click Add pane.</div>;
@@ -40,13 +41,14 @@ function defaultLayout(api: DockviewApi, title: string) {
 export function StudyDockWorkspace() {
   const dock = useStudyDock()!, latest = useRef(dock), dispose = useRef<(() => void) | null>(null);
   useEffect(() => { latest.current = dock; }, [dock]);
+  const [focusApi, setFocusApi] = useState<DockviewApi | null>(null);
   const [choice, setChoice] = useState('notebook'), [direction, setDirection] = useState<'right' | 'below' | 'within'>('right');
   const [names, setNames] = useState<string[]>([]), [selected, setSelected] = useState(''), [layoutName, setLayoutName] = useState(''), [message, setMessage] = useState('');
   const owner = `${dock.ownerId}:${dock.resource.id}`;
   const key = `study-dock-layout:${owner}`, namedKey = `study-dock-presets:${owner}`;
   useEffect(() => () => { dispose.current?.(); latest.current.setApi(null); }, []);
   const onReady = ({ api }: DockviewReadyEvent) => {
-    dock.setApi(api);
+    dock.setApi(api); setFocusApi(api);
     try {
       const saved = readStudyLayout(JSON.parse(localStorage.getItem(key) || 'null'), owner);
       if (saved) api.fromJSON(saved.layout); else {
@@ -100,13 +102,13 @@ export function StudyDockWorkspace() {
         <optgroup label="New notebook block"><option value="new:text">New text block</option><option value="new:board">New drawing block</option><option value="new:code">New code block</option></optgroup>
         <optgroup label="Existing notebook blocks">{dock.blocks.map(block => <option key={block.id} value={`block:${block.id}`}>{dock.title({ kind: 'block', blockId: block.id })}</option>)}</optgroup>
         <optgroup label="Other materials in this topic">{dock.resources.filter(resource => resource.id !== dock.resource.id && resource.kind !== 'topic' && (resource.topicId ?? null) === (dock.resource.topicId ?? null)).map(resource => <option key={resource.id} value={`material:${resource.id}`}>{resource.title}</option>)}</optgroup>
-      </select><select aria-label="New pane placement" value={direction} onChange={event => setDirection(event.target.value as typeof direction)}><option value="right">Split right</option><option value="below">Split below</option><option value="within">As a tab</option></select><button onClick={add}>＋ Add pane</button>
+      </select><select aria-label="New pane placement" value={direction} onChange={event => setDirection(event.target.value as typeof direction)}><option value="right">Split right</option><option value="below">Split below</option><option value="within">As a tab</option></select><button onClick={add}>＋ Add pane</button><PaneFocusControls api={focusApi} />
       <span className={s.spacer} /><select aria-label="Saved study layouts" value={selected} onChange={event => { setSelected(event.target.value); setLayoutName(event.target.value); if (event.target.value) try { void restore(JSON.parse(localStorage.getItem(namedKey) || '{}')[event.target.value]); } catch { setMessage('Could not read saved layouts.'); } }}><option value="">Saved layouts</option>{names.map(name => <option key={name}>{name}</option>)}</select><input aria-label="Layout name" placeholder="Layout name…" maxLength={80} value={layoutName} onChange={event => setLayoutName(event.target.value)} /><button disabled={!layoutName.trim() && !selected} onClick={save}>Save layout</button>
       {selected && <button onClick={() => { try { const presets = JSON.parse(localStorage.getItem(namedKey) || '{}'); delete presets[selected]; localStorage.setItem(namedKey, JSON.stringify(presets)); setNames(Object.keys(presets)); setSelected(''); setLayoutName(''); } catch { setMessage('Could not remove the saved layout.'); } }}>Delete layout</button>}
       <button onClick={() => { void dock.guard().then(ok => { if (ok && dock.api.current) { defaultLayout(dock.api.current, dock.resource.title); setSelected(''); } }); }}>Reset panes</button>
     </div>
     {(message || dock.error) && <p role="status" className="px-3 py-1 text-xs text-amber-200">{dock.error || message}</p>}
     <div className={s.canvas}><DockviewReact components={components} defaultTabComponent={Tab} onReady={onReady} theme={themeDark} dndStrategy="pointer" disableFloatingGroups defaultRenderer="always" watermarkComponent={Empty} getTabContextMenuItems={() => []} /></div>
-    <p className={s.hint}>Drag a tab to an edge to split, or onto another tab bar to stack. Closing a pane keeps its content. Layouts are saved on this device.</p>
+    <p className={s.hint}>Drag a tab to split or stack. Double-click a tab to maximize or restore. Closing a pane keeps its content. Layouts are saved on this device.</p>
   </div>;
 }

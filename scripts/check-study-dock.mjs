@@ -1,3 +1,4 @@
+import { checkPaneFocus } from './check-pane-focus.mjs';
 import {spawn} from 'node:child_process';
 import {readFile,mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {once} from 'node:events';
@@ -68,6 +69,7 @@ try{
  await select('Pane content','block:fixture-text');await select('New pane placement','right');await click('＋ Add pane');
  await until(()=>evaluate(`window.__textEditor===${panel('block:fixture-text')}?.querySelector('[contenteditable="true"]')`));
 
+ await checkPaneFocus({evaluate,send,until,click,...{"paneSelector": "[data-study-pane=\"block:fixture-text\"]", "paneAttribute": "data-study-pane", "rootSelector": "[data-study-docking]", "tabTitle": "Dock text"}});
  await select('Pane content',`material:${process.env.DOCK_FIXTURE_OTHER}`);await select('New pane placement','right');await click('＋ Add pane');
  await until(()=>evaluate(`Boolean(${panel(`material:${process.env.DOCK_FIXTURE_OTHER}`)}?.textContent.includes('Second material'))`));
  await select('Pane content','cards');await select('New pane placement','within');await click('＋ Add pane');
