@@ -1,4 +1,5 @@
 'use client';
+import { NotebookZoomProvider, NotebookPaneZoom } from './notebook-zoom';
 import { waitForRichTextUploads } from '@/lib/pending-rich-text-uploads';
 
 import { useEffect, useRef, useState } from 'react';
@@ -41,6 +42,7 @@ export function JournalEditor({
   solution = false,
   emptyMessage,
   onCommit,
+  zoomScope,
 }: {
   entryDate: string;
   title: string;
@@ -51,6 +53,7 @@ export function JournalEditor({
   solution?: boolean;
   emptyMessage?: string;
   onCommit?: () => Promise<boolean>;
+  zoomScope?: string;
 }) {
   const workspaceDock = useStudyDock();
   const dockSlots = workspaceDock?.slots;
@@ -203,7 +206,7 @@ export function JournalEditor({
     'cursor-pointer rounded-lg border border-panel-border px-3 py-1.5 text-xs text-slate-300 transition-colors hover:border-slate-500 hover:text-white disabled:opacity-50';
 
   return (
-    <div
+    <NotebookZoomProvider scope={zoomScope}><div
       ref={root}
       onFocusCapture={(event) => { const block = (event.target as Element).closest<HTMLElement>('[data-journal-block-id]'); setFocusedId(block?.dataset.journalBlockId ?? null); }}
       className="space-y-5"
@@ -217,6 +220,7 @@ export function JournalEditor({
         }
       }}
     >
+      <NotebookPaneZoom />
       {!solution && <div>
         <input
           value={title}
@@ -354,6 +358,6 @@ export function JournalEditor({
 
         {notice && <span className="text-xs text-amber-400">{notice}</span>}
       </div>
-    </div>
+    </div></NotebookZoomProvider>
   );
 }

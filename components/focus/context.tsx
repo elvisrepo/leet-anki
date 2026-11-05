@@ -44,11 +44,11 @@ export function FocusProvider({ children }: { children: ReactNode }) {
   const notifications = useCallback(() => { if ('Notification' in window && Notification.permission === 'default') void Notification.requestPermission(); }, []);
   const rest = data?.day.active?.kind === 'break' ? data.day.active : null;
   useEffect(() => {
-    if (!rest || now < Date.parse(rest.dueAt)) return;
+    if (!rest || !rest.notify || now < Date.parse(rest.dueAt)) return;
     const key = `leetanki:focus-notified:${rest.id}:${rest.dueAt}`;
     try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch { return; }
     if ('Notification' in window && Notification.permission === 'granted') {
-      try { const notification = new Notification('Break finished', { body: 'Start your next focus session when you’re ready.', tag: `focus-break-${rest.id}` }); notification.onclick = () => { window.focus(); router.push('/focus'); }; } catch { /* The visible ready state remains available without OS notifications. */ }
+      try { const notification = new Notification('Break countdown finished', { body: 'Start your next focus session when you’re ready. Your actual break is still being recorded.', tag: `focus-break-${rest.id}` }); notification.onclick = () => { window.focus(); router.push('/focus'); }; } catch { /* The visible ready state remains available without OS notifications. */ }
     }
     if (data?.preferences.sound) {
       try { const audio = new AudioContext(), oscillator = audio.createOscillator(), gain = audio.createGain(); oscillator.connect(gain); gain.connect(audio.destination); gain.gain.value = 0.07; oscillator.frequency.value = 660; oscillator.start(); oscillator.stop(audio.currentTime + 0.4); oscillator.onended = () => { void audio.close(); }; } catch { /* Audio may require an earlier user gesture. */ }
@@ -70,7 +70,7 @@ export function FocusControl() {
   }, [visible]);
   if (!visible || !data) return null;
   const active = data.day.active, rest = active?.kind === 'break' ? active : null;
-  return <div ref={bar} data-focus-control className="sticky top-0 z-40 shrink-0 border-b border-accent/30 bg-panel px-4 py-2"><div className="flex items-center gap-3 text-sm"><Link href="/focus" className="min-w-0 flex-1 truncate"><span className="mr-3 text-accent">{active?.kind === 'focus' ? 'Focusing' : rest && now < Date.parse(rest.dueAt) ? `Break · ${breakClock(rest.dueAt, now)}` : 'Ready to focus'}</span><span className="hidden sm:inline">{active?.kind === 'focus' ? active.title : 'Open Focus'}</span></Link>{active?.kind === 'focus' ? <button disabled={pending} onClick={() => { void act({ type: 'end' }); }} className="shrink-0 rounded-lg border border-panel-border px-3 py-1.5">End Focus</button> : <Link className="shrink-0 rounded-lg bg-accent-strong px-3 py-1.5" href="/focus">{rest && now < Date.parse(rest.dueAt) ? 'Break controls' : 'Start next focus'}</Link>}</div>{error && <p role="alert" className="mt-1 text-xs text-amber-300">{error}</p>}</div>;
+  return <div ref={bar} data-focus-control className="sticky top-0 z-40 shrink-0 border-b border-accent/30 bg-panel px-4 py-2"><div className="flex items-center gap-3 text-sm"><Link href="/focus" className="min-w-0 flex-1 truncate"><span className="mr-3 text-accent">{active?.kind === 'focus' ? 'Focusing' : rest && now < Date.parse(rest.dueAt) ? `Break · ${breakClock(rest.dueAt, now)}` : rest ? 'Break · ready to focus' : 'Ready to focus'}</span><span className="hidden sm:inline">{active?.kind === 'focus' ? active.title : 'Open Focus'}</span></Link>{active?.kind === 'focus' ? <button disabled={pending} onClick={() => { void act({ type: 'end' }); }} className="shrink-0 rounded-lg border border-panel-border px-3 py-1.5">End Focus</button> : <Link className="shrink-0 rounded-lg bg-accent-strong px-3 py-1.5" href="/focus">{rest && now < Date.parse(rest.dueAt) ? 'Break controls' : 'Start next focus'}</Link>}</div>{error && <p role="alert" className="mt-1 text-xs text-amber-300">{error}</p>}</div>;
 }
 
 export function breakClock(dueAt: string, now: number) { const seconds = Math.max(0, Math.ceil((Date.parse(dueAt) - now) / 1000)); return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`; }

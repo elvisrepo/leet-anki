@@ -28,7 +28,7 @@ it.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('persists sessions, gates statisti
     state = await focusState(undefined, new Date('2026-11-06T08:00:00Z'));
     expect(state.day.date).toBe('2026-11-05'); expect(state.history).toBeNull();
     await run({ type: 'finish' }, new Date('2026-11-06T08:00:00Z'));
-    expect(state.day.summary).toMatchObject({ sessions: 2, breakSeconds: 600 }); expect(state.history).toHaveLength(1);
+    expect(state.day.summary).toMatchObject({ sessions: 2, breakSeconds: 18 * 60 }); expect(state.history).toHaveLength(1);
     const activeId = state.day.summary!.timeline.filter(t => t.kind === 'focus')[1].id;
     await run({ type: 'time-edit', id: activeId, seconds: 1200 }, new Date('2026-11-06T08:00:00Z'));
     expect(state.day.summary?.focusSeconds).toBe(42 * 60 + 1200);

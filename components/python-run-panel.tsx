@@ -32,7 +32,7 @@ export function PythonRunPanel({ code, children }: { code: string; children?: (p
     title="Step through this Python block in Python Tutor"
     className="cursor-pointer rounded-md border border-sky-400/25 bg-sky-400/5 px-2.5 py-1 text-[11px] text-sky-300 transition-colors hover:bg-sky-400/10 disabled:cursor-default disabled:opacity-40"
   >Visualize</button></>;
-  const output = result ? <pre className={`${children ? '' : 'max-h-64 overflow-auto'} bg-[#0b0d12] px-3 py-3 font-mono text-[12px] leading-relaxed whitespace-pre-wrap ${result.ok ? 'text-slate-200' : 'text-rose-300'}`}>{result.text || (result.ok ? '(no output)' : 'Unknown error')}</pre> : null;
+  const output = result ? <pre data-notebook-code-output className={`${children ? '' : 'max-h-64 overflow-auto'} bg-[#0b0d12] px-3 py-3 font-mono text-[12px] leading-relaxed whitespace-pre-wrap ${result.ok ? 'text-slate-200' : 'text-rose-300'}`}>{result.text || (result.ok ? '(no output)' : 'Unknown error')}</pre> : null;
   const visualizer = tutorCode !== null ? <PythonTutorDialog code={tutorCode} onClose={() => setTutorCode(null)} /> : null;
   if (children) return <>{children({ runControl, output })}{visualizer}</>;
   return <><div className="border-t border-panel-border">

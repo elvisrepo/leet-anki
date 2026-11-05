@@ -20,6 +20,6 @@ export function KnowledgeNoteEditor() {
     <RecallSelection source={{ noteId: note.id }} scopeSelector='[data-recall-blocks="note"]' beforeCreate={async () => (await flush()).ok} disabled={!ready || Boolean(recovery) || conflict || resolving || document.deleting} />
     <RecallLibrary noteId={note.id} />
     <RecallSourceFocus scopeSelector='[data-recall-blocks="note"]' />
-    <div data-recall-blocks="note" inert={!ready || Boolean(recovery) || resolving}><JournalEditor key={editorEpoch} solution emptyMessage="Add a block to start your note, or paste an image." entryDate="" title="" blocks={note.blocks} cards={cards} actions={actions} onCommit={async () => (await flush()).ok} /></div>
+    <div data-recall-blocks="note" inert={!ready || Boolean(recovery) || resolving}><JournalEditor zoomScope={`note:${note.id}`} key={editorEpoch} solution emptyMessage="Add a block to start your note, or paste an image." entryDate="" title="" blocks={note.blocks} cards={cards} actions={actions} onCommit={async () => (await flush()).ok} /></div>
   </div>;
 }

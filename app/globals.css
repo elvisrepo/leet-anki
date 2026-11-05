@@ -604,3 +604,12 @@ html[data-workspace-only='true'] [data-testid='study-workspace'] { height:calc(1
 html[data-workspace-only='true'][data-workspace-source-controls='hide'] [data-source-controls],
 html[data-workspace-only='true'][data-workspace-source-controls='hide'] [data-source-peek-button],
 html[data-workspace-only='true'][data-workspace-source-controls='hide'] [data-source-hotspot] { display:none !important; }
+
+/* Reading scale only: keep block controls and canvas pointer coordinates unscaled. */
+[data-notebook-text-content],
+[data-notebook-code-content],
+[data-notebook-code-output],
+[data-notebook-rich-editor] .journal-prose,
+[data-notebook-rich-editor] textarea[aria-label="Markdown source"] {
+  zoom: var(--notebook-content-zoom, 1);
+}

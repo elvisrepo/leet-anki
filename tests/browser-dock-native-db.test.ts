@@ -9,7 +9,7 @@ it.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB || !process.env.LEETANKI_BROWSER_DO
   try {
     const topic = await createStudyResource({ kind: 'topic', title: 'Browser docking' });
     const { eq } = await import('drizzle-orm');
-    await db.update(studyUnits).set({ blocks: [{ id: 'tutor-code', type: 'code', language: 'python', code: 'def fib(n):\n    if n < 2:\n        return n\n    return fib(n-1) + fib(n-2)\n\nprint(fib(5))' }] }).where(eq(studyUnits.id, topic.unitId));
+    await db.update(studyUnits).set({ blocks: [{ id: 'tutor-code', type: 'code', language: 'python', code: 'def fib(n):\n    if n < 2:\n        return n\n    return fib(n-1) + fib(n-2)\n\nprint(fib(5))' }, { id: 'zoom-text', type: 'text', text: '## Readable text\n\nKeep zoom separate from saved content.' }, { id: 'zoom-board', type: 'board', scene: { elements: [], files: {} } }] }).where(eq(studyUnits.id, topic.unitId));
     const source = await createStudyResource({ kind: 'external', title: 'Browser docking source', topicId: topic.id, sourceUrl: 'https://example.com/' });
     const google: { id: string; url: string }[] = [];
     for (const kind of ['google_docs', 'google_sheets'] as const) {
@@ -29,5 +29,6 @@ it.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB || !process.env.LEETANKI_BROWSER_DO
       child.once('error', reject); child.once('exit', code => { clearTimeout(timer); if (code === 0) resolve(output); else reject(new Error(output)); });
     });
     expect(output).toContain('DESKTOP_BROWSER_DOCK_SMOKE_OK');
+    expect((await db.select().from(studyUnits).where(eq(studyUnits.id, topic.unitId)))[0].blocks.map(block => block.id)).toEqual(['tutor-code', 'zoom-text', 'zoom-board']);
   } finally { await closeDb(); await rm(profile, { recursive: true, force: true }); }
 }, 170000);

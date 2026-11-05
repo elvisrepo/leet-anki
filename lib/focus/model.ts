@@ -17,7 +17,7 @@ export const focusDaySchema = z.object({
   goal: focusGoalSchema,
   tasks: z.array(z.object({ id, title, done: z.boolean(), boardTaskId: id.optional() })).max(200),
   sessions: z.array(z.object({ id, objective: title, title, note, taskIds: z.array(id).max(200), startedAt: stamp, endedAt: stamp.nullable(), secondsOverride: z.number().int().min(0).max(86400).nullable() })).max(500),
-  breaks: z.array(z.object({ id, sessionId: id, startedAt: stamp, dueAt: stamp, endedAt: stamp.nullable() })).max(500),
+  breaks: z.array(z.object({ id, sessionId: id, startedAt: stamp, dueAt: stamp, endedAt: stamp.nullable(), reminderMuted: z.boolean().optional() })).max(500),
 });
 export type FocusDay = z.infer<typeof focusDaySchema>;
 export const focusCommandSchema = z.discriminatedUnion('type', [
@@ -49,7 +49,7 @@ export const breakSeconds = (b: FocusDay['breaks'][number]) => b.endedAt ? Math.
 export function changeFocusDay(original: FocusDay, command: FocusCommand, now = new Date()): FocusDay {
   const day = structuredClone(original), time = now.toISOString();
   const session = activeFocus(day), rest = activeBreak(day);
-  const closeBreak = () => { if (rest) rest.endedAt = new Date(Math.min(now.getTime(), Date.parse(rest.dueAt))).toISOString(); };
+  const closeBreak = () => { if (rest) rest.endedAt = time; };
   if (day.finishedAt && !['resume', 'reflection', 'session-edit', 'time-edit', 'goals'].includes(command.type)) throw new FocusError('Resume today before making changes.');
   const taskIds = (ids: string[]) => [...new Set(ids)].filter(id => day.tasks.some(t => t.id === id));
   switch (command.type) {
@@ -67,10 +67,12 @@ export function changeFocusDay(original: FocusDay, command: FocusCommand, now = 
       break;
     case 'break-end':
       if (!rest) throw new FocusError('There is no running break.');
-      closeBreak(); break;
+      // Preparing the next session dismisses the countdown, not actual break tracking.
+      if (now.getTime() < Date.parse(rest.dueAt)) rest.dueAt = time;
+      rest.reminderMuted = true; break;
     case 'break-set':
-      if (!rest || now.getTime() >= Date.parse(rest.dueAt)) throw new FocusError('This break has finished. Start focus when ready.');
-      rest.dueAt = new Date(now.getTime() + command.minutes * 60000).toISOString(); break;
+      if (!rest) throw new FocusError('There is no running break.');
+      rest.dueAt = new Date(now.getTime() + command.minutes * 60000).toISOString(); rest.reminderMuted = false; break;
     case 'finish':
       if (day.finishedAt) throw new FocusError('This day is already finished.');
       if (session) session.endedAt = time;
@@ -123,7 +125,7 @@ export function focusDayView(day: FocusDay, now = new Date()) {
   const session = activeFocus(day), rest = activeBreak(day), last = day.sessions.filter(s => s.endedAt).at(-1);
   return {
     date: day.date, timezone: day.timezone, revision: day.revision, finished: Boolean(day.finishedAt), tasks: day.tasks,
-    active: session ? { kind: 'focus' as const, id: session.id, title: session.objective } : rest ? { kind: 'break' as const, id: rest.id, dueAt: rest.dueAt } : null,
+    active: session ? { kind: 'focus' as const, id: session.id, title: session.objective } : rest ? { kind: 'break' as const, id: rest.id, dueAt: rest.dueAt, notify: rest.reminderMuted !== true } : null,
     latest: !day.finishedAt && last ? { id: last.id, title: last.title, note: last.note, taskIds: last.taskIds } : null,
     summary: day.finishedAt ? focusSummary(day) : null,
     serverNow: now.toISOString(),

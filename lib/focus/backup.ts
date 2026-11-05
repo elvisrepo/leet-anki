@@ -14,7 +14,7 @@ export const focusBackupSchema = z.object({
     if (day.sessions.filter(s => !s.endedAt).length + day.breaks.filter(b => !b.endedAt).length > 1) ctx.addIssue({ code: 'custom', message: 'Multiple active focus intervals.' });
     if (day.finishedAt && (day.sessions.some(s => !s.endedAt) || day.breaks.some(b => !b.endedAt))) ctx.addIssue({ code: 'custom', message: 'Finished focus day contains a running interval.' });
     for (const s of day.sessions) if (s.endedAt && s.endedAt < s.startedAt || s.taskIds.some(id => !day.tasks.some(t => t.id === id))) ctx.addIssue({ code: 'custom', message: 'Invalid focus session.' });
-    for (const b of day.breaks) if (!day.sessions.some(s => s.id === b.sessionId && s.endedAt) || b.dueAt < b.startedAt || b.endedAt && (b.endedAt < b.startedAt || b.endedAt > b.dueAt)) ctx.addIssue({ code: 'custom', message: 'Invalid focus break.' });
+    for (const b of day.breaks) if (!day.sessions.some(s => s.id === b.sessionId && s.endedAt) || b.dueAt < b.startedAt || b.endedAt && b.endedAt < b.startedAt) ctx.addIssue({ code: 'custom', message: 'Invalid focus break.' });
   }
   if (open > 1) ctx.addIssue({ code: 'custom', message: 'Only one focus workday can be unfinished.' });
 });

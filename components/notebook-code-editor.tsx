@@ -6,9 +6,9 @@ import { monacoBlockLanguage } from '@/lib/notebook-blocks';
 import type { PythonLanguageStatus } from '@/lib/python-language-client';
 
 /** Only mounted while this block is being edited. Each block owns a disposable model. */
-export function NotebookCodeEditor({ value, language, onChange, focused, languageControl, runControl, output }: {
+export function NotebookCodeEditor({ value, language, onChange, focused, languageControl, runControl, output, scale = 1 }: {
   value: string; language: string; onChange: (value: string) => void; focused: boolean;
-  languageControl?: ReactNode; runControl?: ReactNode; output?: ReactNode;
+  scale?: number; languageControl?: ReactNode; runControl?: ReactNode; output?: ReactNode;
 }) {
   const host = useRef<HTMLDivElement>(null), view = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null), model = useRef<Monaco.editor.ITextModel | null>(null), api = useRef<typeof Monaco | null>(null);
   const latest = useRef(value), change = useRef(onChange), applying = useRef(false);
@@ -40,6 +40,7 @@ export function NotebookCodeEditor({ value, language, onChange, focused, languag
     }).catch(() => { if (!cancelled) setError('Code editor could not load. You can keep editing below.'); });
     return () => { cancelled = true; dispose(); };
   }, []);
+  useEffect(() => { if (ready) { view.current?.updateOptions({ fontSize: 13 * scale, lineHeight: Math.round(21 * scale) }); view.current?.layout(); } }, [ready, scale]);
   useEffect(() => {
     if (!ready || !model.current || !api.current) return;
     api.current.editor.setModelLanguage(model.current, monacoBlockLanguage(language));

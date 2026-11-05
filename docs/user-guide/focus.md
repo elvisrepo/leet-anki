@@ -12,9 +12,9 @@ Write a specific objective and press **Start Focus**. There is no duration to ch
 
 Ending focus records its duration and immediately starts the break. While resting, give the completed session a title and an optional accomplishment note. These can differ from the original objective. Link any relevant planned tasks; task completion is a separate choice.
 
-Breaks default to ten minutes. Finish early, add five minutes, or set the remaining minutes yourself. The break countdown is visible. Use **Enable break notifications** to allow notifications, and optionally enable a sound under Goals. Operating-system permissions and sound policies may affect alerts. The app must remain running to notify you at the deadline; reopening an expired break shows the ready state.
+Breaks default to ten minutes. Use **Prepare next focus** to return early, add five minutes, or set the remaining minutes yourself. Preparing a session does not stop break tracking; pressing **Start Focus** does. The break countdown is visible. Use **Enable break notifications** to allow notifications, and optionally enable a sound under Goals. Operating-system permissions and sound policies may affect alerts. The app must remain running to notify you at the deadline; reopening an expired break shows the ready state.
 
-When the break finishes, **Start Focus** becomes available again. The app never starts focus automatically. Break totals stop at their deadline or an early finish; waiting longer before your next session is not counted as focus or break time.
+When the countdown finishes, **Start Focus** becomes available again. The app never starts focus automatically. The actual break continues to be recorded until you press **Start Focus**, even after the countdown and notification. If you finish the day during a break, recording stops then. Actual break totals stay hidden until the daily review.
 
 ## Finish the day
 

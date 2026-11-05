@@ -46,10 +46,16 @@ export async function browserDockSmoke({ win, appView, origin, tabs, active, doc
     if (route.startsWith('/study/')) {
       await js(`(() => { const tab=[...document.querySelectorAll('button')].find(n=>/^Blocks\\s/.test(n.textContent.trim())); if(tab) tab.click(); })()`);
       await until(() => js('!!document.querySelector("[data-testid=notebook-python-visualize]")'), 'notebook Visualize button loads');
+      await js(`document.querySelector('[aria-label="Increase notebook zoom"]').click()`);
+      await until(() => js(`getComputedStyle(document.querySelector('[data-journal-block-id="zoom-text"] [data-notebook-text-content]')).zoom === '1.25'`), 'pane zoom enlarges text');
+      await js(`(() => { const node = document.querySelector('[aria-label="Block 1 zoom"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(node,'150'); node.dispatchEvent(new Event('change',{bubbles:true})); })()`);
+      await until(() => js(`getComputedStyle(document.querySelector('[data-journal-block-id="tutor-code"] [data-notebook-code-content]')).zoom === '1.5'`), 'code block overrides pane zoom');
+      assert(await js(`getComputedStyle(document.querySelector('[data-journal-block-id="zoom-text"] [data-notebook-text-content]')).zoom === '1.25' && getComputedStyle(document.querySelector('[data-journal-block-id="zoom-board"]')).zoom === '1'`), 'block override leaves text and drawing coordinates independent');
       for (const mode of ['preview','edit']) {
         if(mode==='edit') {
           await js(`document.querySelector('[data-journal-block-id="tutor-code"] [aria-label="Edit block 1"]').click()`);
           await until(() => js(`!!document.querySelector('[aria-label="Code block editor"]')`), 'editable code block loads');
+          await until(() => js(`parseFloat(getComputedStyle(document.querySelector('[aria-label="Code block editor"]').closest('.monaco-editor').querySelector('.view-lines')).fontSize) >= 19`), 'Monaco uses the block text scale without canvas transforms');
         }
         await js(`document.querySelector('[data-testid="notebook-python-visualize"]').click()`);
         await until(() => js('!!document.querySelector("[data-testid=python-tutor-dialog]")'), `Python Tutor opens from ${mode}`);
@@ -61,6 +67,12 @@ export async function browserDockSmoke({ win, appView, origin, tabs, active, doc
         await js(`document.querySelector('[data-testid="python-tutor-close"]').click()`);
         await until(aligned, 'closing notebook visualizer restores browser');
       }
+    }
+    if (route.startsWith('/study/')) {
+      await appView.webContents.reload();
+      await until(() => js(`document.querySelector('[aria-label="Block 1 zoom"]')?.value === '150' && document.querySelector('[aria-label="Reset notebook zoom"]')?.textContent === '125%'`), 'reading zoom restores after reload');
+      await js(`(() => { const node=document.querySelector('[aria-label="Block 1 zoom"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(node,'pane'); node.dispatchEvent(new Event('change',{bubbles:true})); document.querySelector('[aria-label="Reset notebook zoom"]').click(); })()`);
+      await until(aligned, 'zoom changes keep native browser aligned');
     }
     // Native toolbar keeps the existing tab, address and find controls.
     await controls().webContents.executeJavaScript("window.desktop.command({type:'find-open'})");

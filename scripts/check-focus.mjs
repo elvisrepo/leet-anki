@@ -26,6 +26,7 @@ try {
   const click = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
   const screenshot = async name => { const result = await send('Page.captureScreenshot', { format: 'png' }); await writeFile(`/tmp/leetanki-focus-${name}.png`, Buffer.from(result.data, 'base64')); };
 
+  socket.addEventListener('message', event => { const message = JSON.parse(event.data); if (message.method === 'Page.javascriptDialogOpening') void send('Page.handleJavaScriptDialog', { accept: true }); });
   await send('Page.enable');
   await send('Browser.grantPermissions', { origin: 'http://127.0.0.1:3356', permissions: ['notifications'] });
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__focusNotifications=[]; window.Notification=new Proxy(Notification,{construct(target,args){window.__focusNotifications.push(args[0]);return Reflect.construct(target,args);}});` });
@@ -33,8 +34,8 @@ try {
   const text = () => evaluate('document.querySelector("[data-focus-page]")?.textContent || ""');
   const button = label => evaluate(`(() => { const b=[...document.querySelectorAll('button')].find(n=>n.textContent.trim()===${JSON.stringify(label)}); if(!b) throw new Error('Missing '+${JSON.stringify(label)}); b.click(); })()`);
   const input = (selector, value) => evaluate(`(() => { const n=document.querySelector(${JSON.stringify(selector)}); Object.getOwnPropertyDescriptor(n.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype,'value').set.call(n,${JSON.stringify(value)}); n.dispatchEvent(new Event('input',{bubbles:true})); })()`);
-  await until(async () => (await text()).includes('Your break has finished'), 'expired break recovers');
-  await until(() => evaluate('window.__focusNotifications?.includes("Break finished")'), 'break notification');
+  await until(async () => (await text()).includes('Ready for your next focus'), 'expired break recovers');
+  await until(() => evaluate('window.__focusNotifications?.includes("Break countdown finished")'), 'break notification');
   assert(!(await text()).includes('Focus time'), 'Daytime totals must be absent');
   const hidden = await evaluate('fetch("/api/focus").then(r=>r.json())');
   assert(hidden.history===null && hidden.day.summary===null && !JSON.stringify(hidden.day.latest).includes('seconds'), 'Server projection hides completed statistics');
@@ -54,7 +55,8 @@ try {
   await input('input[name=minutes]', '3'); await button('Set'); await until(() => evaluate('document.querySelector("[role=timer]").textContent.startsWith("2:") || document.querySelector("[role=timer]").textContent==="3:00"'), 'adjust break');
   await input('input[name=title]', 'State machine implemented'); await input('textarea[name=note]', 'Handled break deadlines and concurrency.'); await button('Save session');
   await until(async () => (await text()).includes('Saved'), 'completion note saves');
-  await button('Finish break early'); await until(async () => (await text()).includes('Choose your next objective'), 'break finishes early');
+  await button('Prepare next focus'); await until(async () => (await text()).includes('Ready for your next focus'), 'break can be ended early when next focus starts');
+  assert(await evaluate('fetch("/api/focus").then(r=>r.json()).then(v=>v.day.active?.kind==="break" && v.day.summary===null)'), 'preparing focus keeps recording actual break');
   await button('I’m Done for Today');
   await until(() => evaluate('!!document.querySelector("[data-focus-summary]")'), 'end of day reveals summary');
   assert((await text()).includes('State machine implemented') && (await text()).includes('Handled break deadlines'), 'Accomplishments appear alongside time');
@@ -62,7 +64,7 @@ try {
   await screenshot('review');
   await button('Explore history & trends');
   await until(async () => (await text()).includes('History & trends'), 'history unlocks');
-  const unlocked=await evaluate('fetch("/api/focus").then(r=>r.json())'); assert(unlocked.history.length===1 && unlocked.day.summary.sessions===2, 'Summary counts and history persist');
+  const unlocked=await evaluate('fetch("/api/focus").then(r=>r.json())'); assert(unlocked.history.length===1 && unlocked.day.summary.sessions===2 && unlocked.day.summary.breakSeconds>=11*60, 'Summary counts and history persist');
   await send('Page.reload'); await until(async () => (await text()).includes('Your day, in review'), 'finished day survives reload');
   assert(await evaluate(`document.querySelector('[aria-label="Daily accomplishment note"]').value === 'Shipped a useful feature.'`), 'Daily note survives reload');
   for(const width of [900,390]) { await send('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:false}); await pause(200); assert(await evaluate('document.documentElement.scrollWidth<=innerWidth+1'), `Focus fits ${width}px`); }

@@ -1,5 +1,7 @@
 'use client';
 
+import { NotebookZoomProvider, NotebookPaneZoom, BlockZoom, useBlockZoom } from './notebook-zoom';
+import type { CSSProperties } from 'react';
 import { memo, useEffect, useRef, useState } from 'react';
 import { type Components } from 'react-markdown';
 import { KnowledgeMarkdown } from './knowledge-markdown';
@@ -81,7 +83,7 @@ function CodeBlockView({ block }: { block: CodeBlock }) {
           {language === 'plaintext' ? 'code' : language}
         </span>
       </div>
-      <pre className="hljs overflow-x-auto p-3 text-[13px] leading-relaxed">
+      <pre data-notebook-code-content className="hljs overflow-x-auto p-3 text-[13px] leading-relaxed">
         <code dangerouslySetInnerHTML={{ __html: html }} />
       </pre>
       {block.language === 'python' && <PythonRunPanel code={block.code} />}
@@ -98,9 +100,9 @@ export const BlockBody = memo(function BlockBody({
 }) {
   if (block.type === 'text') {
     return (
-      <KnowledgeMarkdown components={MARKDOWN_COMPONENTS}>
+      <div data-notebook-text-content><KnowledgeMarkdown components={MARKDOWN_COMPONENTS}>
         {block.text}
-      </KnowledgeMarkdown>
+      </KnowledgeMarkdown></div>
     );
   }
   if (block.type === 'code') {
@@ -165,9 +167,11 @@ function ReaderBlock({
   onInsert: (id: string, position: 'before' | 'after', block: JournalBlock, cards?: ProblemCard[]) => void;
   onAdvance?: (id: string) => void;
 }) {
+  const zoom = useBlockZoom(block.id);
   return (
     <div
       data-journal-block
+      data-notebook-scaled-block style={{ '--notebook-content-zoom': zoom.percent / 100 } as CSSProperties}
       tabIndex={0}
       aria-label={`Block ${index + 1}: ${block.title || block.type}`}
       onFocus={() => onSelect(block.id)}
@@ -235,6 +239,7 @@ function ReaderBlock({
           selected && 'ring-2 ring-accent ring-offset-2 ring-offset-[#0b0d12]',
         )}
       >
+        {(block.type === 'text' || block.type === 'code') && <div className="mb-2 flex justify-end"><BlockZoom index={index} zoom={zoom} /></div>}
         {block.title && <p className="mb-3 break-words text-sm font-semibold text-slate-200">{block.title}</p>}
         <BlockBody block={block} cards={cards} />
       </div>
@@ -253,6 +258,7 @@ export function JournalReader({
   onMoveBlockTo,
   onInsertBlock,
   onAdvanceBlock,
+  zoomScope,
 }: {
   blocks: JournalBlock[];
   cards: Record<number, ProblemCard>;
@@ -263,6 +269,7 @@ export function JournalReader({
   onMoveBlockTo: (id: string, position: 'top' | 'bottom') => void;
   onInsertBlock: (id: string, position: 'before' | 'after', block: JournalBlock, cards?: ProblemCard[]) => void;
   onAdvanceBlock?: (id: string) => void;
+  zoomScope?: string;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selectedIdRef = useRef<string | null>(null);
@@ -305,7 +312,7 @@ export function JournalReader({
   };
 
   return (
-    <div className="space-y-10 pt-10 pb-4 max-sm:space-y-14 max-sm:pt-14">
+    <NotebookZoomProvider scope={zoomScope}><div className="space-y-10 pt-10 pb-4 max-sm:space-y-14 max-sm:pt-14"><NotebookPaneZoom />
       {blocks.length === 0 && (
         <p className="rounded-lg border border-dashed border-panel-border px-4 py-6 text-center text-sm text-muted">
           Empty entry — switch to Edit to add content.
@@ -341,7 +348,7 @@ export function JournalReader({
           onAdvance={onAdvanceBlock}
         />
       ))}
-    </div>
+    </div></NotebookZoomProvider>
   );
 }
 

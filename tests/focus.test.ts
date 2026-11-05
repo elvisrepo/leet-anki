@@ -18,9 +18,9 @@ describe('Focus workday', () => {
     expect(activeBreak(day)?.dueAt).toBe(at('09:52').toISOString());
     expect(() => changeFocusDay(day, { type: 'start', objective: 'Too early', taskIds: [] }, at('09:45'))).toThrow('Finish your break');
     day = changeFocusDay(day, { type: 'start', objective: 'Build prototype', taskIds: [] }, at('10:00'));
-    expect(day.breaks[0].endedAt).toBe(at('09:52').toISOString());
+    expect(day.breaks[0].endedAt).toBe(at('10:00').toISOString());
     day = changeFocusDay(day, { type: 'finish' }, at('10:25'));
-    expect(focusDayView(day).summary).toMatchObject({ focusSeconds: 67 * 60, breakSeconds: 600, sessions: 2 });
+    expect(focusDayView(day).summary).toMatchObject({ focusSeconds: 67 * 60, breakSeconds: 18 * 60, sessions: 2 });
     day = changeFocusDay(day, { type: 'resume' }, at('11:00'));
     expect(focusDayView(day).summary).toBeNull(); expect(activeFocus(day)).toBeUndefined();
   });
@@ -34,10 +34,12 @@ describe('Focus workday', () => {
     day = changeFocusDay(day, { type: 'break-set', minutes: 20 }, at('09:11'));
     expect(activeBreak(day)?.dueAt).toBe(at('09:31').toISOString());
     day = changeFocusDay(day, { type: 'break-end' }, at('09:15'));
+    expect(activeBreak(day)?.endedAt).toBeNull();
+    expect(focusDayView(day).active).toMatchObject({ kind: 'break', notify: false });
     day = changeFocusDay(day, { type: 'finish' }, at('09:16'));
     day = changeFocusDay(day, { type: 'time-edit', id: day.sessions[0].id, seconds: 120 });
     day = changeFocusDay(day, { type: 'reflection', note: 'Shipped the fix' });
-    expect(focusSummary(day)).toMatchObject({ focusSeconds: 120, breakSeconds: 300, reflection: 'Shipped the fix' });
+    expect(focusSummary(day)).toMatchObject({ focusSeconds: 120, breakSeconds: 360, reflection: 'Shipped the fix' });
     expect(focusBackupSchema.safeParse({ preferences: DEFAULT_FOCUS_GOAL, days: [day] }).success).toBe(true);
     expect(focusBackupSchema.safeParse({ preferences: DEFAULT_FOCUS_GOAL, days: [day, day] }).success).toBe(false);
   });
