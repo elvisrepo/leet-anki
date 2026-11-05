@@ -42,7 +42,10 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB || !process.env.LEETANKI_PDF_
       expect(output).toContain('STUDY_VIEW_RESUME_OK');
       const notebook = (await getStudyUnit(topic.unitId))!;
       expect(notebook.blocks).toHaveLength(4);
-      expect(notebook.blocks[2]).toMatchObject({ type: 'board', scene: { elements: expect.arrayContaining([expect.objectContaining({ type: 'rectangle' })]) } });
+      expect(notebook.blocks[2]).toMatchObject({ type: 'board', scene: { elements: expect.arrayContaining([expect.objectContaining({ type: 'rectangle' }), expect.objectContaining({ type: 'image' })]) } });
+      const scene = (notebook.blocks[2] as { scene: { files: Record<string, unknown> } }).scene;
+      expect(Object.keys(scene.files)).toHaveLength(1);
+      expect(notebook.blocks.filter(block => block.type === 'image')).toHaveLength(0);
       expect(notebook.blocks[3]).toMatchObject({ type: 'text', text: expect.stringContaining(`page=1`) });
       if (!fixture.drawingOnly) expect((await getStudyUnit(chapters[0].id))!.completed).toBe(true);
       expect((await getStudyUnit(chapters[0].id))!.blocks).toEqual([]);

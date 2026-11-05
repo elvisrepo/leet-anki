@@ -213,6 +213,9 @@ export function JournalEditor({
       onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocusedId(null); }}
       onPaste={(e) => {
         if (e.defaultPrevented) return;
+        // Excalidraw handles paste at the document level, after this React
+        // handler. Leave it the clipboard, including across docked portals.
+        if (e.target instanceof Element && e.target.closest('[data-excalidraw-canvas]')) return;
         const files = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith('image/'));
         if (files.length > 0) {
           e.preventDefault();

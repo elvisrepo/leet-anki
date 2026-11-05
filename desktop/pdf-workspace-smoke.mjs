@@ -31,6 +31,17 @@ export async function pdfWorkspaceSmoke({ shell, appView, origin, fixture }) {
   await contents.sendInputEvent({ type: 'mouseMove', ...point }); await contents.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, ...point }); await contents.sendInputEvent({ type: 'mouseMove', x: point.x + 70, y: point.y + 60, movementX: 70, movementY: 60 }); await contents.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, x: point.x + 70, y: point.y + 60 });
   await contents.executeJavaScript('new Promise(resolve => setTimeout(resolve, 100))');
   await writeFile('/tmp/leetanki-expanded-drawing.png', (await contents.capturePage()).toPNG());
+  // A paste handled by Excalidraw must not also become a notebook image block.
+  await contents.executeJavaScript(`(() => {
+    const target=document.querySelector('[aria-label="Expanded drawing editor"] canvas'); target.focus();
+    const image=document.createElement('canvas'); image.width=64; image.height=48;
+    const context=image.getContext('2d'); context.fillStyle='#23a976'; context.fillRect(0,0,64,48);
+    const bytes=Uint8Array.from(atob(image.toDataURL('image/png').split(',')[1]), c=>c.charCodeAt(0));
+    const data=new DataTransfer(); data.items.add(new File([bytes], 'drawing-paste.png', {type:'image/png'}));
+    target.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data}));
+  })()`);
+  await contents.executeJavaScript('new Promise(resolve => setTimeout(resolve,800))');
+  if (!await contents.executeJavaScript("document.querySelectorAll('[data-journal-block-id]').length === 4")) throw new Error('Pasting into a drawing created a duplicate notebook image block.');
   await contents.executeJavaScript("Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Return to block').click()");
   await wait("!!document.querySelector('[aria-label=\"Drawing editor\"]') && !document.querySelector('[aria-label=\"Expanded drawing editor\"]')");
   if (!await contents.executeJavaScript("document.querySelector('[aria-label=\"Drawing editor\"]').contains(window.__drawingCanvas) && !document.querySelector('#pdf-notebook-cards-tab').inert")) throw new Error('Returning must preserve the canvas and restore notebook controls.');

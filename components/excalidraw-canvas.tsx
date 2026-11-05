@@ -93,6 +93,7 @@ export function ExcalidrawCanvas({
   return (
     <div
       ref={surface}
+      data-excalidraw-canvas
       className={hideToolbar ? 'relative h-full w-full [&_.App-toolbar]:hidden' : 'relative h-full w-full'}
       onWheelCapture={() => { interactedRef.current = true; }}
       onPointerDownCapture={() => {
