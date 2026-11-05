@@ -12,6 +12,8 @@ Use meaningful titles for topics and materials so they are easy to find later.
 
 Open a PDF material and use the reader's page navigation and zoom controls. The contents list can take you to chapters or sections when available.
 
+Resuming restores your PDF zoom and reading position within the page. Drawing editors also remember their canvas zoom and position, including drawings opened in their own pane. These view preferences are saved on this device; a specific page or highlight link still opens its requested destination.
+
 Select text to create a note or recall question. Use annotation and highlighting tools when you want to mark the source itself. Save page references with your explanation so you can return to the passage.
 
 Reader highlights and notebook text are different things: highlighting marks the PDF; a notebook block records your own explanation.

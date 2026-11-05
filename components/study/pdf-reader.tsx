@@ -2,14 +2,17 @@
 import { SourceControls } from './source-focus';
 import { RecallCreateButton } from '../recall/create';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import type { AnnotationPlugin, AnnotationScope, AnnotationTransferItem, DocumentManagerPlugin, ScrollPlugin, ScrollScope, SelectionPlugin, SelectionScope, PDFViewerConfig, EmbedPdfContainer, PluginRegistry, AnnotationEvent } from '@embedpdf/react-pdf-viewer';
+import type { AnnotationPlugin, AnnotationScope, AnnotationTransferItem, DocumentManagerPlugin, ScrollPlugin, ScrollScope, ZoomPlugin, ViewportPlugin, SelectionPlugin, SelectionScope, PDFViewerConfig, EmbedPdfContainer, PluginRegistry, AnnotationEvent } from '@embedpdf/react-pdf-viewer';
+import { readView, viewWriter, isPdfView, isPdfZoom, type PdfView } from '@/lib/view-preferences';
 import { initializePdf, removeStudyAnnotation, saveStudyAnnotation } from '@/app/study/actions';
 import type { StudyResource, StudyUnit, StudyAnnotation } from '@/lib/study';
 export interface PdfReaderHandle { flush: () => Promise<boolean>; jump: (page: number, annotation?: StudyAnnotation) => void; deleteAnnotation: (item: StudyAnnotation) => void }
-interface Props { compact?: boolean; resource: StudyResource; unit: StudyUnit; annotations: StudyAnnotation[]; initialPage?: number; initialHighlight?: string; onPosition: (page: number) => void; onCitation: (text: string, page: number) => void; onAnnotation: (item: StudyAnnotation | null, id: string) => void; onInitialized: () => void }
+interface Props { compact?: boolean; resource: StudyResource; unit: StudyUnit; annotations: StudyAnnotation[]; initialPage?: number; restoreView?: boolean; initialHighlight?: string; onPosition: (page: number) => void; onCitation: (text: string, page: number) => void; onAnnotation: (item: StudyAnnotation | null, id: string) => void; onInitialized: () => void }
 export const StudyPdfReader = forwardRef<PdfReaderHandle, Props>(function StudyPdfReader(props, ref) {
   const container = useRef<HTMLDivElement>(null), scope = useRef<AnnotationScope | null>(null), scroll = useRef<ScrollScope | null>(null), selection = useRef<SelectionScope | null>(null);
   const latest = useRef(props);
+  const navigation = useRef('');
+  const viewReady = useRef(false);
   useEffect(() => { latest.current = props; }, [props]);
   const [ready, setReady] = useState(false), [error, setError] = useState(''), [selected, setSelected] = useState(''), [annotationStatus, setAnnotationStatus] = useState('Highlights autosave');
   const selectedRef = useRef(''), selectedPage = useRef(1), requestedPage = useRef<number | null>(null);
@@ -46,6 +49,13 @@ export const StudyPdfReader = forwardRef<PdfReaderHandle, Props>(function StudyP
     let stopped = false, viewer: EmbedPdfContainer | undefined;
     const unsubscribes: (() => void)[] = [];
     const opened = new Set<string>();
+    const zoomKey = `pdf-zoom:${props.resource.id}`;
+    const zoomWriter = viewWriter<number>(zoomKey);
+    const savedZoom = readView(zoomKey, isPdfZoom);
+    const positions = new Map<string, ReturnType<typeof viewWriter<PdfView>>>();
+    const saveViews = () => { zoomWriter.flush(); positions.forEach(writer => writer.flush()); };
+    window.addEventListener('pagehide', saveViews);
+    viewReady.current = false;
     const start = async () => {
       // Load the upstream viewer unchanged; its worker and WASM remain self-hosted beside it.
       const moduleUrl = '/pdf-reader/embedpdf.js';
@@ -62,10 +72,45 @@ export const StudyPdfReader = forwardRef<PdfReaderHandle, Props>(function StudyP
         scope.current = registry.getPlugin<AnnotationPlugin>('annotation')?.provides().forDocument(doc.id) ?? null;
         const scrollApi = registry.getPlugin<ScrollPlugin>('scroll')?.provides();
         scroll.current = scrollApi?.forDocument(doc.id) ?? null;
+        const zoom = registry.getPlugin<ZoomPlugin>('zoom')?.provides().forDocument(doc.id);
+        const viewportApi = registry.getPlugin<ViewportPlugin>('viewport')?.provides();
+        const viewport = viewportApi?.forDocument(doc.id);
+        if (zoom) unsubscribes.push(zoom.onZoomChange(event => { if (viewReady.current) zoomWriter.save(event.newZoom); }));
+        if (scroll.current) unsubscribes.push(scroll.current.onScroll(metrics => {
+          if (!viewReady.current || !zoom) return;
+          const page = metrics.pageVisibilityMetrics.find(item => item.pageNumber === metrics.currentPage);
+          if (!page) return;
+          const scale = zoom.getState().currentZoomLevel;
+          const key = `pdf-position:${props.resource.id}:${latest.current.unit.id}`;
+          let writer = positions.get(key);
+          if (!writer) { writer = viewWriter<PdfView>(key); positions.set(key, writer); }
+          writer.save({ page: page.pageNumber, x: page.original.pageX - page.viewportX / scale, y: page.original.pageY - page.viewportY / scale });
+        }));
         const desiredPage = () => Math.min(doc.pageCount, latest.current.initialPage ?? (latest.current.unit.lastPage > 1 ? latest.current.unit.lastPage : latest.current.unit.pageStart ?? 1));
         requestedPage.current = desiredPage();
         let placed = false;
-        const place = () => { if (placed || stopped) return; placed = true; const target = desiredPage(); requestedPage.current = target; requestAnimationFrame(() => { scroll.current?.scrollToPage({ pageNumber: target, behavior: 'instant' }); setReady(true); }); };
+        const place = () => {
+          if (placed || stopped) return;
+          const size = viewport?.getMetrics();
+          if (size && (size.clientWidth < 1 || size.clientHeight < 1)) return;
+          placed = true;
+          const current = latest.current;
+          const saved = current.restoreView !== false && !current.initialHighlight ? readView(`pdf-position:${props.resource.id}:${current.unit.id}`, isPdfView) : null;
+          const target = saved && saved.page <= doc.pageCount ? saved.page : desiredPage();
+          navigation.current = `${current.unit.id}:${current.initialPage ?? ''}`;
+          requestedPage.current = target;
+          // Numeric startup zooms leave this viewer's initial layout gated. Apply
+          // the saved scale after its automatic first layout has completed.
+          if (savedZoom) zoom?.requestZoom(savedZoom);
+          requestAnimationFrame(() => {
+            if (stopped) return;
+            // scrollToPage adds the viewer gap; visibility coordinates omit it.
+            const gap = (viewportApi?.getViewportGap() ?? 0) / (zoom?.getState().currentZoomLevel ?? 1);
+            scroll.current?.scrollToPage({ pageNumber: target, ...(saved && saved.page === target ? { pageCoordinates: { x: saved.x - gap, y: saved.y - gap }, alignX: 0, alignY: 0 } : {}), behavior: 'instant' });
+            requestAnimationFrame(() => { if (!stopped) { viewReady.current = true; setReady(true); } });
+          });
+        };
+        if (viewport) unsubscribes.push(viewport.onViewportChange(() => { if (scroll.current?.getMetrics().renderedPageIndexes.length) place(); }));
         if (scrollApi) unsubscribes.push(scrollApi.onLayoutReady((event) => { if (event.documentId === doc.id) place(); }));
         if (scroll.current?.getMetrics().renderedPageIndexes.length) place();
         selection.current = registry.getPlugin<SelectionPlugin>('selection')?.provides().forDocument(doc.id) ?? null;
@@ -112,10 +157,20 @@ export const StudyPdfReader = forwardRef<PdfReaderHandle, Props>(function StudyP
       await onOpen();
     };
     void start().catch((failure) => { if (!stopped) setError(failure instanceof Error ? failure.message : 'Could not load PDF'); });
-    return () => { stopped = true; unsubscribes.forEach((unsubscribe) => unsubscribe()); viewer?.remove(); scope.current = null; scroll.current = null; selection.current = null; void flush.current(); };
+    return () => { stopped = true; viewReady.current = false; window.removeEventListener('pagehide', saveViews); saveViews(); unsubscribes.forEach((unsubscribe) => unsubscribe()); viewer?.remove(); scope.current = null; scroll.current = null; selection.current = null; void flush.current(); };
     // The source document remains mounted while its chapter and notes change.
   }, [props.resource.id]);
-  useEffect(() => { if (ready) { const page = props.initialPage ?? (props.unit.lastPage > 1 ? props.unit.lastPage : props.unit.pageStart ?? 1); requestedPage.current = page; scroll.current?.scrollToPage({ pageNumber: page, behavior: 'instant' }); } }, [props.unit.id, props.initialPage, ready, props.unit.lastPage, props.unit.pageStart]);
+  useEffect(() => {
+    const key = `${props.unit.id}:${props.initialPage ?? ''}`;
+    if (!ready || navigation.current === key) return;
+    navigation.current = key;
+    viewReady.current = false;
+    const page = props.initialPage ?? (props.unit.lastPage > 1 ? props.unit.lastPage : props.unit.pageStart ?? 1);
+    requestedPage.current = page;
+    scroll.current?.scrollToPage({ pageNumber: page, behavior: 'instant' });
+    const frame = requestAnimationFrame(() => { viewReady.current = true; });
+    return () => cancelAnimationFrame(frame);
+  }, [props.unit.id, props.initialPage, ready, props.unit.lastPage, props.unit.pageStart]);
   useEffect(() => { if (!ready || !props.initialHighlight) return; const item = latest.current.annotations.find((annotation) => annotation.id === props.initialHighlight); const native = item?.data.annotation as { id?: string; pageIndex?: number } | undefined; if (native?.id && native.pageIndex !== undefined) scope.current?.selectAnnotation(native.pageIndex, native.id); }, [props.initialHighlight, ready]);
   return <div className="flex h-full min-h-0 flex-col" data-testid="study-pdf-reader"><SourceControls className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-panel-border px-3 py-1.5"><div>{!props.compact && <p className="text-[11px] text-muted">Select text to highlight or send it to your notes.</p>}<p role="status" className="text-[10px] text-muted">{annotationStatus}</p></div><div className="flex flex-wrap items-center gap-2"><RecallCreateButton disabled={!selected} source={{ studyUnitId: props.unit.id }} prepareSource={() => ({ studyUnitId: props.unit.id, page: selectedPage.current })} initialAnswer={selected} /><button type="button" disabled={!selected} onMouseDown={(event) => event.preventDefault()} onClick={() => latest.current.onCitation(selected, selectedPage.current)} className="rounded bg-accent/15 px-2 py-1 text-xs text-accent disabled:opacity-40">{props.compact ? 'Note selection' : 'Send selection to notes'}</button></div></SourceControls>{error && <div role="alert" className="flex flex-wrap gap-2 px-3 py-2 text-xs text-rose-300"><span>{error}</span>{pending.current.size > 0 && <button type="button" onClick={() => void flush.current()} className="underline">Retry annotation saves</button>}</div>}<div ref={container} className="min-h-0 flex-1" /></div>;
 });

@@ -94,9 +94,11 @@ function CodeBlockView({ block }: { block: CodeBlock }) {
 export const BlockBody = memo(function BlockBody({
   block,
   cards,
+  drawingViewKey,
 }: {
   block: JournalBlock;
   cards: Record<number, ProblemCard>;
+  drawingViewKey?: string;
 }) {
   if (block.type === 'text') {
     return (
@@ -113,6 +115,7 @@ export const BlockBody = memo(function BlockBody({
       <div className="relative h-[420px] overflow-hidden rounded-lg border border-panel-border">
         <ExcalidrawCanvas
           readOnly
+          viewKey={drawingViewKey}
           initialScene={block.scene}
         />
       </div>

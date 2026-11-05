@@ -15,7 +15,7 @@ function demoPdf() {
   return Buffer.from(pdf);
 }
 describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB || !process.env.LEETANKI_PDF_WORKSPACE_NATIVE)('PDF workspace native UI', () => {
-  it('renders a real PDF, saves shared page notes and completes the next chapter', async () => {
+  it('restores PDF and drawing views, saves shared notes and advances chapters', async () => {
     const { db, closeDb } = await import('../lib/db/client');
     const { studyUnits } = await import('../lib/db/schema');
     const { createStudyResource, initializeStudyPdf, listStudyUnits, getStudyUnit } = await import('../lib/study-queries');
@@ -34,11 +34,12 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB || !process.env.LEETANKI_PDF_
       const fixture = { pdf: pdf.id, chapter: chapters[0].id, next: chapters[1].id, drawing: drawing.id, drawingOnly: process.env.LEETANKI_DRAWING_ONLY_NATIVE === '1' };
       const output = await new Promise<string>((resolve, reject) => {
         const child = spawn(process.execPath, ['scripts/run-desktop.mjs', '--production', '--smoke-test'], { env: { ...process.env, APP_PASSCODE: '', LEETANKI_DESKTOP_URL: 'http://localhost:3221', LEETANKI_DESKTOP_PROFILE: profile, LEETANKI_DESKTOP_SMOKE_ONLY: 'pdf-workspace', LEETANKI_PDF_WORKSPACE_FIXTURE: JSON.stringify(fixture) }, stdio: ['ignore', 'pipe', 'pipe'] });
-        let output = ''; child.stdout.on('data', value => { output += value; }); child.stderr.on('data', value => { output += value; });
+        let output = ''; child.stdout.on('data', value => { output += value; if (process.env.LEETANKI_NATIVE_VERBOSE) process.stdout.write(value); }); child.stderr.on('data', value => { output += value; if (process.env.LEETANKI_NATIVE_VERBOSE) process.stderr.write(value); });
         const timer = setTimeout(() => child.kill('SIGTERM'), 100000);
         child.once('error', reject); child.once('exit', code => { clearTimeout(timer); if (code === 0) resolve(output); else reject(new Error(output)); });
       });
       expect(output).toContain('DESKTOP_PDF_WORKSPACE_SMOKE_OK');
+      expect(output).toContain('STUDY_VIEW_RESUME_OK');
       const notebook = (await getStudyUnit(topic.unitId))!;
       expect(notebook.blocks).toHaveLength(4);
       expect(notebook.blocks[2]).toMatchObject({ type: 'board', scene: { elements: expect.arrayContaining([expect.objectContaining({ type: 'rectangle' })]) } });

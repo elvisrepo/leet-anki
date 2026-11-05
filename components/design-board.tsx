@@ -131,6 +131,7 @@ const BoardSession = forwardRef<DesignBoardHandle, DesignBoardProps>(function Bo
     <div className={cn('relative overflow-hidden rounded-lg border border-panel-border', className)}>
       <div className="h-full min-h-0" inert={resolving}>{ready ? <ExcalidrawCanvas
         key={epoch}
+        viewKey={`problem:${problemId}`}
         initialScene={canvasScene}
         onChange={(scene) => {
           if (resolvingRef.current) return;
