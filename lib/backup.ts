@@ -1,3 +1,4 @@
+import { focusBackupSchema, type FocusBackup } from './focus/backup';
 import { notebookAssetIds } from './notebook-assets';
 import { recallAssetReferences } from './recall-assets';
 import { recallBackupSchema, type RecallBackup } from './recall';
@@ -103,6 +104,7 @@ export interface ExportJournalAssetRow {
 }
 
 export interface ExportPayload {
+  focus?: FocusBackup;
   recall?: RecallBackup;
   mistakes?: MistakeBackup[];
   behavioral?: BehavioralBackup;
@@ -436,6 +438,7 @@ export function validateExport(input: unknown, options?: { studyPdfSizes: Record
     }
   }
 
+  if (input.focus !== undefined && !focusBackupSchema.safeParse(input.focus).success) push('Focus workdays or preferences are invalid.');
   if (input.behavioral !== undefined) for (const error of validateBehavioralBackup(input.behavioral, input.knowledgeNotes, input.journalAssets)) push(error);
   if (input.study !== undefined) for (const error of validateStudyBackup(input.study, input.journalAssets, options?.studyPdfSizes)) push(error);
   if (errors.length > 0) return { ok: false, errors };

@@ -11,6 +11,7 @@ import { cn } from '@/lib/cn';
 const PRIMARY = [
   { href: '/', label: 'Today', icon: 'grid' },
   { href: '/problems', label: 'Practice', icon: 'list' },
+  { href: '/focus', label: 'Focus', icon: 'focus' },
   { href: '/study', label: 'Study', icon: 'book' },
   { href: '/notes', label: 'Notes', icon: 'note' },
   { href: '/cards', label: 'Cards', icon: 'list' },
@@ -25,6 +26,7 @@ const SECONDARY = [
 type IconName = (typeof PRIMARY)[number]['icon'] | (typeof SECONDARY)[number]['icon'] | 'more';
 
 const ICON_PATHS: Record<IconName, React.ReactNode> = {
+  focus: <><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3" /><path d="M12 2v2M12 20v2M2 12h2M20 12h2" /></>,
   docs: <><path d="M12 5c-3-2-6-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Zm0 0v15" /></>,
   grid: (
     <>
@@ -150,7 +152,7 @@ export function TabBar() {
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       aria-label="Primary"
     >
-      <div className="grid grid-cols-6">
+      <div className="grid grid-cols-7">
         {PRIMARY.map((link) => {
           const active = isActive(pathname, link.href);
           return (

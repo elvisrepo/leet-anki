@@ -39,3 +39,9 @@ Problem notes are fields attached to a problem, so their management differs from
 Select a useful passage and choose **Create recall question**, or start a question from the note's recall controls. Write one focused question and shorten the answer when needed.
 
 The source link lets you return to the note or block. See [Recall cards & reviews](/docs/recall-cards).
+
+## Visualize Python code
+
+Python code blocks have **Run** and **Visualize** controls in both reading and editing views. Choose Visualize to open the same Python Tutor used in Practice. The dialog opens above the workspace panes, so it can show execution steps, stack frames, and references beside your learning workflow.
+
+Use the optional **Run call** to supply an example input, then choose **Update**. Leave the call blank if the block already executes itself. Python Tutor needs a network connection and sends the snippet to pythontutor.com. Its existing snippet-size and execution limits apply. Closing the visualizer keeps the code block unchanged. These controls are also available on notebook code blocks in Study and Journal.

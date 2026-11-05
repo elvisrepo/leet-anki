@@ -1,4 +1,4 @@
-.frame { --line:#232736; display:flex; flex-direction:column; height:calc(100dvh - 61px); min-height:520px; margin:-32px -24px; background:#0b0c11; color:#e8e9f1; font-size:13px; }
+.frame { --line:#232736; display:flex; flex-direction:column; height:calc(100dvh - 61px - var(--focus-bar-height, 0px)); min-height:520px; margin:-32px -24px; background:#0b0c11; color:#e8e9f1; font-size:13px; }
 .header { display:flex; align-items:center; flex-wrap:wrap; flex:none; gap:12px; min-height:52px; padding:8px 12px; border-bottom:1px solid #1b1e29; background:#0d0f16; }
 .title { font-size:15px; font-weight:600; letter-spacing:-.005em; min-width:0; max-width:360px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .progress { display:flex; align-items:center; flex-wrap:wrap; gap:9px; color:#8991a8; font-size:11px; font-variant-numeric:tabular-nums; }

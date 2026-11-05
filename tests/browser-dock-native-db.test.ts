@@ -3,11 +3,13 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { expect, it } from 'vitest';
 it.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB || !process.env.LEETANKI_BROWSER_DOCK_NATIVE)('moves the native browser in Study, Practice and Notes without reloading websites', async () => {
   const { db, closeDb } = await import('../lib/db/client');
-  const { topics, problems, attempts, progress } = await import('../lib/db/schema');
+  const { topics, problems, attempts, progress, studyUnits } = await import('../lib/db/schema');
   const { createStudyResource } = await import('../lib/study-queries');
   const profile = await mkdtemp('/tmp/leetanki-browser-dock-');
   try {
     const topic = await createStudyResource({ kind: 'topic', title: 'Browser docking' });
+    const { eq } = await import('drizzle-orm');
+    await db.update(studyUnits).set({ blocks: [{ id: 'tutor-code', type: 'code', language: 'python', code: 'def fib(n):\n    if n < 2:\n        return n\n    return fib(n-1) + fib(n-2)\n\nprint(fib(5))' }] }).where(eq(studyUnits.id, topic.unitId));
     const source = await createStudyResource({ kind: 'external', title: 'Browser docking source', topicId: topic.id, sourceUrl: 'https://example.com/' });
     const google: { id: string; url: string }[] = [];
     for (const kind of ['google_docs', 'google_sheets'] as const) {

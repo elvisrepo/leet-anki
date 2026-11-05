@@ -43,6 +43,25 @@ export async function browserDockSmoke({ win, appView, origin, tabs, active, doc
       win.setSize(1600, 1000); await until(aligned, 'restore width after tool check');
       assert(await browser.webContents.executeJavaScript("window.__browserContinuity === 'preserved'"), 'drawing tools preserve website state');
     }
+    if (route.startsWith('/study/')) {
+      await js(`(() => { const tab=[...document.querySelectorAll('button')].find(n=>/^Blocks\\s/.test(n.textContent.trim())); if(tab) tab.click(); })()`);
+      await until(() => js('!!document.querySelector("[data-testid=notebook-python-visualize]")'), 'notebook Visualize button loads');
+      for (const mode of ['preview','edit']) {
+        if(mode==='edit') {
+          await js(`document.querySelector('[data-journal-block-id="tutor-code"] [aria-label="Edit block 1"]').click()`);
+          await until(() => js(`!!document.querySelector('[aria-label="Code block editor"]')`), 'editable code block loads');
+        }
+        await js(`document.querySelector('[data-testid="notebook-python-visualize"]').click()`);
+        await until(() => js('!!document.querySelector("[data-testid=python-tutor-dialog]")'), `Python Tutor opens from ${mode}`);
+        await until(() => !browser.getVisible() && !controls().getVisible(), 'Python Tutor hides native browser overlay');
+        assert(await js(`document.querySelector('[data-testid="python-tutor-dialog"]').parentElement === document.body`), 'visualizer portal escapes pane clipping');
+        assert(await js(`decodeURIComponent(document.querySelector('[data-testid="python-tutor-iframe"]').src).includes('print(fib(5))')`), 'visualizer receives notebook code');
+        await js(`document.querySelector('[data-testid="python-tutor-invocation"]').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',shiftKey:true,bubbles:true}))`);
+        assert(await js(`document.querySelector('[data-testid="python-tutor-dialog"]') !== null`), 'visualizer keyboard input stays in the dialog');
+        await js(`document.querySelector('[data-testid="python-tutor-close"]').click()`);
+        await until(aligned, 'closing notebook visualizer restores browser');
+      }
+    }
     // Native toolbar keeps the existing tab, address and find controls.
     await controls().webContents.executeJavaScript("window.desktop.command({type:'find-open'})");
     await until(() => controls().getBounds().height === 158, 'find toolbar should resize inside the pane');
@@ -94,12 +113,25 @@ export async function browserDockSmoke({ win, appView, origin, tabs, active, doc
     // Remote website gets no docking bridge, even at the same loopback origin.
     assert(await browser.webContents.executeJavaScript("typeof window.workspaceBrowser === 'undefined'"), 'remote browser must have no workspace IPC bridge');
   }
+  // Focus controls reserve layout space above native views, even with the navbar hidden.
+  await js(`(async () => { const current = await fetch('/api/focus').then(r=>r.json()); const result = await fetch('/api/focus',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({date:current.day.date,revision:current.day.revision,command:{type:'start',objective:'Native browser focus check',taskIds:[]}})}); if(!result.ok) throw new Error(await result.text()); })()`);
+  await js("window.dispatchEvent(new Event('focus'))");
+  await until(() => js('!!document.querySelector("[data-focus-control]")'), 'global Focus bar appears');
+  await until(aligned, 'native browser follows Focus bar layout');
+  assert(await js(`document.querySelector('[data-focus-control]').getBoundingClientRect().bottom <= ${slot}.getBoundingClientRect().top`), 'native browser cannot cover Focus controls');
+  await js("document.documentElement.dataset.workspaceOnly='true'");
+  await until(aligned, 'native browser follows workspace-only Focus controls');
+  assert(await js("document.querySelector('[data-focus-control]').checkVisibility()"), 'Focus remains available with hidden navbar');
+  assert(await js("Notification.permission === 'granted'"), 'local desktop app can send break notifications');
+  await click('End Focus');
+  await until(() => js("document.querySelector('[data-focus-control]').innerText.includes('Break')"), 'End Focus works beside native browser');
+  await js("delete document.documentElement.dataset.workspaceOnly"); await until(aligned, 'browser restores after Focus control check');
   // Edit the saved attempt through the actual server action, then reload.
   await appView.webContents.loadURL(`${origin}/problems/${fixture.slug}`);
   const duration = `[data-attempt-duration="${fixture.attemptId}"]`;
   await until(() => js(`!!document.querySelector('${duration}')`), 'attempt duration loads');
   await js(`document.querySelector('${duration}').click()`);
-  await until(() => js(`!!document.querySelector('[aria-label="Attempt minutes"]')`), 'time editor opens');
+  await until(() => js(`(() => { if (!document.querySelector('[aria-label="Attempt minutes"]')) document.querySelector('${duration}')?.click(); return !!document.querySelector('[aria-label="Attempt minutes"]'); })()`), 'time editor opens');
   await js(`(() => { const set = (label, value) => { const node = document.querySelector('[aria-label="'+label+'"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(node,value); node.dispatchEvent(new Event('input',{bubbles:true})); }; set('Attempt minutes','38'); set('Attempt seconds','11'); })()`);
   await click('Save time');
   await until(() => js(`document.querySelector('${duration}')?.textContent.includes('38m 11s')`), 'time edit saves');

@@ -1,5 +1,6 @@
 'use client';
 
+import { createPortal } from 'react-dom';
 import { useEffect, useMemo, useState } from 'react';
 import {
   MAX_TUTOR_SOURCE_CHARS,
@@ -38,7 +39,7 @@ export function PythonTutorDialog({ code, onClose }: { code: string; onClose: ()
     };
   }, [onClose]);
 
-  return (
+  return createPortal(
     <div
       data-testid="python-tutor-dialog"
       role="dialog"
@@ -143,6 +144,7 @@ export function PythonTutorDialog({ code, onClose }: { code: string; onClose: ()
           <span>Runs on pythontutor.com · needs network · 1,000-step cap</span>
         </div>
       </div>
-    </div>
+    </div>,
+    document.fullscreenElement ?? document.body,
   );
 }

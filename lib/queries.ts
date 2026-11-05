@@ -1,3 +1,5 @@
+import { focusWorkdays, focusPreferences } from './db/schema';
+import { DEFAULT_FOCUS_GOAL } from './focus/model';
 import { notebookAssetIds, remapNotebookAssets } from './notebook-assets';
 import { exportRecall, restoreRecall } from './recall-storage';
 import { exportMistakes, restoreMistakes } from './mistake-storage';
@@ -640,6 +642,7 @@ export async function getExportPayload(options?: { includeStudyPdfs: boolean; re
   };
 
   return {
+    focus: { preferences: (await db.select().from(focusPreferences).where(eq(focusPreferences.id, 1)))[0]?.data ?? DEFAULT_FOCUS_GOAL, days: (await db.select().from(focusWorkdays).orderBy(asc(focusWorkdays.date))).map(row => row.data) },
     recall: await exportRecall(),
     mistakes: await exportMistakes(attemptRows.map((row) => row.id)),
     behavioral: await exportBehavioral(),
@@ -916,6 +919,13 @@ export async function applyImportPayload(payload: ExportPayload, studyPdfSources
     }
     if (payload.mistakes !== undefined) await restoreMistakes(tx, payload.mistakes, idBySlug, restoredAttemptIds);
     if (staged) removedStudyFiles = await restoreStudy(tx, staged, assetIdMap);
+    if (payload.focus !== undefined) {
+      await tx.execute(sql`select pg_advisory_xact_lock(18374629)`);
+      await tx.delete(focusWorkdays);
+      await tx.delete(focusPreferences);
+      await tx.insert(focusPreferences).values({ id: 1, data: payload.focus.preferences });
+      for (const day of payload.focus.days) await tx.insert(focusWorkdays).values({ date: day.date, closed: Boolean(day.finishedAt), data: day });
+    }
     if (payload.recall !== undefined) await restoreRecall(tx, payload.recall, assetIdMap);
     if (payload.behavioral) removedFiles.push(...await restoreBehavioral(tx, payload.behavioral, assetIdMap, media.behavioral));
     if (payload.knowledgeFolders !== undefined) {

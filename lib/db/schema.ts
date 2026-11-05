@@ -444,3 +444,14 @@ export const recallReviews = pgTable('recall_reviews', {
   before: jsonb('before').$type<import('../recall').RecallSchedule>().notNull(), after: jsonb('after').$type<import('../recall').RecallSchedule>().notNull(),
   reviewedAt: timestamp('reviewed_at', { withTimezone: true }).notNull(),
 }, (t) => [index('recall_reviews_card_idx').on(t.cardId, t.reviewedAt)]);
+
+/** Focus workdays retain their own timezone and goal snapshots. Only one day may be unfinished. */
+export const focusWorkdays = pgTable('focus_workdays', {
+  date: date('date').primaryKey(),
+  closed: boolean('closed').notNull().default(false),
+  data: jsonb('data').$type<import('../focus/model').FocusDay>().notNull(),
+}, t => [uniqueIndex('focus_one_open_day').on(t.closed).where(sql`${t.closed} = false`)]);
+export const focusPreferences = pgTable('focus_preferences', {
+  id: integer('id').primaryKey().default(1),
+  data: jsonb('data').$type<import('../focus/model').FocusGoal>().notNull(),
+});

@@ -4,6 +4,7 @@ import { SearchResultFocus } from '@/components/search-result-focus';
 import { BrowserSelectionSave } from '@/components/browser-selection-save';
 import { SendToStudy } from '@/components/study/send-to-study';
 import localFont from "next/font/local";
+import { FocusProvider, FocusControl } from '@/components/focus/context';
 import { Nav, TabBar } from "@/components/nav";
 import "./globals.css";
 import { KnowledgeProvider } from "@/components/knowledge-context";
@@ -37,7 +38,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="flex min-h-full flex-col">
         <KnowledgeProvider>
+        <FocusProvider>
         <Nav gateOn={Boolean(process.env.APP_PASSCODE)} />
+        <FocusControl />
         <Suspense fallback={null}><SearchResultFocus /></Suspense>
         <SendToStudy />
         <BrowserSelectionSave />
@@ -45,6 +48,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           {children}
         </main>
         <TabBar />
+        </FocusProvider>
         </KnowledgeProvider>
       </body>
     </html>

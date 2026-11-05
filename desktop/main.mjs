@@ -398,10 +398,12 @@ function configureSession(ses) {
   });
   ses.setPermissionCheckHandler((contents, permission, origin, details) => {
     if (!contents || contents.isDestroyed()) return false;
+    if (permission === 'notifications') return ses === appSession && contents === appView?.webContents && isApp(contents.getURL());
     if (permission === 'display-capture') return captureAllowed(contents, details.requestingUrl || origin, details.isMainFrame);
     return grants.has(permissionKey(origin, permission));
   });
   ses.setPermissionRequestHandler(async (contents, permission, callback, details) => {
+    if (permission === 'notifications') { callback(ses === appSession && contents === appView?.webContents && isApp(contents.getURL())); return; }
     if (permission === 'display-capture') { callback(captureAllowed(contents, details.requestingUrl, details.isMainFrame)); return; }
     if (!['media', 'speaker-selection', 'fullscreen', 'clipboard-sanitized-write'].includes(permission)) { callback(false); return; }
     const url = webUrl(details.requestingUrl || contents.getURL());
@@ -566,7 +568,7 @@ async function createWindow() {
   win.setMenuBarVisibility(false);
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (event) => event.preventDefault());
-  appView = new WebContentsView({ webPreferences: { ...securePreferences, session: appSession, preload: path.join(here, 'workspace-preload.cjs') } });
+  appView = new WebContentsView({ webPreferences: { ...securePreferences, backgroundThrottling: false, session: appSession, preload: path.join(here, 'workspace-preload.cjs') } });
   win.contentView.addChildView(appView); attachNavigation(appView.webContents, true);
   trackPaneDrag(appView.webContents, () => appView.getBounds().x);
   trackPaneDrag(win.webContents, () => 0);

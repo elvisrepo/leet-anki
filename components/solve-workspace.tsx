@@ -176,7 +176,7 @@ function SolveWorkspaceInner({
   };
 
   return (
-    <div className="flex h-[calc(100dvh-11.5rem)] min-h-[480px] flex-col gap-3 md:h-[calc(100dvh-7.5rem)]">
+    <div className="flex h-[calc(100dvh-11.5rem-var(--focus-bar-height,0px))] min-h-[480px] flex-col gap-3 md:h-[calc(100dvh-7.5rem-var(--focus-bar-height,0px))]">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Link
           href={`/problems/${slug}`}

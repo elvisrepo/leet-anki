@@ -600,7 +600,7 @@ details[data-notebook-section][open] > summary { margin-bottom: .6rem; }
 html[data-workspace-only='true'] [data-app-nav],
 html[data-workspace-only='true'] [data-study-workspace-header] { display:none !important; }
 html[data-workspace-only='true'] [data-app-main] { padding:0 !important; }
-html[data-workspace-only='true'] [data-testid='study-workspace'] { height:100dvh; min-height:0; margin:0; padding-bottom:0; }
+html[data-workspace-only='true'] [data-testid='study-workspace'] { height:calc(100dvh - var(--focus-bar-height, 0px)); min-height:0; margin:0; padding-bottom:0; }
 html[data-workspace-only='true'][data-workspace-source-controls='hide'] [data-source-controls],
 html[data-workspace-only='true'][data-workspace-source-controls='hide'] [data-source-peek-button],
 html[data-workspace-only='true'][data-workspace-source-controls='hide'] [data-source-hotspot] { display:none !important; }

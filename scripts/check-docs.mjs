@@ -27,7 +27,7 @@ try {
   const search = value => evaluate(`(() => { const node = document.querySelector('[aria-label="Search documentation"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(node,${JSON.stringify(value)}); node.dispatchEvent(new Event('input',{bubbles:true})); })()`);
   const screenshot = async name => { const result = await send('Page.captureScreenshot', { format: 'png' }); await writeFile(`/tmp/leetanki-docs-${name}.png`, Buffer.from(result.data, 'base64')); };
   await until(() => evaluate("!!document.querySelector('[data-doc-article=overview]')"));
-  assert(await evaluate("document.querySelector('h1').textContent === 'What is LeetAnki?' && document.querySelectorAll('[aria-label=\"User guides\"] a').length === 17"), 'Overview and complete guide navigation should render');
+  assert(await evaluate("document.querySelector('h1').textContent === 'What is LeetAnki?' && document.querySelectorAll('[aria-label=\"User guides\"] a').length === 18"), 'Overview and complete guide navigation should render');
   assert(await evaluate("!!document.querySelector('[data-app-nav] a[href=\"/docs\"][aria-current=page]')"), 'Docs should be in main navigation');
   assert(await evaluate("document.querySelector('[href=\"#docs-article-content\"]').getBoundingClientRect().bottom < 0"), 'The skip link should stay hidden until focused');
   const routes = await evaluate("[...document.querySelectorAll('[aria-label=\"User guides\"] a')].map(node => node.getAttribute('href'))");

@@ -24,7 +24,7 @@ export function NotebookBlock({ block, index, total, cards, actions, editing: re
   const editing = requestedEditing || docked;
   return <NotebookBlockSurface id={block.id}><section data-journal-block-id={block.id} data-selected={focused ? 'true' : undefined} data-block-mode={editing ? 'edit' : 'preview'} tabIndex={0} aria-label={`Block ${index + 1}: ${block.title || labels[block.type]}`} aria-busy={saving} onFocusCapture={onFocus}
     onKeyDownCapture={(event) => {
-      if ((event.target as Element).closest('[data-expanded-drawing="true"]')) return;
+      if ((event.target as Element).closest('[data-expanded-drawing="true"], [data-testid="python-tutor-dialog"]')) return;
       if (event.nativeEvent.isComposing || event.keyCode === 229 || (event.target as Element).closest('[data-journal-insert-actions]')) return;
       if (event.key === 'Enter' && event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) { event.preventDefault(); event.stopPropagation(); if (!saving) onAdvance(); }
       else if (event.key === 'Enter' && !event.shiftKey && event.target === event.currentTarget) { event.preventDefault(); onEdit(); }
