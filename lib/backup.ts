@@ -1,3 +1,4 @@
+import { planningBoardSchema, type PlanningBoard } from './planning/model';
 import { focusBackupSchema, type FocusBackup } from './focus/backup';
 import { notebookAssetIds } from './notebook-assets';
 import { recallAssetReferences } from './recall-assets';
@@ -104,6 +105,7 @@ export interface ExportJournalAssetRow {
 }
 
 export interface ExportPayload {
+  planning?: PlanningBoard;
   focus?: FocusBackup;
   recall?: RecallBackup;
   mistakes?: MistakeBackup[];
@@ -438,6 +440,7 @@ export function validateExport(input: unknown, options?: { studyPdfSizes: Record
     }
   }
 
+  if (input.planning !== undefined && !planningBoardSchema.safeParse(input.planning).success) push('The planning board is invalid.');
   if (input.focus !== undefined && !focusBackupSchema.safeParse(input.focus).success) push('Focus workdays or preferences are invalid.');
   if (input.behavioral !== undefined) for (const error of validateBehavioralBackup(input.behavioral, input.knowledgeNotes, input.journalAssets)) push(error);
   if (input.study !== undefined) for (const error of validateStudyBackup(input.study, input.journalAssets, options?.studyPdfSizes)) push(error);

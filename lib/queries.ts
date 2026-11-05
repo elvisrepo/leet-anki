@@ -1,3 +1,5 @@
+import { planningBoards } from './db/schema';
+import { emptyPlanningBoard } from './planning/model';
 import { focusWorkdays, focusPreferences } from './db/schema';
 import { DEFAULT_FOCUS_GOAL } from './focus/model';
 import { notebookAssetIds, remapNotebookAssets } from './notebook-assets';
@@ -642,6 +644,7 @@ export async function getExportPayload(options?: { includeStudyPdfs: boolean; re
   };
 
   return {
+    planning: (await db.select().from(planningBoards).where(eq(planningBoards.id, 1)))[0]?.data ?? emptyPlanningBoard(),
     focus: { preferences: (await db.select().from(focusPreferences).where(eq(focusPreferences.id, 1)))[0]?.data ?? DEFAULT_FOCUS_GOAL, days: (await db.select().from(focusWorkdays).orderBy(asc(focusWorkdays.date))).map(row => row.data) },
     recall: await exportRecall(),
     mistakes: await exportMistakes(attemptRows.map((row) => row.id)),
@@ -919,6 +922,10 @@ export async function applyImportPayload(payload: ExportPayload, studyPdfSources
     }
     if (payload.mistakes !== undefined) await restoreMistakes(tx, payload.mistakes, idBySlug, restoredAttemptIds);
     if (staged) removedStudyFiles = await restoreStudy(tx, staged, assetIdMap);
+    if (payload.planning !== undefined) {
+      await tx.execute(sql`select pg_advisory_xact_lock(18374629)`);
+      await tx.insert(planningBoards).values({ id: 1, data: payload.planning }).onConflictDoUpdate({ target: planningBoards.id, set: { data: payload.planning } });
+    }
     if (payload.focus !== undefined) {
       await tx.execute(sql`select pg_advisory_xact_lock(18374629)`);
       await tx.delete(focusWorkdays);

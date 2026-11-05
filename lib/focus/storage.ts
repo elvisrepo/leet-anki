@@ -1,7 +1,8 @@
+import { changePlanningBoard, taskArchived } from '../planning/model';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db/client';
-import { focusPreferences, focusWorkdays, settings } from '../db/schema';
+import { focusPreferences, focusWorkdays, planningBoards, settings } from '../db/schema';
 import { todayInTz } from '../dates';
 import { changeFocusDay, FocusError, DEFAULT_FOCUS_GOAL, focusCommandSchema, focusDayView, focusSummary, newFocusDay, type FocusPayload } from './model';
 
@@ -22,17 +23,40 @@ export async function focusState(request?: unknown, now = new Date()): Promise<F
     const [latest] = current ? [] : await tx.select().from(focusWorkdays).orderBy(desc(focusWorkdays.date)).limit(1);
     let day = current?.data ?? latest?.data ?? newFocusDay(today, timezone, preferences);
     if (input) {
+      const command = input.command;
       if (day.date !== input.date || day.revision !== input.revision) throw new FocusConflict('Focus changed in another view. Your view has been refreshed; try again.');
-      if (input.command.type === 'resume' && day.date !== today) throw new FocusError('Start a new workday today instead of reopening a previous date.');
+      if (command.type === 'resume' && day.date !== today) throw new FocusError('Start a new workday today instead of reopening a previous date.');
       let target = day;
       if (input.reviewDate && input.reviewDate !== day.date) {
-        if (!day.finishedAt || !['reflection', 'session-edit', 'time-edit'].includes(input.command.type)) throw new FocusError('Finish today before editing a previous review.');
+        if (!day.finishedAt || !['reflection', 'session-edit', 'time-edit'].includes(command.type)) throw new FocusError('Finish today before editing a previous review.');
         const [previous] = await tx.select().from(focusWorkdays).where(and(eq(focusWorkdays.date, input.reviewDate), eq(focusWorkdays.closed, true)));
         if (!previous) throw new FocusError('Review not found.');
         target = previous.data;
       }
-      if (input.command.type === 'new-day' && (!day.finishedAt || day.date === today)) throw new FocusError('Finish the previous workday first.');
-      const changed = input.command.type === 'new-day' ? newFocusDay(today, timezone, preferences) : changeFocusDay(target, input.command, now);
+      if (command.type === 'new-day' && (!day.finishedAt || day.date === today)) throw new FocusError('Finish the previous workday first.');
+      const [planning] = await tx.select().from(planningBoards).where(eq(planningBoards.id, 1));
+      if (command.type === 'task-add' && command.boardTaskId) {
+        const source = planning?.data.tasks.find(t => t.id === command.boardTaskId);
+        if (!planning || !source || taskArchived(planning.data, source)) throw new FocusError('This board task is unavailable. Restore it on Board first.');
+        command.title = source.title;
+      }
+      const changed = command.type === 'new-day' ? newFocusDay(today, timezone, preferences) : changeFocusDay(target, command, now);
+      if (command.type === 'task-edit') {
+        const linked = changed.tasks.find(t => t.id === command.id);
+        const source = planning?.data.tasks.find(t => t.id === linked?.boardTaskId);
+        if (planning && source && linked && !taskArchived(planning.data, source) && (source.status === 'done') !== linked.done) {
+          const board = changePlanningBoard(planning.data, { type: 'task-move', id: source.id, status: linked.done ? 'done' : 'ready', beforeId: null }, now);
+          await tx.update(planningBoards).set({ data: board }).where(eq(planningBoards.id, 1));
+        }
+      }
+      if (command.type === 'resume' && planning) for (const task of changed.tasks) {
+        const source = planning.data.tasks.find(t => t.id === task.boardTaskId);
+        if (source) task.done = source.status === 'done';
+      }
+      if (command.type === 'task-add' && command.boardTaskId) {
+        const source = planning!.data.tasks.find(t => t.id === command.boardTaskId)!;
+        changed.tasks[changed.tasks.length - 1].done = source.status === 'done';
+      }
       await tx.insert(focusWorkdays).values({ date: changed.date, closed: Boolean(changed.finishedAt), data: changed }).onConflictDoUpdate({ target: focusWorkdays.date, set: { closed: Boolean(changed.finishedAt), data: changed } });
       if (target === day) day = changed;
       else {
@@ -40,8 +64,8 @@ export async function focusState(request?: unknown, now = new Date()): Promise<F
         day = { ...day, revision: day.revision + 1 };
         await tx.update(focusWorkdays).set({ data: day }).where(eq(focusWorkdays.date, day.date));
       }
-      if (input.command.type === 'goals') {
-        preferences = input.command.goal;
+      if (command.type === 'goals') {
+        preferences = command.goal;
         await tx.insert(focusPreferences).values({ id: 1, data: preferences }).onConflictDoUpdate({ target: focusPreferences.id, set: { data: preferences } });
       }
     }

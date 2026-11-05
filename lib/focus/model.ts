@@ -15,7 +15,7 @@ export const DEFAULT_FOCUS_GOAL: FocusGoal = { mode: 'none', target: 4, workingD
 export const focusDaySchema = z.object({
   date: z.iso.date(), timezone: z.string().min(1).max(100), revision: z.number().int().min(0), finishedAt: stamp.nullable(), reflection: note,
   goal: focusGoalSchema,
-  tasks: z.array(z.object({ id, title, done: z.boolean() })).max(200),
+  tasks: z.array(z.object({ id, title, done: z.boolean(), boardTaskId: id.optional() })).max(200),
   sessions: z.array(z.object({ id, objective: title, title, note, taskIds: z.array(id).max(200), startedAt: stamp, endedAt: stamp.nullable(), secondsOverride: z.number().int().min(0).max(86400).nullable() })).max(500),
   breaks: z.array(z.object({ id, sessionId: id, startedAt: stamp, dueAt: stamp, endedAt: stamp.nullable() })).max(500),
 });
@@ -28,7 +28,7 @@ export const focusCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('finish') }),
   z.object({ type: z.literal('resume') }),
   z.object({ type: z.literal('new-day') }),
-  z.object({ type: z.literal('task-add'), title }),
+  z.object({ type: z.literal('task-add'), title, boardTaskId: id.optional() }),
   z.object({ type: z.literal('task-edit'), id, title, done: z.boolean() }),
   z.object({ type: z.literal('task-remove'), id }),
   z.object({ type: z.literal('task-move'), id, direction: z.enum(['up', 'down']) }),
@@ -78,7 +78,9 @@ export function changeFocusDay(original: FocusDay, command: FocusCommand, now = 
     case 'resume':
       if (!day.finishedAt) throw new FocusError('This day is already open.');
       day.finishedAt = null; break;
-    case 'task-add': day.tasks.push({ id: crypto.randomUUID(), title: command.title, done: false }); break;
+    case 'task-add':
+      if (command.boardTaskId && day.tasks.some(t => t.boardTaskId === command.boardTaskId)) throw new FocusError('This board task is already planned for this workday.');
+      day.tasks.push({ id: crypto.randomUUID(), title: command.title, done: false, ...(command.boardTaskId ? { boardTaskId: command.boardTaskId } : {}) }); break;
     case 'task-edit': {
       const task = day.tasks.find(t => t.id === command.id); if (!task) throw new FocusError('Task not found.');
       Object.assign(task, { title: command.title, done: command.done }); break;

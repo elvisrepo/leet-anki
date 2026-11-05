@@ -10,6 +10,7 @@ export const DOC_PAGES = [
   { slug: 'notes', title: 'Notes, blocks & connections', group: 'Learn & practice', description: 'Write, organize, link, search, and recover your notes.' },
   { slug: 'recall-cards', title: 'Recall cards & reviews', group: 'Learn & practice', description: 'Create useful questions, organize decks, and review with spaced repetition.' },
   { slug: 'journal', title: 'Journal', group: 'Learn & practice', description: 'Keep daily reflections and connect them to your learning.' },
+  { slug: 'board', title: 'Board, projects & tasks', group: 'Your workspace', description: 'Plan larger goals, move task cards, and choose work for Focus.' },
   { slug: 'focus', title: 'Focus & workday review', group: 'Your workspace', description: 'Plan tasks, work without a visible timer, take breaks, and review your day.' },
   { slug: 'panes-and-layouts', title: 'Panes & saved layouts', group: 'Your workspace', description: 'Split, move, stack, maximize, close, and restore panes.' },
   { slug: 'desktop-browser', title: 'Desktop browser & capture', group: 'Your workspace', description: 'Browse beside your work and save useful passages with their sources.' },

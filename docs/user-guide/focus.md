@@ -2,7 +2,9 @@ Open [Focus](/focus) to plan a workday and record uninterrupted sessions. Focus 
 
 ## Plan and start
 
-Add items to **Today’s tasks**. Edit, reorder, remove, or complete them as plans change. Tasks are not a queue; select any related tasks when starting a session, or work on something unplanned.
+Add items to **Today’s tasks**. Edit, reorder, remove, or complete them as plans change. Use **Choose from Board** to open your project tasks, then **Plan today** on a card to add it here. A linked task keeps a backlink to its board card. Explicitly checking it complete here moves the board card to Done; reopening it moves a Done card back to Ready. Board status changes also update linked tasks on an unfinished workday. Ending focus never completes a task.
+
+Tasks are not a queue; select any related tasks when starting a session, or work on something unplanned.
 
 Write a specific objective and press **Start Focus**. There is no duration to choose. The elapsed focus time stays hidden while you work. A small session bar follows you around LeetAnki, including workspaces with the navbar hidden. Use **End Focus** there or on the Focus page.
 

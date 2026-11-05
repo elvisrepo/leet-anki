@@ -455,3 +455,9 @@ export const focusPreferences = pgTable('focus_preferences', {
   id: integer('id').primaryKey().default(1),
   data: jsonb('data').$type<import('../focus/model').FocusGoal>().notNull(),
 });
+
+/** The personal planning board uses stable task IDs, including links from Focus snapshots. */
+export const planningBoards = pgTable('planning_boards', {
+  id: integer('id').primaryKey().default(1),
+  data: jsonb('data').$type<import('../planning/model').PlanningBoard>().notNull(),
+});

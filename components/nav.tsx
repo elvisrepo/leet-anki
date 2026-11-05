@@ -11,6 +11,7 @@ import { cn } from '@/lib/cn';
 const PRIMARY = [
   { href: '/', label: 'Today', icon: 'grid' },
   { href: '/problems', label: 'Practice', icon: 'list' },
+  { href: '/board', label: 'Board', icon: 'board' },
   { href: '/focus', label: 'Focus', icon: 'focus' },
   { href: '/study', label: 'Study', icon: 'book' },
   { href: '/notes', label: 'Notes', icon: 'note' },
@@ -26,6 +27,7 @@ const SECONDARY = [
 type IconName = (typeof PRIMARY)[number]['icon'] | (typeof SECONDARY)[number]['icon'] | 'more';
 
 const ICON_PATHS: Record<IconName, React.ReactNode> = {
+  board: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16M5 8h2M11 8h2M17 8h2" /></>,
   focus: <><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3" /><path d="M12 2v2M12 20v2M2 12h2M20 12h2" /></>,
   docs: <><path d="M12 5c-3-2-6-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Zm0 0v15" /></>,
   grid: (
@@ -109,7 +111,7 @@ export function Nav({ gateOn }: { gateOn: boolean }) {
           })}
         </div>
         <div className="ml-auto hidden items-center gap-1 border-l border-panel-border pl-3 md:flex">
-          {SECONDARY.map((link) => <Link key={link.href} href={link.href} title={link.label} aria-current={isActive(pathname, link.href) ? 'page' : undefined} className={cn('flex items-center gap-2 rounded-md p-2 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-accent lg:px-3', isActive(pathname, link.href) ? 'bg-white/10 text-white' : 'text-muted hover:bg-white/5 hover:text-slate-200')}><TabIcon name={link.icon} /><span className="sr-only lg:not-sr-only">{link.label}</span></Link>)}
+          {SECONDARY.map((link) => <Link key={link.href} href={link.href} title={link.label} aria-current={isActive(pathname, link.href) ? 'page' : undefined} className={cn('flex items-center gap-2 rounded-md p-2 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-accent 2xl:px-3', isActive(pathname, link.href) ? 'bg-white/10 text-white' : 'text-muted hover:bg-white/5 hover:text-slate-200')}><TabIcon name={link.icon} /><span className="sr-only 2xl:not-sr-only">{link.label}</span></Link>)}
         </div>
         {pathname !== '/login' && <GlobalSearch />}
         {gateOn && (
@@ -152,7 +154,7 @@ export function TabBar() {
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       aria-label="Primary"
     >
-      <div className="grid grid-cols-7">
+      <div className="grid grid-cols-8">
         {PRIMARY.map((link) => {
           const active = isActive(pathname, link.href);
           return (

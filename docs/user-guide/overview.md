@@ -26,6 +26,8 @@ A long explanation belongs in a note. A specific gap to fix belongs in a learnin
 
 - **Today** shows your practice roadmap, progress, calendar, and recent work.
 - **Practice** contains coding, system design, behavioral preparation, and problem reviews.
+- **Board** organizes projects, tasks, subtasks, checklists, and links. Use its roadmap, Kanban, or list view, then choose tasks for Focus.
+- **Focus** records flexible work sessions and breaks, revealing statistics after you finish the day.
 - **Study** organizes topics and their learning materials, with a shared topic notebook.
 - **Notes** is the place to find, edit, organize, and connect documents, including searchable problem notes.
 - **Cards** contains recall decks, card management, reviews, and transfer tools.
