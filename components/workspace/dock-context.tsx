@@ -5,7 +5,7 @@ import type { DockviewApi } from 'dockview-react';
 import { terminalPaneKind, terminalPaneTitle } from '@/lib/terminal-panes';
 import { movePaneHost } from '@/lib/study-dock-host';
 import type { SerializedDockview } from 'dockview-react';
-export type DockLayoutConfig = { namespace: string; ownerId: string; paneTitles: Record<string, string>; defaults: string[]; widths?: Record<string, number>; read(value: unknown): SerializedDockview | null; serialize(layout: SerializedDockview): unknown };
+export type DockLayoutConfig = { namespace: string; ownerId: string; paneTitles: Record<string, string>; defaults: string[]; tabs?: Record<string, string>; widths?: Record<string, number>; read(value: unknown): SerializedDockview | null; serialize(layout: SerializedDockview): unknown };
 
 const PARK = 'workspace-park-panes';
 export function parkWorkspacePanes(scope: string, id?: string) { window.dispatchEvent(new CustomEvent(PARK, { detail: { scope, id } })); }

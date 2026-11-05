@@ -37,3 +37,11 @@ The Playbook provides related reference material. The scale calculator helps est
 When logging the attempt, review both the design and how you explained it. Capture decisions that were unclear, assumptions you missed, and a follow-up to practice.
 
 Use a note for a reusable explanation, such as a replication trade-off. Use a recall card for a focused question, such as **When would I choose asynchronous replication?** Link it back to the relevant source or problem when possible.
+
+## Arrange your design workspace
+
+Problem, Framework, Drawing board, and Review are movable panes. Drag a tab to an edge to split it, or onto another tab bar to stack it. The default layout stacks Problem and Framework on the left and places the drawing and review beside them.
+
+Use **Add pane** to reopen a closed pane or add the desktop Browser, terminal, or Herdr session. Double-click a tab to maximize or restore it. Closing a pane keeps its content and session state; moving or restoring layouts keeps the same drawing canvas.
+
+Your arrangement is remembered for each problem on this device. Name and save layouts to switch between arrangements, or choose **Reset panes** to return to the default. Runbook and review edits stay available while rearranging the current session; runbook checklists and calculator edits still reset when you leave or reload the session.

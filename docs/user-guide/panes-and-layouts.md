@@ -1,4 +1,4 @@
-Study, the coding Practice workspace, and Notes use movable panes. Each pane shows existing content: a source, notebook, code editor, drawing, graph, browser, or terminal.
+Study, coding Practice, System Design practice, and Notes use movable panes. Each pane shows existing content: a source, notebook, code editor, drawing, graph, browser, or terminal.
 
 ## Add a pane
 

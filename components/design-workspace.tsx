@@ -1,7 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
+import { DesignDockProvider } from './design-dock-provider';
+import { DockPaneSurface, useWorkspaceDock } from './workspace/dock-context';
 import { fetchAttemptScene } from '@/app/actions';
 import { DifficultyBadge } from '@/components/badges';
 import { AttemptHistoryMenu } from '@/components/attempt-history-menu';
@@ -14,7 +17,6 @@ import { RatePanel } from '@/components/rate-panel';
 import { SolveTimer, type SolveTimerHandle } from '@/components/solve-timer';
 import { VideoRecorder, type VideoRecorderHandle } from '@/components/video-recorder';
 import type { AttemptSnapshotSummary, DesignAttemptSummary } from '@/lib/attempts';
-import { cn } from '@/lib/cn';
 import { formatDisplay } from '@/lib/dates';
 import {
   composeDesignNote,
@@ -27,45 +29,13 @@ import {
 } from '@/lib/design';
 import type { Difficulty } from '@/lib/db/schema';
 
-const LEFT_STORAGE_KEY = 'leetanki:design-left-rail';
-const RIGHT_STORAGE_KEY = 'leetanki:design-right-rail';
-const LEFT_VISIBLE_KEY = 'leetanki:design-left-visible';
-const RIGHT_VISIBLE_KEY = 'leetanki:design-right-visible';
-const DEFAULT_LEFT = 0.24;
-const DEFAULT_RIGHT = 0.26;
-const MIN_RAIL = 0.16;
-const MAX_RAIL = 0.34;
-const MIN_CENTER = 0.32;
+const DesignDockWorkspace = dynamic(() => import('./workspace/dock-workspace').then(module => module.DockLayoutWorkspace), { ssr: false });
 
-type MobileView = 'problem' | 'framework' | 'board' | 'review';
-type Dragging = 'left' | 'right' | null;
-
-function subscribeToStorage(callback: () => void) {
-  window.addEventListener('storage', callback);
-  return () => window.removeEventListener('storage', callback);
+export function DesignWorkspace(props: Parameters<typeof DesignWorkspaceInner>[0]) {
+  return <DesignDockProvider key={props.problemId} problemId={props.problemId}><DesignWorkspaceInner {...props} /></DesignDockProvider>;
 }
 
-function readPreference(key: string): string | null {
-  try { return window.localStorage.getItem(key); } catch { return null; }
-}
-
-function usePaneVisibility(key: string) {
-  const stored = useSyncExternalStore(subscribeToStorage, () => readPreference(key), () => null);
-  const [override, setOverride] = useState<boolean | null>(null);
-  const visible = override ?? stored !== '0';
-  const toggle = () => {
-    const next = !visible; setOverride(next);
-    try { window.localStorage.setItem(key, next ? '1' : '0'); } catch { /* Keep toggling usable without storage. */ }
-  };
-  return [visible, toggle] as const;
-}
-
-function parseRatio(raw: string | null, fallback: number): number {
-  const value = Number(raw);
-  return Number.isFinite(value) && value >= MIN_RAIL && value <= MAX_RAIL ? value : fallback;
-}
-
-export function DesignWorkspace({
+function DesignWorkspaceInner({
   problemId,
   slug,
   title,
@@ -90,36 +60,16 @@ export function DesignWorkspace({
   followUps: string[];
   attempts: DesignAttemptSummary[];
 }) {
-  const leftPaneId = useId(), rightPaneId = useId();
-  const [leftVisible, toggleLeftVisible] = usePaneVisibility(LEFT_VISIBLE_KEY);
-  const [rightVisible, toggleRightVisible] = usePaneVisibility(RIGHT_VISIBLE_KEY);
+  const dock = useWorkspaceDock();
+  const { setGuard } = dock;
   const [leftTextSize, changeLeftTextSize] = usePaneTextSize('leetanki:design-left-text-size');
   const [rightTextSize, changeRightTextSize] = usePaneTextSize('leetanki:design-right-text-size');
   const latestReview = attempts.find((attempt) => attempt.designReview)?.designReview ?? null;
-  const [leftTab, setLeftTab] = useState<'problem' | 'framework'>('problem');
-  const [mobileView, setMobileView] = useState<MobileView>('problem');
   const [showLog, setShowLog] = useState(false);
   const [logNote, setLogNote] = useState('');
   const [justLogged, setJustLogged] = useState(false);
   const [loadingAttemptId, setLoadingAttemptId] = useState<number | null>(null);
   const [clearSignal, setClearSignal] = useState(0);
-
-  const storedLeft = useSyncExternalStore(
-    subscribeToStorage,
-    () => window.localStorage.getItem(LEFT_STORAGE_KEY),
-    () => null,
-  );
-  const storedRight = useSyncExternalStore(
-    subscribeToStorage,
-    () => window.localStorage.getItem(RIGHT_STORAGE_KEY),
-    () => null,
-  );
-  const [draggedLeft, setDraggedLeft] = useState<number | null>(null);
-  const [draggedRight, setDraggedRight] = useState<number | null>(null);
-  const [dragging, setDragging] = useState<Dragging>(null);
-  const leftRatio = draggedLeft ?? parseRatio(storedLeft, DEFAULT_LEFT);
-  const rightRatio = draggedRight ?? parseRatio(storedRight, DEFAULT_RIGHT);
-  const splitRef = useRef<HTMLDivElement | null>(null);
 
   const [activePhase, setActivePhase] = useState(0);
   const [phaseSeconds, setPhaseSeconds] = useState<number[]>(() =>
@@ -138,7 +88,8 @@ export function DesignWorkspace({
   const timerRef = useRef<SolveTimerHandle | null>(null);
   const recorderRef = useRef<VideoRecorderHandle | null>(null);
   const boardRef = useRef<DesignBoardHandle | null>(null);
-  const latestSceneRef = useRef<unknown>(null);
+  const latestSceneRef = useRef<unknown>(initialScene);
+  useEffect(() => { setGuard(async () => await boardRef.current?.flush() !== false); return () => setGuard(null); }, [setGuard]);
 
   useEffect(() => {
     if (!phaseRunning) return;
@@ -164,40 +115,6 @@ export function DesignWorkspace({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [showLog]);
-
-  const onDividerPointerDown = (
-    event: React.PointerEvent<HTMLDivElement>,
-    side: Exclude<Dragging, null>,
-  ) => {
-    event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
-    setDragging(side);
-  };
-
-  const onDividerPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (!dragging || !splitRef.current) return;
-    const rect = splitRef.current.getBoundingClientRect();
-    if (rect.width === 0) return;
-    if (dragging === 'left') {
-      const max = Math.min(MAX_RAIL, 1 - (rightVisible ? rightRatio : 0) - MIN_CENTER);
-      const next = Math.min(max, Math.max(MIN_RAIL, (event.clientX - rect.left) / rect.width));
-      setDraggedLeft(next);
-    } else {
-      const max = Math.min(MAX_RAIL, 1 - (leftVisible ? leftRatio : 0) - MIN_CENTER);
-      const next = Math.min(max, Math.max(MIN_RAIL, (rect.right - event.clientX) / rect.width));
-      setDraggedRight(next);
-    }
-  };
-
-  const onDividerPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (dragging === 'left') {
-      window.localStorage.setItem(LEFT_STORAGE_KEY, String(leftRatio));
-    } else if (dragging === 'right') {
-      window.localStorage.setItem(RIGHT_STORAGE_KEY, String(rightRatio));
-    }
-    setDragging(null);
-    event.currentTarget.releasePointerCapture(event.pointerId);
-  };
 
   const startPhase = () => {
     setPhaseRunning(true);
@@ -264,9 +181,9 @@ export function DesignWorkspace({
     }
     const loaded = await board.loadScene(result.scene);
     setLoadingAttemptId(null);
-    if (loaded.ok) setMobileView('board');
+    if (loaded.ok) dock.open('board');
     return loaded;
-  }, []);
+  }, [dock]);
 
   const openLog = () => {
     const timerSeconds = timerRef.current?.getElapsedSeconds();
@@ -307,8 +224,6 @@ export function DesignWorkspace({
         <span className="text-xs text-muted">{topicName}</span>
 
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          <button type="button" aria-controls={leftPaneId} aria-expanded={leftVisible} onClick={toggleLeftVisible} className="hidden cursor-pointer items-center rounded-lg border border-panel-border px-2.5 py-1.5 text-xs text-muted transition-colors hover:border-accent/60 hover:text-accent lg:inline-flex">{leftVisible ? 'Hide left pane' : 'Show left pane'}</button>
-          <button type="button" aria-controls={rightPaneId} aria-expanded={rightVisible} onClick={toggleRightVisible} className="hidden cursor-pointer items-center rounded-lg border border-panel-border px-2.5 py-1.5 text-xs text-muted transition-colors hover:border-accent/60 hover:text-accent lg:inline-flex">{rightVisible ? 'Hide right pane' : 'Show right pane'}</button>
           <AttemptHistoryMenu
             attempts={historyAttempts}
             kind="scene"
@@ -364,165 +279,33 @@ export function DesignWorkspace({
         </div>
       )}
 
-      <div className="flex items-center gap-1 lg:hidden" role="tablist" aria-label="Workspace panes">
-        {(['problem', 'framework', 'board', 'review'] as const).map((view) => (
-          <button
-            key={view}
-            type="button"
-            role="tab"
-            aria-selected={mobileView === view}
-            onClick={() => {
-              setMobileView(view);
-              if (view === 'problem' || view === 'framework') setLeftTab(view);
-            }}
-            className={cn(
-              'cursor-pointer rounded-lg px-2.5 py-1.5 text-[11px] font-medium capitalize transition-colors',
-              mobileView === view
-                ? 'bg-accent/20 text-accent'
-                : 'text-muted hover:text-slate-200',
-            )}
-          >
-            {view}
-          </button>
-        ))}
-      </div>
-
-      <div ref={splitRef} className="flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row">
-        <section
-          id={leftPaneId}
-          aria-label="Problem and framework"
-          style={{ width: `${leftRatio * 100}%` }}
-          className={cn(
-            'flex min-h-0 flex-col overflow-hidden rounded-xl border border-panel-border bg-panel max-lg:w-full!',
-            mobileView !== 'problem' && mobileView !== 'framework' && 'max-lg:hidden',
-            'lg:mr-3 lg:min-w-[225px] lg:shrink-0',
-            !leftVisible && 'lg:hidden',
-          )}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-panel-border px-2 py-1.5">
-            <div className="hidden min-w-0 flex-1 basis-28 items-center gap-1 lg:flex">{(['problem', 'framework'] as const).map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                role="tab"
-                aria-selected={leftTab === tab}
-                onClick={() => setLeftTab(tab)}
-                className={cn(
-                  'flex-1 cursor-pointer rounded-lg px-2 py-1.5 text-[11px] font-medium capitalize transition-colors',
-                  leftTab === tab
-                    ? 'bg-accent/15 text-accent'
-                    : 'text-muted hover:bg-white/[0.03] hover:text-slate-200',
-                )}
-              >
-                {tab}
-              </button>
-            ))}</div>
-            <span className="text-xs text-muted lg:hidden">Text size</span>
+      <div hidden>
+        <DockPaneSurface id="problem"><div className="flex h-full min-h-0 flex-col">
+          <div className="flex shrink-0 items-center justify-end gap-2 border-b border-panel-border px-2 py-1.5">
             <PaneTextSizeControls pane="left" size={leftTextSize} onChange={changeLeftTextSize} />
           </div>
-          {leftTab === 'problem' ? (
-            <DesignProblemPane
-              textScale={leftTextSize / 100}
-              description={description}
-              referenceImages={referenceImages}
-              followUpCount={followUps.length}
-              unlocked={unlocked}
-            />
-          ) : (
-            <DesignFrameworkPane
-              textScale={leftTextSize / 100}
-              state={{
-                activeIndex: activePhase,
-                phaseSeconds,
-                running: phaseRunning,
-                completed: completedPhases,
-                deliverables,
-              }}
-              onSelect={selectPhase}
-              onToggleDeliverable={toggleDeliverable}
-              onStart={startPhase}
-              onPause={() => setPhaseRunning(false)}
-              onNext={nextPhase}
-            />
-          )}
-        </section>
-
-        <div
-          role="separator"
-          aria-orientation="vertical"
-          aria-label="Resize problem pane"
-          onPointerDown={(event) => onDividerPointerDown(event, 'left')}
-          onPointerMove={onDividerPointerMove}
-          onPointerUp={onDividerPointerUp}
-          className={cn(
-            'hidden w-1.5 shrink-0 cursor-col-resize touch-none rounded-full transition-colors',
-            leftVisible && 'lg:block',
-            dragging === 'left' ? 'bg-accent/70' : 'bg-panel-border hover:bg-accent/40',
-          )}
-        />
-
-        <section
-          aria-label="Whiteboard"
-          className={cn(
-            'flex min-h-0 min-w-0 flex-1 flex-col',
-            mobileView !== 'board' && 'max-lg:hidden',
-          )}
-        >
-          <DesignBoard
-            ref={boardRef}
-            problemId={problemId}
-            initialScene={initialScene}
-            initialVersion={initialBoardVersion}
-            className="min-h-0 flex-1"
-            clearSignal={clearSignal}
-            onSceneChange={(scene) => {
-              latestSceneRef.current = scene;
-            }}
-          />
-        </section>
-
-        <div
-          role="separator"
-          aria-orientation="vertical"
-          aria-label="Resize review pane"
-          onPointerDown={(event) => onDividerPointerDown(event, 'right')}
-          onPointerMove={onDividerPointerMove}
-          onPointerUp={onDividerPointerUp}
-          className={cn(
-            'hidden w-1.5 shrink-0 cursor-col-resize touch-none rounded-full transition-colors lg:mx-3',
-            rightVisible && 'lg:block',
-            dragging === 'right' ? 'bg-accent/70' : 'bg-panel-border hover:bg-accent/40',
-          )}
-        />
-
-        <section
-          id={rightPaneId}
-          aria-label="Review"
-          style={{ width: `${rightRatio * 100}%` }}
-          className={cn(
-            'flex min-h-0 flex-col overflow-hidden rounded-xl border border-panel-border bg-panel max-lg:w-full!',
-            mobileView !== 'review' && 'max-lg:hidden',
-            'lg:min-w-[250px] lg:shrink-0',
-            !rightVisible && 'lg:hidden',
-          )}
-        >
-          <DesignReviewPane
-            textScale={rightTextSize / 100}
-            textSizeControls={<PaneTextSizeControls pane="right" size={rightTextSize} onChange={changeRightTextSize} />}
-            rubric={rubric}
-            rubricTouched={rubricTouched}
-            latestReview={latestReview}
-            onScore={score}
-            onResetRubric={resetRubric}
-            followUps={followUps}
-            revealed={revealed}
-            onRevealNext={() => setRevealed((value) => Math.min(followUps.length, value + 1))}
-            attempts={attempts}
-            loadingAttemptId={loadingAttemptId}
-            onLoadAttempt={(attempt) => void loadScene(attempt.id, attempt.studyDate)}
-          />
-        </section>
+          <DesignProblemPane textScale={leftTextSize / 100} description={description} referenceImages={referenceImages} followUpCount={followUps.length} unlocked={unlocked} />
+        </div></DockPaneSurface>
+        <DockPaneSurface id="framework"><DesignFrameworkPane
+          textScale={leftTextSize / 100}
+          state={{ activeIndex: activePhase, phaseSeconds, running: phaseRunning, completed: completedPhases, deliverables }}
+          onSelect={selectPhase} onToggleDeliverable={toggleDeliverable} onStart={startPhase}
+          onPause={() => setPhaseRunning(false)} onNext={nextPhase}
+        /></DockPaneSurface>
+        <DockPaneSurface id="board"><DesignBoard
+          ref={boardRef} problemId={problemId} initialScene={initialScene} initialVersion={initialBoardVersion}
+          className="min-h-0 flex-1" clearSignal={clearSignal}
+          onSceneChange={scene => { latestSceneRef.current = scene; }}
+        /></DockPaneSurface>
+        <DockPaneSurface id="review"><DesignReviewPane
+          textScale={rightTextSize / 100}
+          textSizeControls={<PaneTextSizeControls pane="right" size={rightTextSize} onChange={changeRightTextSize} />}
+          rubric={rubric} rubricTouched={rubricTouched} latestReview={latestReview} onScore={score} onResetRubric={resetRubric}
+          followUps={followUps} revealed={revealed} onRevealNext={() => setRevealed(value => Math.min(followUps.length, value + 1))}
+          attempts={attempts} loadingAttemptId={loadingAttemptId} onLoadAttempt={attempt => void loadScene(attempt.id, attempt.studyDate)}
+        /></DockPaneSurface>
       </div>
+      <DesignDockWorkspace />
 
       {showLog && (
         <div

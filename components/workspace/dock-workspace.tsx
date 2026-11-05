@@ -23,15 +23,23 @@ function Pane({ api, params }: IDockviewPanelProps<{ id: string }>) {
   return <section ref={host} data-workspace-pane={params.id} data-practice-pane={dock.config.namespace === 'practice' ? params.id : undefined} data-notes-pane={dock.config.namespace === 'notes' ? params.id : undefined} aria-label={dock.config.paneTitles[params.id] || terminalPaneTitle(params.id)} className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-panel">{params.id === 'browser' && <BrowserPane />}{terminalPaneKind(params.id) && <TerminalPane id={params.id} />}</section>;
 }
 function Tab(props: IDockviewPanelHeaderProps) { const dock = useWorkspaceDock(); return <FocusablePaneTab {...props} onClose={() => { void dock.close(props.api.id); }} />; }
-const components = { practice: Pane, notes: Pane };
+const components = { practice: Pane, notes: Pane, design: Pane };
 const Empty = () => <div className="flex h-full items-center justify-center p-4 text-sm text-muted">Choose content above and add a pane. Your work is still saved.</div>;
 function defaultLayout(dock: ReturnType<typeof useWorkspaceDock>, compact: boolean) {
   const api = dock.api.current; if (!api) return;
   parkWorkspacePanes(dock.scope); api.clear();
   for (const [index, id] of dock.config.defaults.entries()) api.addPanel({ id, component: dock.config.namespace, title: dock.config.paneTitles[id], params: { id }, renderer: 'always', initialWidth: dock.config.widths?.[id], position: index ? { referencePanel: dock.config.defaults[index - 1], direction: compact ? 'within' : 'right' } : undefined });
+  for (const [id, referencePanel] of Object.entries(dock.config.tabs ?? {})) api.addPanel({ id, component: dock.config.namespace, title: dock.config.paneTitles[id], params: { id }, renderer: 'always', position: { referencePanel, direction: 'within' }, inactive: true });
   // Apply side-pane widths after all groups exist, leaving the remaining room to the editor.
   if (compact) api.getPanel(dock.config.namespace === 'notes' ? 'editor' : dock.config.defaults[0])?.api.setActive();
   if (!compact) for (const id of [...dock.config.defaults].reverse()) { const width = dock.config.widths?.[id]; if (width) api.getPanel(id)?.group.api.setSize({ width: Math.min(width, api.width * .3) }); }
+  if (!compact && dock.config.widths) {
+    const flexible = dock.config.defaults.filter(id => !dock.config.widths?.[id]);
+    if (flexible.length === 1) {
+      const sides = dock.config.defaults.reduce((total, id) => total + Math.min(dock.config.widths?.[id] ?? 0, api.width * .3), 0);
+      api.getPanel(flexible[0])?.group.api.setSize({ width: Math.max(200, api.width - sides) });
+    }
+  }
 }
 export function DockLayoutWorkspace() {
   const dock = useWorkspaceDock(), latest = useRef(dock), desktopBrowser = useDesktopBrowser(), desktopTerminal = useDesktopTerminal();
