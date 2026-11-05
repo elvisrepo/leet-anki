@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { browserPaneOccluded } from '@/lib/browser-pane-occlusion';
 import type { DockviewApi } from 'dockview-react';
 type Bounds = { x: number; y: number; width: number; height: number };
 declare global {
@@ -54,7 +55,7 @@ export function BrowserDockController({ api, scope, onOpen, onClose }: { api: Do
       if (ready) {
         const panel = api.getPanel('browser'), slot = document.querySelector<HTMLElement>('[data-native-browser-slot]');
         let bounds: Bounds | null = null;
-        if (panel?.api.isVisible && slot && !pointer && !document.hidden && !document.querySelector('dialog[open], [role=dialog], [aria-label="Study context"], [data-expanded-drawing=true], [data-workspace-menu][open]') && !slot.closest('[inert], [hidden]') && slot.checkVisibility()) {
+        if (panel?.api.isVisible && slot && !pointer && !document.hidden && !browserPaneOccluded(slot) && !slot.closest('[inert], [hidden]') && slot.checkVisibility()) {
           const rect = slot.getBoundingClientRect();
           const x = Math.max(0, rect.left), y = Math.max(0, rect.top);
           bounds = { x, y, width: Math.max(0, Math.min(innerWidth, rect.right) - x), height: Math.max(0, Math.min(innerHeight, rect.bottom) - y) };

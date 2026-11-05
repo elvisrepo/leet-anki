@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { DifficultyBadge, OutcomeBadge, PremiumBadge, StatusBadge } from '@/components/badges';
+import { AttemptDuration } from '@/components/attempt-duration';
 import { AttemptReplay } from '@/components/attempt-replay';
 import { AttemptCode } from '@/components/attempt-code';
 import { AttemptSketch } from '@/components/attempt-sketch';
@@ -16,7 +17,6 @@ import {
 } from '@/lib/dates';
 import { DESIGN_RUBRIC_MAX, rubricTotal } from '@/lib/design';
 import { getProblemDetail, getSettings } from '@/lib/queries';
-import { formatDurationLabel } from '@/lib/solve-timer';
 
 export const dynamic = 'force-dynamic';
 
@@ -155,19 +155,7 @@ export default async function ProblemPage({
                       {formatDisplay(attempt.studyDate)}
                     </span>
                     <OutcomeBadge outcome={attempt.outcome} />
-                    {(attempt.durationSeconds !== null ||
-                      attempt.recordingDurationSeconds !== null) && (
-                      <span
-                        className="shrink-0 text-xs text-muted tabular-nums"
-                        title={
-                          attempt.durationSeconds !== null ? 'Time spent' : 'Recording length'
-                        }
-                      >
-                        {formatDurationLabel(
-                          attempt.durationSeconds ?? attempt.recordingDurationSeconds ?? 0,
-                        )}
-                      </span>
-                    )}
+                    <AttemptDuration key={`${attempt.id}:${attempt.durationSeconds ?? 'none'}`} attemptId={attempt.id} problemId={detail.id} durationSeconds={attempt.durationSeconds} recordingSeconds={attempt.recordingDurationSeconds} />
                     {attempt.designReview && (
                       <span className="shrink-0 rounded bg-accent/10 px-1.5 py-0.5 font-mono text-[10px] text-accent">
                         {rubricTotal(attempt.designReview.rubric)}/{DESIGN_RUBRIC_MAX}

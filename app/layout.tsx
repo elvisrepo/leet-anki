@@ -26,7 +26,7 @@ const geistMono = localFont({
 
 export const metadata: Metadata = {
   title: { default: "LeetAnki", template: "%s · LeetAnki" },
-  description: "NeetCode 150 spaced-repetition tracker",
+  description: "Practice coding and system design, study materials, connect notes, and review what you learn.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

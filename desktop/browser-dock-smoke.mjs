@@ -27,6 +27,22 @@ export async function browserDockSmoke({ win, appView, origin, tabs, active, doc
     assert(appView.getBounds().width === win.getContentSize()[0], 'app should reclaim the old fixed browser column');
     assert(browser.webContents.id === identity && await browser.webContents.executeJavaScript("window.__browserContinuity === 'preserved'"), 'switching workspaces must preserve websites');
     await until(() => controls().webContents.executeJavaScript('!!document.querySelector("#tabs .tab")'), 'browser controls should load');
+    if (route.endsWith('/solve')) {
+      win.setSize(3200, 1200); await until(aligned, 'wide drawing workspace'); await pause(400);
+      await until(() => js(`!!document.querySelector('.excalidraw [data-testid="toolbar-freedraw"]')`), 'drawing tools should load');
+      let sawInlineDialog = false;
+      for (const tool of ['freedraw', 'rectangle', 'ellipse', 'arrow', 'text']) {
+        const point = await js(`(() => { const input = document.querySelector('.excalidraw [data-testid="toolbar-${tool}"]'); const r = input.closest('label').getBoundingClientRect(); return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}; })()`);
+        appView.webContents.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,...point});
+        appView.webContents.sendInputEvent({type:'mouseUp',button:'left',clickCount:1,...point});
+        await pause(300);
+        sawInlineDialog ||= await js(`!!document.querySelector('.excalidraw [role="dialog"]')`);
+        assert(await aligned() && controls().getVisible(), `Excalidraw ${tool} must keep native browser visible`);
+      }
+      assert(sawInlineDialog, `exercise real inline Excalidraw dialog: ${await js(`JSON.stringify({width:document.querySelector('.excalidraw').getBoundingClientRect().width,text:document.querySelector('.excalidraw').innerText.slice(0,1800)})`)}`);
+      win.setSize(1600, 1000); await until(aligned, 'restore width after tool check');
+      assert(await browser.webContents.executeJavaScript("window.__browserContinuity === 'preserved'"), 'drawing tools preserve website state');
+    }
     // Native toolbar keeps the existing tab, address and find controls.
     await controls().webContents.executeJavaScript("window.desktop.command({type:'find-open'})");
     await until(() => controls().getBounds().height === 158, 'find toolbar should resize inside the pane');
@@ -78,6 +94,17 @@ export async function browserDockSmoke({ win, appView, origin, tabs, active, doc
     // Remote website gets no docking bridge, even at the same loopback origin.
     assert(await browser.webContents.executeJavaScript("typeof window.workspaceBrowser === 'undefined'"), 'remote browser must have no workspace IPC bridge');
   }
+  // Edit the saved attempt through the actual server action, then reload.
+  await appView.webContents.loadURL(`${origin}/problems/${fixture.slug}`);
+  const duration = `[data-attempt-duration="${fixture.attemptId}"]`;
+  await until(() => js(`!!document.querySelector('${duration}')`), 'attempt duration loads');
+  await js(`document.querySelector('${duration}').click()`);
+  await until(() => js(`!!document.querySelector('[aria-label="Attempt minutes"]')`), 'time editor opens');
+  await js(`(() => { const set = (label, value) => { const node = document.querySelector('[aria-label="'+label+'"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(node,value); node.dispatchEvent(new Event('input',{bubbles:true})); }; set('Attempt minutes','38'); set('Attempt seconds','11'); })()`);
+  await click('Save time');
+  await until(() => js(`document.querySelector('${duration}')?.textContent.includes('38m 11s')`), 'time edit saves');
+  appView.webContents.reload();
+  await until(() => js(`document.querySelector('${duration}')?.textContent.includes('38m 11s')`), 'time edit persists after reload');
   await pause(200);
   await writeFile('/tmp/leetanki-browser-docking.png', (await appView.webContents.capturePage()).toPNG());
   await writeFile('/tmp/leetanki-browser-docking-controls.png', (await controls().webContents.capturePage()).toPNG());

@@ -16,6 +16,7 @@ const PRIMARY = [
   { href: '/cards', label: 'Cards', icon: 'list' },
 ] as const;
 const SECONDARY = [
+  { href: '/docs', label: 'Docs', icon: 'docs', description: 'Guides, workflows, and troubleshooting' },
   { href: '/journal', label: 'Journal', icon: 'journal', description: 'Daily entries and reflections' },
   { href: '/analytics', label: 'Analytics', icon: 'chart', description: 'Progress and study patterns' },
   { href: '/settings', label: 'Settings', icon: 'sliders', description: 'Preferences, AI, and backups' },
@@ -24,6 +25,7 @@ const SECONDARY = [
 type IconName = (typeof PRIMARY)[number]['icon'] | (typeof SECONDARY)[number]['icon'] | 'more';
 
 const ICON_PATHS: Record<IconName, React.ReactNode> = {
+  docs: <><path d="M12 5c-3-2-6-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Zm0 0v15" /></>,
   grid: (
     <>
       <rect x="3" y="3" width="7" height="7" rx="1.5" />

@@ -13,7 +13,7 @@ export function appLocation(value, origin = 'http://localhost:3000') {
     const url = new URL(value, origin);
     if (url.origin !== origin || url.username || url.password) return null;
     // Only app pages: never restore an API, authentication action or remote URL.
-    if (!/^\/(?:$|(?:notes|study|journal|cards|problems|review|analytics|settings|system-design|behavioral)(?:\/|$))/.test(url.pathname)) return null;
+    if (!/^\/(?:$|(?:docs|notes|study|journal|cards|problems|review|analytics|settings|system-design|behavioral)(?:\/|$))/.test(url.pathname)) return null;
     return `${url.pathname}${url.search}${url.hash}`;
   } catch { return null; }
 }
