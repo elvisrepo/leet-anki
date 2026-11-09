@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { SEARCH_KIND_LABELS, searchLocation, type GlobalSearchKind, type GlobalSearchResult } from '@/lib/global-search';
 import { cn } from '@/lib/cn';
+import { STUDY_REFERENCE_EVENT } from '@/lib/study-reference';
+import { lockBodyScroll } from '@/lib/body-scroll-lock';
 function Match({ value, query }: { value: string; query: string }) {
   const index = query ? value.toLocaleLowerCase().indexOf(query.toLocaleLowerCase()) : -1;
   return index < 0 ? <>{value}</> : <>{value.slice(0, index)}<mark className="rounded-sm bg-accent/20 text-slate-100">{value.slice(index, index + query.length)}</mark>{value.slice(index + query.length)}</>;
@@ -37,11 +39,11 @@ export function GlobalSearch() {
   useEffect(() => { dialog.current?.close(); }, [pathname]);
   useEffect(() => {
     if (!open) return;
-    const overflow = document.body.style.overflow; document.body.style.overflow = 'hidden';
+    const unlock = lockBodyScroll();
     const changed = () => setAttempt((before) => before + 1);
     window.addEventListener('knowledge-changed', changed);
     window.addEventListener('leetanki:recall', changed); window.addEventListener('leetanki:mistakes', changed);
-    return () => { document.body.style.overflow = overflow; for (const name of ['knowledge-changed', 'leetanki:recall', 'leetanki:mistakes']) window.removeEventListener(name, changed); };
+    return () => { unlock(); for (const name of ['knowledge-changed', 'leetanki:recall', 'leetanki:mistakes']) window.removeEventListener(name, changed); };
   }, [open]);
   useEffect(() => {
     if (!open) return;
@@ -57,7 +59,14 @@ export function GlobalSearch() {
     return () => { clearTimeout(timer); controller.abort(); };
   }, [open, text, kind, scope, attempt]);
   useEffect(() => { if (open) document.getElementById(`global-search-result-${active}`)?.scrollIntoView({ block: 'nearest' }); }, [active, result, open]);
-  const choose = (item?: GlobalSearchResult) => { if (!item) return; close(); const target = new URL(item.href, location.origin); const same = target.href === location.href; router.push(item.href); if (same) setTimeout(() => window.dispatchEvent(new Event('global-search-navigate')), 0); };
+  const choose = (item?: GlobalSearchResult) => {
+    if (!item) return;
+    const preview = item.kind === 'study' && !window.dispatchEvent(new CustomEvent(STUDY_REFERENCE_EVENT, { cancelable: true, detail: { ...item, query: text } }));
+    close();
+    if (preview) return;
+    const target = new URL(item.href, location.origin); const same = target.href === location.href;
+    router.push(item.href); if (same) setTimeout(() => window.dispatchEvent(new Event('global-search-navigate')), 0);
+  };
   if (pathname === '/login') return null;
   return <>
     <button type="button" aria-label="Search everything" aria-keyshortcuts="Control+k Meta+k" aria-haspopup="dialog" aria-controls="global-search" aria-expanded={open} onClick={(event) => { event.currentTarget.focus(); show(); }} className="ml-auto flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-lg border border-panel-border px-2.5 text-xs text-muted hover:border-accent/50 hover:text-white md:ml-2">
@@ -85,7 +94,7 @@ export function GlobalSearch() {
           </button>)}</div>
           {!loading && !result.error && !items.length && <p className="px-3 py-6 text-center text-sm text-muted">{text ? 'No results. Try another title, phrase, tag, or type.' : 'Your saved notes, cards, study, and practice work will appear here.'}</p>}
         </div>
-        <p className="shrink-0 border-t border-panel-border px-4 py-2 text-[10px] text-muted">↑ ↓ Navigate · Enter Open · Esc Close · Items in Trash are excluded</p>
+        <p className="shrink-0 border-t border-panel-border px-4 py-2 text-[10px] text-muted">↑ ↓ Navigate · Enter {pathname.endsWith('/solve') && items[active]?.kind === 'study' ? 'Preview notes' : 'Open'} · Esc Close · Items in Trash are excluded</p>
       </div>
     </dialog>
   </>;

@@ -49,7 +49,11 @@ export function DockLayoutWorkspace() {
   const key = `${dock.config.namespace}-dock-layout:${dock.config.ownerId}`, namedKey = `${dock.config.namespace}-dock-presets:${dock.config.ownerId}`;
   useEffect(() => { latest.current = dock; }, [dock]);
   const persistence = useDockPersistence({ key, read: dock.config.read, serialize: dock.config.serialize, park: () => parkWorkspacePanes(dock.scope), beforeChange: dock.guard, defaults: (_api, compact) => defaultLayout(dock, compact), onError: setMessage });
-  useEffect(() => () => { latest.current.setApi(null); }, []);
+  useEffect(() => {
+    // Restore the live API after React replays mount effects in development.
+    if (focusApi) latest.current.setApi(focusApi);
+    return () => { latest.current.setApi(null); };
+  }, [focusApi]);
   const onReady = ({ api }: DockviewReadyEvent) => {
     dock.setApi(api); setFocusApi(api); persistence.initialize(api);
     try { const presets = JSON.parse(localStorage.getItem(namedKey) || '{}'); if (presets && typeof presets === 'object' && !Array.isArray(presets)) setNames(Object.keys(presets)); } catch {}

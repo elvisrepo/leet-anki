@@ -10,3 +10,7 @@ it('restores only known panes for the matching problem', () => {
   expect(readPracticeLayout({ ...valid, layout: { ...valid.layout, panels: { notes: valid.layout.panels.code } } }, 7)).toBeNull();
   expect(readPracticeLayout({ ...valid, layout: { ...valid.layout, popoutGroups: [{}] } }, 7)).toBeNull();
 });
+it('restores a study reference pane alongside the existing practice panes', () => {
+  const saved = { ...valid, layout: { ...valid.layout, panels: { ...valid.layout.panels, reference: { id: 'reference', contentComponent: 'practice', params: { id: 'reference' } } } } };
+  expect(readPracticeLayout(saved, 7)).toEqual(saved);
+});

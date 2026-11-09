@@ -33,6 +33,14 @@ graph nodes or connections.
 
 ## Opening results
 
+- While solving a problem, Study notes results open a large read-only overlay.
+  The selected block and matching text are highlighted and scrolled into view.
+  Escape closes the preview and returns focus to the solving workspace without
+  navigating or remounting its code editor or drawing. Open in pane pins the
+  notebook as a Study reference pane (as a tab on narrow screens); Go to topic
+  explicitly navigates to Study. The pinned document identity is saved per
+  problem on this device and restored with the layout. Other search result types
+  and Study notes opened outside Solve retain their normal navigation.
 - Text and code inside a document open its matching block, scrolling and focusing
   it after the editor mounts. Solution and Study notes panes open as needed.
 - Working code opens the existing Solve code pane, including when it was hidden.
@@ -44,6 +52,14 @@ graph nodes or connections.
 
 Navigation does not edit blocks, grade cards, resolve mistakes, run code, or start
 a recording or timer. Reopening the same result can focus it again.
+
+The preview requests one notebook on demand from
+`/api/knowledge/study-reference?id=study:<unit-id>`. This read-only endpoint
+returns the existing block types and referenced problem cards, uses the app's
+access control, excludes deleted notebooks/materials/topics, and sends
+`Cache-Control: no-store`. Reading a preview does not change Study progress.
+The preview uses the existing notebook renderer; it does not expose a second
+editable copy of the notes. Load failures offer a retry without leaving Solve.
 
 ## Scope and verification
 
