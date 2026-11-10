@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { AttemptDelete } from '@/components/attempt-delete';
 import { DifficultyBadge, OutcomeBadge, PremiumBadge, StatusBadge } from '@/components/badges';
 import { AttemptDuration } from '@/components/attempt-duration';
 import { AttemptReplay } from '@/components/attempt-replay';
@@ -178,6 +179,7 @@ export default async function ProblemPage({
                       {attempt.hasCode && <AttemptCode attemptId={attempt.id} />}
                       {attempt.hasScene && <AttemptSketch attemptId={attempt.id} />}
                       {attempt.hasCode && !isDesign && <AttemptInsights attemptId={attempt.id} />}
+                      <AttemptDelete attemptId={attempt.id} problemId={detail.id} />
                     </div>
                   </li>
                 ))}

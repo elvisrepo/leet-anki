@@ -7,6 +7,7 @@ import {
   attemptRecordings,
   attempts,
   progress,
+  problems,
   settings,
   type Outcome,
   type Status,
@@ -134,6 +135,7 @@ export async function logAttempt(input: {
         : await snapshotBoardForAttempt(input.problemId);
 
     const result = await db.transaction(async (tx) => {
+      await tx.select({ id: problems.id }).from(problems).where(eq(problems.id, input.problemId)).for('update');
       const [existing] = await tx
         .select()
         .from(progress)
