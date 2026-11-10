@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { webUrl, addressUrl, localAppUrl, workspaceLayout, networkFailure, DEFAULT_BROWSER_URL, canCaptureDisplay } from '../desktop/policy.mjs';
+import { webUrl, addressUrl, localAppUrl, workspaceLayout, networkFailure, DEFAULT_BROWSER_URL, canCaptureDisplay, workspacePresentationPath } from '../desktop/policy.mjs';
 
 describe('desktop browser boundaries', () => {
+  it('limits workspace presentation to study and coding workspaces', () => {
+    for (const pathname of ['/study/topic-1', '/problems/combinations/solve']) expect(workspacePresentationPath(pathname)).toBe(true);
+    for (const pathname of ['/study', '/problems/combinations', '/problems/combinations/solve/other', '/notes', '/settings']) expect(workspacePresentationPath(pathname)).toBe(false);
+  });
   it('accepts web addresses and rejects executable schemes or embedded credentials', () => {
     expect(DEFAULT_BROWSER_URL).toBe('https://www.google.com/');
     expect(addressUrl('google')).toBe('https://www.google.com/search?q=google');

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import base from '../seed/problems.json';
 
-it.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('adds Ransom Note to Arrays & Hashing and preserves it across list reseeds without changing progress', async () => {
+it.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('adds custom problems and preserves them across list reseeds without changing progress', async () => {
   const { db, closeDb } = await import('../lib/db/client');
   const { topics, problems, progress, problemLists, problemListMemberships, problemDescriptions } = await import('../lib/db/schema');
   const { seedProblemLists } = await import('../lib/db/seed-problem-lists');
@@ -18,11 +18,15 @@ it.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('adds Ransom Note to Arrays & Hash
     expect(await seedCustomProblems(db)).toEqual(first);
     await seedProblemLists(db);
     const [list] = await db.select().from(problemLists).where(eq(problemLists.slug, 'neetcode-150'));
-    expect(await db.select().from(problemListMemberships).where(eq(problemListMemberships.listId, list.id))).toHaveLength(151);
+    expect(await db.select().from(problemListMemberships).where(eq(problemListMemberships.listId, list.id))).toHaveLength(152);
     const [added] = await db.select().from(problems).where(eq(problems.slug, 'ransom-note'));
     expect(added).toMatchObject({ difficulty: 'easy', topicId: bySlug.get('arrays-hashing'), orderInTopic: 10 });
     expect(await db.select().from(problemListMemberships).where(and(eq(problemListMemberships.problemId, added.id), eq(problemListMemberships.listId, list.id)))).toHaveLength(1);
     expect((await db.select().from(problemDescriptions).where(eq(problemDescriptions.problemId, added.id)))[0].python3).toContain('def canConstruct(');
+    const [combinations] = await db.select().from(problems).where(eq(problems.slug, 'combinations'));
+    expect(combinations).toMatchObject({ difficulty: 'medium', topicId: bySlug.get('backtracking'), orderInTopic: 11 });
+    expect(await db.select().from(problemListMemberships).where(and(eq(problemListMemberships.problemId, combinations.id), eq(problemListMemberships.listId, list.id)))).toHaveLength(1);
+    expect((await db.select().from(problemDescriptions).where(eq(problemDescriptions.problemId, combinations.id)))[0].python3).toContain('def combine(');
     expect(await db.select().from(progress)).toEqual(before);
   } finally { await closeDb(); }
 });

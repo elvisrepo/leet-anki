@@ -600,6 +600,11 @@ details[data-notebook-section][open] > summary { margin-bottom: .6rem; }
 html[data-workspace-only='true'] [data-app-nav],
 html[data-workspace-only='true'] [data-study-workspace-header] { display:none !important; }
 html[data-workspace-only='true'] [data-app-main] { padding:0 !important; }
+html[data-workspace-only='true'][data-workspace-kind='practice'] [data-focus-control],
+html[data-workspace-only='true'][data-workspace-kind='practice'] [data-workspace-hint],
+html[data-workspace-only='true'][data-workspace-kind='practice'][data-workspace-source-controls='hide'] [data-practice-session-controls] { display:none !important; }
+html[data-workspace-only='true'] [data-practice-workspace] { position:fixed; inset:0; height:100dvh; min-height:0; gap:0; overflow:hidden; }
+html[data-workspace-only='true'] [data-practice-workspace] [data-workspace-toolbar] { padding-right:125px; }
 html[data-workspace-only='true'] [data-testid='study-workspace'] { height:calc(100dvh - var(--focus-bar-height, 0px)); min-height:0; margin:0; padding-bottom:0; }
 html[data-workspace-only='true'][data-workspace-source-controls='hide'] [data-source-controls],
 html[data-workspace-only='true'][data-workspace-source-controls='hide'] [data-source-peek-button],

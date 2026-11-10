@@ -2,7 +2,7 @@ import { app, BrowserWindow, WebContentsView, session, ipcMain, shell, dialog, d
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { access, readFile, writeFile } from 'node:fs/promises';
-import { addressUrl, localAppUrl, webUrl, workspaceLayout, MAX_TABS, DEFAULT_BROWSER_URL, networkFailure, canCaptureDisplay } from './policy.mjs';
+import { addressUrl, localAppUrl, webUrl, workspaceLayout, MAX_TABS, DEFAULT_BROWSER_URL, networkFailure, canCaptureDisplay, workspacePresentationPath } from './policy.mjs';
 import { appLocation, fitWindow, orderedBrowserTabs } from './workspace-state.mjs';
 import { workspaceStore } from './workspace-store.mjs';
 import { desktopUpdates } from './updates.mjs';
@@ -178,7 +178,7 @@ function presentationState() { return { workspaceOnly, fullscreen: !!win?.isFull
 function publishPresentation() { if (appView && !appView.webContents.isDestroyed()) appView.webContents.send('workspace:presentation-changed', presentationState()); }
 ipcMain.handle('workspace:presentation', (event, action, value) => {
   const contents = appView?.webContents;
-  if (!contents || contents.isDestroyed() || event.sender !== contents || event.senderFrame !== contents.mainFrame || !isApp(event.senderFrame.url) || !/^\/study\/[^/]+$/.test(new URL(event.senderFrame.url).pathname)) throw new Error('Untrusted workspace request.');
+  if (!contents || contents.isDestroyed() || event.sender !== contents || event.senderFrame !== contents.mainFrame || !isApp(event.senderFrame.url) || !workspacePresentationPath(new URL(event.senderFrame.url).pathname)) throw new Error('Untrusted workspace request.');
   if (action === 'workspace' && typeof value === 'boolean') { workspaceOnly = value; layout(); }
   else if (action === 'fullscreen') win.setFullScreen(!win.isFullScreen());
   else if (action !== 'state') throw new Error('Invalid workspace request.');
@@ -576,7 +576,7 @@ async function createWindow() {
   appView.webContents.on('did-finish-load', () => publish());
   const rememberAppPage = () => {
     const current = appLocation(appView.webContents.getURL(), appOrigin);
-    if (!current || !/^\/study\/[^/?]+(?:\?|$)/.test(current)) { workspaceOnly = false; layout(); publishPresentation(); }
+    if (!current || !workspacePresentationPath(new URL(current, appOrigin).pathname)) { workspaceOnly = false; layout(); publishPresentation(); }
     if (current) { appPath = current; remember(); }
   };
   appView.webContents.on('did-navigate', rememberAppPage);

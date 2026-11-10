@@ -4,6 +4,10 @@ export const MAX_TABS = 32;
 export const DEFAULT_BROWSER_URL = 'https://www.google.com/';
 export const DIVIDER_WIDTH = 10;
 
+export function workspacePresentationPath(pathname) {
+  return typeof pathname === 'string' && /^(?:\/study\/[^/]+|\/problems\/[^/]+\/solve)$/.test(pathname);
+}
+
 export function webUrl(value) {
   if (typeof value !== 'string' || value.length > 8192) return null;
   try {

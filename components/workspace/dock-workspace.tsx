@@ -74,7 +74,7 @@ export function DockLayoutWorkspace() {
     catch { setMessage('Could not save the layout. Device storage may be full.'); }
   };
   return <div data-workspace-docking={dock.config.namespace} data-practice-docking={dock.config.namespace === 'practice' ? '' : undefined} data-notes-docking={dock.config.namespace === 'notes' ? '' : undefined} className={s.workspace}>
-    <div className={s.toolbar}>
+    <div data-workspace-toolbar className={s.toolbar}>
       <select aria-label="Pane content" value={choice} onChange={event => setChoice(event.target.value)}>{Object.entries(dock.config.paneTitles).filter(([id]) => id !== 'browser' || desktopBrowser).map(([id, title]) => <option key={id} value={id}>{title}</option>)}{desktopTerminal && <><option value="new:terminal">New terminal</option><option value="new:herdr">Herdr session</option></>}</select>
       <select aria-label="New pane placement" value={direction ?? (persistence.compact ? 'within' : 'right')} onChange={event => setDirection(event.target.value as typeof direction)}><option value="right">Split right</option><option value="below">Split below</option><option value="within">As a tab</option></select>
       <button onClick={() => dock.open(choice, direction ?? (persistence.compact ? 'within' : 'right'))}>＋ Add pane</button><PaneFocusControls api={focusApi} /><TerminalSessions onOpen={id => dock.open(id, persistence.compact ? 'within' : 'right')} /><span className={s.spacer} />
@@ -86,6 +86,6 @@ export function DockLayoutWorkspace() {
     {(message || dock.error) && <p role="status" className="px-3 py-1 text-xs text-amber-200">{dock.error || message}</p>}
     <BrowserDockController api={focusApi} scope={dock.scope} onOpen={() => dock.open('browser', persistence.compact ? 'within' : 'right')} onClose={() => { void dock.close('browser'); }} />
     <div className={s.canvas}><DockviewReact components={components} defaultTabComponent={Tab} onReady={onReady} theme={themeDark} dndStrategy="pointer" disableFloatingGroups defaultRenderer="always" watermarkComponent={Empty} getTabContextMenuItems={() => []} /></div>
-    <p className={s.hint}>Drag tabs to split or stack panes. Double-click a tab to maximize or restore. Closing a pane keeps its content. Layouts are saved on this device.</p>
+    <p data-workspace-hint className={s.hint}>Drag tabs to split or stack panes. Double-click a tab to maximize or restore. Closing a pane keeps its content. Layouts are saved on this device.</p>
   </div>;
 }

@@ -22,6 +22,7 @@ import { formatDisplay } from '@/lib/dates';
 import { cheatsheetsForTag, relatedCheatsheets, type CheatsheetTarget } from '@/lib/interview-cheatsheets';
 import type { CheatsheetSelection } from '@/components/interview-cheatsheets';
 import type { Difficulty } from '@/lib/db/schema';
+import { WorkspacePresentationProvider, WorkspacePresentationMenu, useWorkspacePresentation } from './study/workspace-presentation';
 
 const LEFT_TEXT_SIZE_KEY = 'leetanki:solve-left-text-size';
 const MIN_LEFT_TEXT_SIZE = 80;
@@ -56,7 +57,7 @@ const PracticeDockWorkspace = dynamic(() => import('./practice/dock-workspace').
 const PROBLEM_TABS = ['description', 'solution', 'framework', 'techniques', 'cheatsheets'] as const;
 
 export function SolveWorkspace(props: Parameters<typeof SolveWorkspaceInner>[0]) {
-  return <PracticeDockProvider key={props.problemId} problemId={props.problemId}><SolveWorkspaceInner {...props} /></PracticeDockProvider>;
+  return <WorkspacePresentationProvider key={props.problemId} topicId={String(props.problemId)} namespace="practice"><PracticeDockProvider problemId={props.problemId}><SolveWorkspaceInner {...props} /></PracticeDockProvider></WorkspacePresentationProvider>;
 }
 function SolveWorkspaceInner({
   initialTab = 'description',
@@ -94,6 +95,7 @@ function SolveWorkspaceInner({
   attempts: AttemptSnapshotSummary[];
 }) {
   const dock = usePracticeDock();
+  const presentation = useWorkspacePresentation();
   const notesRef = useRef<NotesFormHandle | null>(null), solutionRef = useRef<ProblemSolutionHandle | null>(null);
   const [desc, setDesc] = useState<DescriptionState>(() =>
     initialDescription
@@ -176,8 +178,10 @@ function SolveWorkspaceInner({
   };
 
   return (
-    <div className="flex h-[calc(100dvh-11.5rem-var(--focus-bar-height,0px))] min-h-[480px] flex-col gap-3 md:h-[calc(100dvh-7.5rem-var(--focus-bar-height,0px))]">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+    <div data-practice-workspace className="flex h-[calc(100dvh-11.5rem-var(--focus-bar-height,0px))] min-h-[480px] flex-col gap-3 md:h-[calc(100dvh-7.5rem-var(--focus-bar-height,0px))]">
+      <WorkspacePresentationMenu />
+      <div data-practice-session-controls className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <button type="button" onClick={() => presentation?.setActive(true)} className="cursor-pointer rounded-lg border border-panel-border px-2.5 py-1.5 text-xs text-muted hover:text-white">Workspace only</button>
         <Link
           href={`/problems/${slug}`}
           className="rounded-lg border border-panel-border px-2.5 py-1.5 text-xs text-muted transition-colors hover:border-slate-500 hover:text-slate-200"
@@ -231,7 +235,7 @@ function SolveWorkspaceInner({
       </div>
 
       {showLog && (
-        <div className="rounded-xl border border-panel-border bg-panel p-4">
+        <div data-practice-session-controls className="rounded-xl border border-panel-border bg-panel p-4">
           <RatePanel
             problemId={problemId}
             getScene={() => latestSceneRef.current ?? undefined}
