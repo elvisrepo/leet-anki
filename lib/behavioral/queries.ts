@@ -2,13 +2,13 @@ import { and, asc, desc, eq, isNull } from 'drizzle-orm';
 import { db } from '../db/client';
 import { behavioralAttempts, behavioralQuestions, behavioralStories, behavioralStoryQuestions, knowledgeNotes } from '../db/schema';
 import { getKnowledgeNote } from '../knowledge-queries';
-import { QUESTIONS, type BehavioralQuestion, type BehavioralLevel, type SelfReview, type StorySnapshot, type FocusId } from './catalog';
+import { QUESTIONS, LEGACY_QUESTIONS, type BehavioralQuestion, type BehavioralLevel, type SelfReview, type StorySnapshot, type FocusId } from './catalog';
 
-export async function listBehavioralQuestions(): Promise<BehavioralQuestion[]> {
+export async function listBehavioralQuestions(includeLegacy = false): Promise<BehavioralQuestion[]> {
   const custom = await db.select().from(behavioralQuestions).orderBy(asc(behavioralQuestions.title));
-  return [...QUESTIONS, ...custom.map((row) => ({ ...row, focus: row.focus as FocusId[], kind: row.kind as BehavioralQuestion['kind'], sourceUrl: null, custom: true }))];
+  return [...QUESTIONS, ...(includeLegacy ? LEGACY_QUESTIONS : []), ...custom.map((row) => ({ ...row, focus: row.focus as FocusId[], kind: row.kind as BehavioralQuestion['kind'], sourceUrl: null, custom: true }))];
 }
-export async function getBehavioralQuestion(id: string) { return (await listBehavioralQuestions()).find((q) => q.id === id) ?? null; }
+export async function getBehavioralQuestion(id: string) { return (await listBehavioralQuestions(true)).find((q) => q.id === id) ?? null; }
 export async function listBehavioralStories() {
   const rows = await db.select({ id: knowledgeNotes.id, title: knowledgeNotes.title, tags: knowledgeNotes.tags, updatedAt: knowledgeNotes.updatedAt, level: behavioralStories.level, ready: behavioralStories.ready }).from(behavioralStories).innerJoin(knowledgeNotes, eq(knowledgeNotes.id, behavioralStories.noteId)).where(isNull(knowledgeNotes.deletedAt)).orderBy(desc(knowledgeNotes.updatedAt));
   const links = await db.select().from(behavioralStoryQuestions);

@@ -20,8 +20,8 @@ export const FOCUS = [
 export type FocusId = typeof FOCUS[number]['id'];
 export type BehavioralQuestion = { id: string; title: string; focus: FocusId[]; kind: 'experience' | 'introduction' | 'motivation'; company: string; sourceUrl: string | null; custom?: boolean };
 const question = (id: string, title: string, focus: FocusId[], kind: BehavioralQuestion['kind'] = 'experience'): BehavioralQuestion => ({ id, title, focus, kind, company: '', sourceUrl: BEHAVIORAL_SOURCES.questions });
-/** Original practice prompts inspired by the handbook's themes, not a scraped question bank. */
-export const QUESTIONS: BehavioralQuestion[] = [
+/** Previous prompts retained so saved links and backups remain usable. */
+const PREVIOUS_QUESTIONS: BehavioralQuestion[] = [
   question('introduction', 'Introduce yourself through the experiences most relevant to your next role.', ['communication', 'motivation'], 'introduction'),
   question('why-company', 'What connects this company’s work to what you want to do next?', ['motivation'], 'motivation'),
   question('next-role', 'What are you looking for in your next role, and why now?', ['motivation', 'growth'], 'motivation'),
@@ -47,6 +47,39 @@ export const QUESTIONS: BehavioralQuestion[] = [
   question('customer-impact', 'Describe a decision you changed after learning more about the people using your work.', ['empathy', 'initiative']),
   question('growth-plan', 'Which capability are you developing, and what evidence shows your progress?', ['growth', 'motivation'], 'motivation'),
 ];
+/** User-selected common behavioral questions, in the requested order and wording. */
+export const QUESTIONS: BehavioralQuestion[] = [
+  question('why-company', 'Why do you want to work for X company?', ['motivation'], 'motivation'),
+  question('leaving-company', 'Why do you want to leave your current/last company?', ['motivation', 'growth'], 'motivation'),
+  question('next-role', 'What are you looking for in your next role?', ['motivation', 'growth'], 'motivation'),
+  question('peer-disagreement', 'Tell me about a time when you had a conflict with a co-worker.', ['conflict', 'empathy']),
+  question('influence', 'Tell me about a time in which you had a conflict and needed to influence somebody else.', ['conflict', 'empathy', 'communication']),
+  question('current-project', 'What project are you currently working on?', ['communication', 'initiative'], 'introduction'),
+  question('difficult-project', 'What is the most challenging aspect of your current project?', ['perseverance', 'ambiguity']),
+  question('difficult-bug', 'What was the most difficult bug that you fixed in the past 6 months?', ['perseverance', 'growth']),
+  question('blocker', 'How do you tackle challenges? Name a difficult challenge you faced while working on a project, how you overcame it, and what you learned.', ['perseverance', 'ambiguity', 'growth']),
+  question('excitement', 'What are you excited about?', ['motivation'], 'motivation'),
+  question('frustration', 'What frustrates you?', ['empathy', 'growth'], 'motivation'),
+  question('first-day', 'Imagine it is your first day here at the company. What do you want to work on? What features would you improve on?', ['initiative', 'motivation', 'ambiguity'], 'motivation'),
+  question('relevant-projects', "What are the most interesting projects you have worked on and how might they be relevant to this company's environment?", ['motivation', 'communication']),
+  question('manager-disagreement', 'Tell me about a time you had a disagreement with your manager.', ['conflict', 'communication']),
+  question('proud-project', 'Talk about a project you are most passionate about, or one where you did your best work.', ['motivation', 'initiative']),
+  question('best-day', 'What does your best day of work look like?', ['motivation'], 'motivation'),
+  question('own-initiative', 'What is something that you had to push for in your previous projects?', ['initiative', 'communication']),
+  question('feedback', 'What is the most constructive feedback you have received in your career?', ['growth', 'empathy']),
+  question('long-effort', 'What is something you had to persevere at for multiple months?', ['perseverance', 'motivation']),
+  question('deadline', 'Tell me about a time you met a tight deadline.', ['perseverance', 'communication']),
+  question('annual-review', 'If this were your first annual review with our company, what would I be telling you right now?', ['motivation', 'growth'], 'motivation'),
+  question('time-management', "Time management has become a necessary factor in productivity. Give an example of a time-management skill you've learned and applied at work.", ['initiative', 'growth']),
+  question('work-associate', "Tell me about a problem you've had getting along with a work associate.", ['conflict', 'empathy']),
+  question('work-criticism', 'What aspects of your work are most often criticized?', ['growth', 'empathy']),
+  question('handling-criticism', 'How have you handled criticism of your work?', ['growth', 'communication']),
+  question('strengths', 'What strengths do you think are most important for your job position?', ['motivation', 'communication'], 'motivation'),
+  question('colleagues-description', 'What words would your colleagues use to describe you?', ['empathy', 'communication'], 'introduction'),
+  question('six-months', 'What would you hope to achieve in the first six months after being hired?', ['initiative', 'motivation'], 'motivation'),
+  question('position-fit', 'Tell me why you will be a good fit for the position.', ['motivation', 'communication'], 'motivation'),
+];
+export const LEGACY_QUESTIONS = PREVIOUS_QUESTIONS.filter(previous => !QUESTIONS.some(current => current.id === previous.id));
 export function storyTemplate(kind: 'star' | 'introduction' | 'motivation'): JournalBlock[] {
   const sections = kind === 'star' ? [
     ['Situation', 'Set the context. What was at stake?'], ['Task', 'What were you personally responsible for?'],

@@ -1,5 +1,5 @@
 import { notebookAssetIds } from '../notebook-assets';
-import { LEVELS, QUESTIONS, validFocus, validReview, MAX_BEHAVIORAL_SECONDS, MAX_BEHAVIORAL_AUDIO_BYTES, type SelfReview, type StorySnapshot } from './catalog';
+import { LEVELS, QUESTIONS, LEGACY_QUESTIONS, validFocus, validReview, MAX_BEHAVIORAL_SECONDS, MAX_BEHAVIORAL_AUDIO_BYTES, type SelfReview, type StorySnapshot } from './catalog';
 import { validateBlocks } from '../journal';
 import { isSupportedAudioMime } from '../recording';
 export interface BehavioralBackup {
@@ -14,7 +14,7 @@ const id = (x: unknown): x is string => text(x, 80) && /^[A-Za-z0-9_-]+$/.test(x
 export function validateBehavioralBackup(value: unknown, notes: unknown, assets: unknown): string[] {
   if (!object(value) || !Array.isArray(value.stories) || !Array.isArray(value.questions) || !Array.isArray(value.links) || !Array.isArray(value.attempts)) return ['behavioral must contain stories, questions, links, and attempts arrays'];
   if (value.stories.length > 10000 || value.questions.length > 10000 || value.links.length > 50000 || value.attempts.length > 10000) return ['behavioral exceeds backup item limits'];
-  const errors: string[] = [], noteIds = new Set(Array.isArray(notes) ? notes.filter(object).map((n) => n.id) : []), storyIds = new Set<string>(), questionIds = new Set(QUESTIONS.map((q) => q.id)), attemptIds = new Set<string>(), links = new Set<string>();
+  const errors: string[] = [], noteIds = new Set(Array.isArray(notes) ? notes.filter(object).map((n) => n.id) : []), storyIds = new Set<string>(), questionIds = new Set([...QUESTIONS, ...LEGACY_QUESTIONS].map((q) => q.id)), attemptIds = new Set<string>(), links = new Set<string>();
   for (const row of value.questions) {
     if (!object(row) || !id(row.id) || questionIds.has(row.id) || !text(row.title, 500) || !validFocus(row.focus) || !text(row.company, 120, true) || !['experience','introduction','motivation'].includes(String(row.kind))) { errors.push('behavioral contains an invalid custom question'); continue; }
     questionIds.add(row.id);
