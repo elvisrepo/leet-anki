@@ -69,8 +69,8 @@ export function GlobalSearch() {
   };
   if (pathname === '/login') return null;
   return <>
-    <button type="button" aria-label="Search everything" aria-keyshortcuts="Control+k Meta+k" aria-haspopup="dialog" aria-controls="global-search" aria-expanded={open} onClick={(event) => { event.currentTarget.focus(); show(); }} className="ml-auto flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-lg border border-panel-border px-2.5 text-xs text-muted hover:border-accent/50 hover:text-white md:ml-2">
-      <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4 4" /></svg><span className="md:sr-only lg:not-sr-only">Search</span><kbd className="hidden text-[10px] text-muted lg:inline">Ctrl / ⌘ K</kbd>
+    <button type="button" aria-label="Search everything" aria-keyshortcuts="Control+k Meta+k" aria-haspopup="dialog" aria-controls="global-search" aria-expanded={open} onClick={(event) => { event.currentTarget.focus(); show(); }} className="flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-lg border border-panel-border px-2.5 text-xs text-muted hover:border-accent/50 hover:text-white">
+      <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4 4" /></svg><span className="sr-only xl:not-sr-only">Search</span><kbd className="hidden text-[10px] text-muted xl:inline">Ctrl / ⌘ K</kbd>
     </button>
     <dialog ref={dialog} id="global-search" aria-labelledby="global-search-title" onCancel={(event) => { event.preventDefault(); close(); }} onClose={() => { setOpen(false); if (previousFocus.current?.isConnected) previousFocus.current.focus({ preventScroll: true }); }} onClick={(event) => { if (event.target !== event.currentTarget) return; const r = event.currentTarget.getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) close(); }} onKeyDown={(event) => {
       if (event.key !== 'Tab') return;

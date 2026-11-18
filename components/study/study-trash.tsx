@@ -33,7 +33,7 @@ export function StudyTrash({ trash }: { trash: Awaited<ReturnType<typeof getStud
       } catch { setError('Could not update Study Trash. Refresh and try again.'); }
     });
   };
-  return <main data-testid="study-trash" className="mx-auto max-w-4xl space-y-5">
+  return <main data-testid="study-trash" className="page-centered space-y-5">
     <header className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-xl font-semibold text-white">Study Trash</h1><p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">Materials keep their PDF, chapter notes, highlights, and progress. Items stay here until you delete them permanently. Restore a material to see chapters you had trashed separately.</p></div><Link href="/study" className="rounded-lg border border-panel-border px-3 py-2 text-xs text-accent">← Study</Link></header>
     {error && <p role="alert" className="rounded-lg border border-rose-400/30 p-3 text-sm text-rose-300">{error}</p>}
     {items.length > 0 && <label className="block text-xs text-muted">Search Trash<input aria-label="Search Study Trash" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Material or chapter title…" className="mt-2 w-full rounded-lg border border-panel-border bg-panel px-3 py-2 text-sm text-slate-200 outline-none focus:border-accent" /></label>}

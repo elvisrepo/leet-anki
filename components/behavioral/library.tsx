@@ -24,7 +24,7 @@ export function BehavioralLibrary({ stories, questions, attempts }: { stories: B
   const shownQuestions = questions.filter((q) => `${q.title} ${q.company}`.toLocaleLowerCase().includes(text) && (!focus || q.focus.includes(focus as FocusId)) && (!company || q.company === company));
   const coverage = useMemo(() => new Set(stories.flatMap((story) => [...story.tags, ...story.questionIds.flatMap((id) => questions.find((q) => q.id === id)?.focus ?? [])])), [stories, questions]);
   const notes = documents.filter((doc) => doc.kind === 'note' && !stories.some((story) => doc.id === `note:${story.id}`));
-  return <div className="mx-auto max-w-7xl space-y-6">
+  return <div className="space-y-6">
     <PracticeNav active="behavioral" />
     <header className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-medium uppercase tracking-[0.18em] text-accent">Behavioral practice</p><h1 className="mt-2 text-3xl font-semibold tracking-tight text-white">Your experience. Told clearly.</h1><p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">Build a few strong stories, connect them to questions, and practice telling them in your own voice.</p></div><button onClick={() => { setCreating(!creating); setAddingQuestion(false); }} className="rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-white">+ Story</button></header>
     {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}

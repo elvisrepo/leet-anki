@@ -6,6 +6,7 @@ import { SendToStudy } from '@/components/study/send-to-study';
 import localFont from "next/font/local";
 import { FocusProvider, FocusControl } from '@/components/focus/context';
 import { Nav, TabBar } from "@/components/nav";
+import { AppMain } from '@/components/page-width';
 import "./globals.css";
 import { KnowledgeProvider } from "@/components/knowledge-context";
 
@@ -44,9 +45,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <Suspense fallback={null}><SearchResultFocus /></Suspense>
         <SendToStudy />
         <BrowserSelectionSave />
-        <main data-app-main className="w-full flex-1 px-4 pt-6 pb-24 md:px-6 md:py-8">
-          {children}
-        </main>
+        <AppMain>{children}</AppMain>
         <TabBar />
         </FocusProvider>
         </KnowledgeProvider>

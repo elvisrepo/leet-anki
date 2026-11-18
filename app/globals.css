@@ -12,6 +12,7 @@
   --muted: #8b93a7;
   --accent: #8b7cf7;
   --accent-strong: #6b5bec;
+  --centered-page-width: 1800px;
 }
 
 @theme inline {
@@ -30,6 +31,45 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+.page-centered {
+  @apply mx-auto w-full;
+  max-width: var(--centered-page-width);
+}
+
+[data-app-main] {
+  --app-page-gutter: 1rem;
+}
+
+@media (width >= 48rem) {
+  [data-app-main] { --app-page-gutter: 1.5rem; }
+}
+
+[data-app-main][data-page-width='centered'] {
+  max-width: calc(var(--centered-page-width) + 2 * var(--app-page-gutter));
+  margin-inline: auto;
+}
+
+[data-app-main][data-page-width='centered'] [data-testid='study-workspace'] {
+  margin-inline: 0;
+}
+
+[data-app-main][data-page-width='full'] .page-centered {
+  max-width: none;
+}
+
+html:has([data-app-main][data-page-width='centered']),
+html:has([data-app-main]:not([data-page-width]) .page-centered) {
+  scrollbar-gutter: stable;
+}
+
+.page-header {
+  @apply flex flex-wrap items-start justify-between gap-4;
+}
+
+.page-title {
+  @apply text-2xl font-semibold tracking-tight text-white;
 }
 
 /* Sanitized LeetCode statement rendered in the solve workspace. */
@@ -549,10 +589,11 @@ body:has([data-design-workspace]) > header {
   flex-shrink: 0;
 }
 main:has([data-design-workspace]) {
+  --app-page-gutter: 0.75rem;
   display: flex;
   min-height: 0;
   flex-direction: column;
-  padding: 0.5rem 0.75rem;
+  padding: 0.5rem var(--app-page-gutter);
 }
 @media (width < 48rem) {
   main:has([data-design-workspace]) {
@@ -599,11 +640,12 @@ details[data-notebook-section][open] > summary { margin-bottom: .6rem; }
 
 html[data-workspace-only='true'] [data-app-nav],
 html[data-workspace-only='true'] [data-study-workspace-header] { display:none !important; }
-html[data-workspace-only='true'] [data-app-main] { padding:0 !important; }
+html[data-workspace-only='true'] [data-app-main] { --app-page-gutter:0px; padding:0 !important; }
 html[data-workspace-only='true'][data-workspace-kind='practice'] [data-focus-control],
 html[data-workspace-only='true'][data-workspace-kind='practice'] [data-workspace-hint],
 html[data-workspace-only='true'][data-workspace-kind='practice'][data-workspace-source-controls='hide'] [data-practice-session-controls] { display:none !important; }
 html[data-workspace-only='true'] [data-practice-workspace] { position:fixed; inset:0; height:100dvh; min-height:0; gap:0; overflow:hidden; }
+html[data-workspace-only='true'] [data-page-width='centered'] [data-practice-workspace] { max-width:var(--centered-page-width); margin-inline:auto; }
 html[data-workspace-only='true'] [data-practice-workspace] [data-workspace-toolbar] { padding-right:125px; }
 html[data-workspace-only='true'] [data-testid='study-workspace'] { height:calc(100dvh - var(--focus-bar-height, 0px)); min-height:0; margin:0; padding-bottom:0; }
 html[data-workspace-only='true'][data-workspace-source-controls='hide'] [data-source-controls],

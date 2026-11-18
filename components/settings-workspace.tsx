@@ -16,9 +16,9 @@ export function SettingsWorkspace({ study, insights, backups, desktop }: { study
   const hash = useSyncExternalStore(subscribe, snapshot, () => 'study');
   const current = SECTIONS.find((item) => item.id === hash)?.id || 'study';
   const panels = { study, 'ai-insights': insights, backups, desktop };
-  return <div className="mx-auto max-w-6xl" data-testid="settings-workspace">
-    <header className="mb-7 flex items-start justify-between gap-4">
-      <div><p className="mb-1 text-[11px] font-medium tracking-[0.18em] text-accent uppercase">Your workspace</p><h1 className="text-3xl font-semibold tracking-tight text-white">Settings</h1><p className="mt-2 text-sm text-muted">Set your study rhythm. Keep your work safe.</p></div>
+  return <div className="page-centered space-y-6" data-testid="settings-workspace">
+    <header className="page-header">
+      <h1 className="page-title">Settings</h1>
     </header>
     <div className="grid min-w-0 gap-6 lg:grid-cols-[216px_minmax(0,1fr)] lg:gap-10">
       <aside className="min-w-0">

@@ -56,7 +56,7 @@ export function StudyLibrary({ resources, targets, stats = { summaries: [], dueC
   const resumes = recentStudyTargets(resources, targets).filter(({ material }) => !search || matchingMaterials.some(item => item.id === material.id));
   const opened = new Set(targets.filter(target => target.hasOpened).map(target => target.resourceId));
   const openManager = (scope: 'unfiled' | 'all') => { setManager(scope); if (more.current) more.current.open = false; requestAnimationFrame(() => { materialList.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }); materialList.current?.focus({ preventScroll: true }); }); };
-  return <div className={styles.root} data-study-home>
+  return <div className={`page-centered ${styles.root}`} data-study-home>
     <header className={styles.header}><div><h1 className={styles.title}>Study</h1><p className={styles.subtitle}>One topic at a time: books, videos, documents and notes together.</p></div><div className={styles.actions}>
       <label className={styles.search}><SearchIcon /><input type="search" aria-label="Search study topics and materials" value={query} onChange={event => { setQuery(event.target.value); setManager(null); }} placeholder="Search topics and materials" /></label>
       <button type="button" onClick={() => setEditing('new')} className={`${styles.button} ${styles.primary}`}><span aria-hidden="true">＋</span> New topic</button>

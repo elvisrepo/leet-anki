@@ -25,7 +25,7 @@ export function JournalTrash({ entries }: { entries: Awaited<ReturnType<typeof g
       } catch { setError('Could not update Trash. Your saved entries are unchanged; try again.'); }
     });
   };
-  return <main className="mx-auto max-w-4xl space-y-5" data-testid="journal-trash">
+  return <main className="page-centered space-y-5" data-testid="journal-trash">
     <header className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-xl font-semibold text-white">Journal Trash</h1><p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">Restore journal entries with their date, blocks, images, tags, and pin state. Entries stay here until you delete them permanently.</p></div><Link href="/journal?browse=1" className="rounded-lg border border-panel-border px-3 py-2 text-xs text-accent">← Journal</Link></header>
     {error && <p role="alert" className="rounded-lg border border-rose-400/30 p-3 text-sm text-rose-300">{error}</p>}
     {entries.length > 0 && <label className="block text-xs text-muted">Search Trash<input aria-label="Search Trash" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Title, date, or tag…" className="mt-2 w-full rounded-lg border border-panel-border bg-panel px-3 py-2 text-sm text-slate-200 outline-none focus:border-accent" /></label>}

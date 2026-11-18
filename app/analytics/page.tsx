@@ -63,8 +63,8 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-white">Analytics</h1>
-        <p className="text-sm text-muted">Coding problem progress and attempt history · {listName} · {today}</p>
+        <h1 className="page-title">Analytics</h1>
+        <p className="mt-1 text-sm text-muted">Coding problem progress and attempt history · {listName} · {today}</p>
       </div>
 
       <div className="max-w-sm"><ProblemListSelector value={list} options={listOptions} /></div>

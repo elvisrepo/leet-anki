@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { logout } from '@/app/auth-actions';
 import { HistoryControls } from './history-controls';
 import { GlobalSearch } from './global-search';
+import { PageWidthControl } from './page-width';
 import { cn } from '@/lib/cn';
 
 const PRIMARY = [
@@ -85,7 +86,7 @@ export function Nav({ gateOn }: { gateOn: boolean }) {
   if (pathname === '/capture') return null;
   return (
     <header data-app-nav className="border-b border-panel-border bg-[#0e1117]">
-      <nav aria-label="Primary" className="flex w-full items-center gap-4 px-4 py-3 text-sm md:px-6">
+      <nav aria-label="Primary" className="flex w-full items-center gap-2 px-4 py-3 text-sm md:px-6 lg:gap-4">
         <HistoryControls />
         <Link href="/" className="shrink-0 text-base font-semibold tracking-tight text-white">
           leet<span className="text-accent">anki</span>
@@ -99,7 +100,7 @@ export function Nav({ gateOn }: { gateOn: boolean }) {
                 href={link.href}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'rounded-md px-3 py-1.5 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-accent',
+                  'rounded-md px-1.5 py-1.5 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-accent lg:px-3',
                   active
                     ? 'bg-white/10 text-white'
                     : 'text-muted hover:bg-white/5 hover:text-slate-200',
@@ -110,10 +111,10 @@ export function Nav({ gateOn }: { gateOn: boolean }) {
             );
           })}
         </div>
-        <div className="ml-auto hidden items-center gap-1 border-l border-panel-border pl-3 md:flex">
+        <div className="ml-auto hidden items-center gap-1 border-l border-panel-border pl-1 md:flex lg:pl-3">
           {SECONDARY.map((link) => <Link key={link.href} href={link.href} title={link.label} aria-current={isActive(pathname, link.href) ? 'page' : undefined} className={cn('flex items-center gap-2 rounded-md p-2 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-accent 2xl:px-3', isActive(pathname, link.href) ? 'bg-white/10 text-white' : 'text-muted hover:bg-white/5 hover:text-slate-200')}><TabIcon name={link.icon} /><span className="sr-only 2xl:not-sr-only">{link.label}</span></Link>)}
         </div>
-        {pathname !== '/login' && <GlobalSearch />}
+        {pathname !== '/login' && <><PageWidthControl pathname={pathname} /><GlobalSearch /></>}
         {gateOn && (
           <form action={logout} className="ml-auto shrink-0 md:ml-2">
             <button

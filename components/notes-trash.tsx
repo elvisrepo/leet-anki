@@ -24,7 +24,7 @@ export function NotesTrash({ notes }: { notes: Awaited<ReturnType<typeof getTras
       } catch { setError('Could not update Trash. Your saved notes are unchanged; try again.'); }
     });
   };
-  return <main className="mx-auto max-w-4xl space-y-5" data-testid="notes-trash">
+  return <main className="page-centered space-y-5" data-testid="notes-trash">
     <header className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-xl font-semibold text-white">Notes Trash</h1><p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">Restore notes with their blocks, images, tags, folder, and pin state. Notes stay here until you delete them permanently.</p></div><Link href="/notes" className="rounded-lg border border-panel-border px-3 py-2 text-xs text-accent">← Notes</Link></header>
     {error && <p role="alert" className="rounded-lg border border-rose-400/30 p-3 text-sm text-rose-300">{error}</p>}
     {notes.length > 0 && <label className="block text-xs text-muted">Search Trash<input aria-label="Search Trash" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Title, folder, or tag…" className="mt-2 w-full rounded-lg border border-panel-border bg-panel px-3 py-2 text-sm text-slate-200 outline-none focus:border-accent" /></label>}
