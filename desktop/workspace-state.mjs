@@ -1,4 +1,5 @@
 import { webUrl, MAX_TABS, DEFAULT_BROWSER_URL } from './policy.mjs';
+import { ZOOM_FACTORS } from './site-zoom.mjs';
 
 /** Stable partition: pinning changes the strip without recreating browser views. */
 export function orderedBrowserTabs(tabs) {
@@ -33,6 +34,7 @@ export function restoreWorkspace(value) {
   const ordered = orderedBrowserTabs(entries);
   return {
     version: 1, visible,
+    appZoom: ZOOM_FACTORS.includes(saved.appZoom) ? saved.appZoom : 1,
     ratio: typeof saved.ratio === 'number' && Number.isFinite(saved.ratio) ? Math.max(0.25, Math.min(0.65, saved.ratio)) : 0.42,
     appPath: appLocation(saved.appPath) || '/',
     tabs: ordered.map((tab) => tab.url),

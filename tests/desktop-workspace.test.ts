@@ -12,6 +12,7 @@ describe('desktop workspace restoration', () => {
   it('migrates pane-only preferences and safely defaults damaged state', () => {
     const old = restoreWorkspace({ visible: false, ratio: 0.6 });
     expect(old.visible).toBe(false); expect(old.ratio).toBe(0.6);
+    expect(old.appZoom).toBe(1);
     expect(old.tabs).toEqual(['https://www.google.com/']); expect(old.appPath).toBe('/');
     for (const invalid of [null, [], 'invalid', { ratio: Infinity, bounds: { x: 0 } }]) {
       expect(restoreWorkspace(invalid).ratio).toBe(0.42);
@@ -60,9 +61,9 @@ describe('desktop workspace restoration', () => {
     expect((await store.read()).appPath).toBe('/');
     await Promise.all([
       store.save({ appPath: '/notes', tabs: ['https://a.test'], activeTab: 0 }),
-      store.save({ appPath: '/study', visible: false, ratio: 0.51, tabs: ['https://b.test'], activeTab: 0, maximized: true, recording: true, timerRunning: true }),
+      store.save({ appPath: '/study', appZoom: 1.25, visible: false, ratio: 0.51, tabs: ['https://b.test'], activeTab: 0, maximized: true, recording: true, timerRunning: true }),
     ]);
-    expect(await store.read()).toMatchObject({ appPath: '/study', visible: false, ratio: 0.51, tabs: ['https://b.test/'], maximized: true });
+    expect(await store.read()).toMatchObject({ appPath: '/study', appZoom: 1.25, visible: false, ratio: 0.51, tabs: ['https://b.test/'], maximized: true });
     const data = JSON.parse(await readFile(file, 'utf8'));
     expect(data).not.toHaveProperty('recording'); expect(data).not.toHaveProperty('timerRunning');
     expect((await stat(file)).mode & 0o777).toBe(0o600);

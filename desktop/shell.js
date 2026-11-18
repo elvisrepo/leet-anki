@@ -15,6 +15,9 @@ function render(state) {
   ui['browser-tools'].style.top = `${top}px`;
   ui.divider.style.top = `${top}px`;
   ui['quick-capture'].title = state.captureShortcut ? 'Quick capture · Ctrl/⌘+Shift+Space (works outside the app)' : 'Quick capture (global shortcut unavailable; use this button)';
+  const appZoom = Math.round(state.appZoom * 100);
+  ui['app-zoom'].textContent = `Zoom ${appZoom}%`;
+  ui['app-zoom'].setAttribute('aria-label', `Change app zoom, currently ${appZoom} percent`);
   dragging = state.dragging;
   if (!dragging && dragPointer !== null) {
     if (ui.divider.hasPointerCapture(dragPointer)) ui.divider.releasePointerCapture(dragPointer);
@@ -79,6 +82,7 @@ function render(state) {
   if (state.focusAddress) { ui.address.focus(); ui.address.select(); }
 }
 ui.toggle.onclick = () => void command('toggle');
+ui['app-zoom'].onclick = () => void command('app-zoom-menu');
 ui.chatgpt.onclick = () => void command('chatgpt');
 ui['new-tab'].onclick = () => void command('new');
 ui['reopen-tab'].onclick = () => void command('tab-reopen');
