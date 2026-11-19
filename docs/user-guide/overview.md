@@ -24,7 +24,7 @@ A long explanation belongs in a note. A specific gap to fix belongs in a learnin
 
 ## How the main sections fit together
 
-- **Today** shows your practice roadmap, progress, calendar, and recent work.
+- **Today** opens your most recent work, shows what’s ready to review, and links to your next planned Focus task. The practice roadmap, progress, and calendar are below.
 - **Practice** contains coding, system design, behavioral preparation, and problem reviews.
 - **Board** organizes projects, tasks, subtasks, checklists, and links. Use its roadmap, Kanban, or list view, then choose tasks for Focus.
 - **Focus** records flexible work sessions and breaks, revealing statistics after you finish the day.

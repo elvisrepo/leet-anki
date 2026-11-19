@@ -1,5 +1,5 @@
 import { remapRecallImages } from './recall-assets';
-import { and, asc, eq, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, asc, count, eq, isNull, lte, or, sql } from 'drizzle-orm';
 import { db } from './db/client';
 import { knowledgeNotes, recallCards, recallReviews, studyAnnotations, studyResources, studyUnits } from './db/schema';
 import { studyHref } from './study';
@@ -7,6 +7,13 @@ import { recallBackupSchema } from './recall';
 import type { RecallBackup, RecallCard } from './recall';
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 export interface RecallScope { cardId?: string; noteId?: string; studyResourceId?: string; dueOnly?: boolean; deck?: string; tag?: string; search?: string }
+
+export async function getReadyRecallCount() {
+  const [result] = await db.select({ total: count() }).from(recallCards)
+    .where(and(eq(recallCards.suspended, false), lte(recallCards.dueAt, sql`now()`)));
+  return result.total;
+}
+
 export function storedRecall(row: typeof recallCards.$inferSelect) {
   const { noteId, studyUnitId, annotationId, blockId, page, seconds, videoId, dueAt, ...rest } = row;
   void dueAt;

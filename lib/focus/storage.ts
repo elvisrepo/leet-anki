@@ -4,10 +4,17 @@ import { z } from 'zod';
 import { db } from '../db/client';
 import { focusPreferences, focusWorkdays, planningBoards, settings } from '../db/schema';
 import { todayInTz } from '../dates';
-import { changeFocusDay, FocusError, DEFAULT_FOCUS_GOAL, focusCommandSchema, focusDayView, focusSummary, newFocusDay, type FocusPayload } from './model';
+import { changeFocusDay, FocusError, DEFAULT_FOCUS_GOAL, focusCommandSchema, focusDayView, focusSummary, newFocusDay, type FocusDay, type FocusPayload } from './model';
 
 export const focusRequestSchema = z.object({ date: z.iso.date(), revision: z.number().int().min(0), command: focusCommandSchema, reviewDate: z.iso.date().optional() });
 export class FocusConflict extends Error {}
+
+export async function getNextPlannedFocusTask(today: string) {
+  const [workday] = await db.select({ tasks: sql<FocusDay['tasks']>`${focusWorkdays.data}->'tasks'` })
+    .from(focusWorkdays).where(and(eq(focusWorkdays.date, today), eq(focusWorkdays.closed, false)));
+  return workday?.tasks.find(task => !task.done);
+}
+
 // One lock covers reads and mutations across tabs, app windows and server processes.
 // This also prevents two focus sessions from starting concurrently on different dates.
 export async function focusState(request?: unknown, now = new Date()): Promise<FocusPayload> {

@@ -38,6 +38,7 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('Continue work in an isolate
       await db.update(studyResources).set({ lastUnitId: 'video', topicId: 'parent' }).where(eq(studyResources.id, 'course'));
       const result = await getRecentWork();
       expect(result).toHaveLength(3);
+      expect(result[0].kind).toBe('study');
       expect(result.find(row => row.kind === 'study')).toMatchObject({ href: '/study/course?unit=video&t=264&video=dQw4w9WgXcQ', detail: '4:24' });
       await db.update(studyResources).set({ deletedAt: new Date() }).where(eq(studyResources.id, 'parent'));
       expect((await getRecentWork()).find(row => row.kind === 'study')?.title).toBe('Book');

@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LeetAnki UI/UX review</title>
+<style>
+@font-face{font-family:Geist;src:url('uiux-audit-assets/Geist.woff2') format('woff2');font-display:swap;font-weight:100 900}
+:root{color-scheme:dark;--bg:#0b0d12;--panel:#12151d;--border:#1f2532;--text:#e6e9ef;--muted:#a4aec1;--accent:#a99dfc;--accent-strong:#6b5bec;--soft:#171628}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.6 Geist,system-ui,sans-serif}
+a{color:var(--accent);text-underline-offset:.21em}
+a:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:5px}
+header,main,footer{width:min(100% - 36px,1180px);margin-inline:auto}
+header{padding:50px 0 25px;border-bottom:1px solid var(--border)}
+h1,h2,h3,p,figure{margin:0}
+h1{font-size:clamp(2.15rem,6vw,3.65rem);line-height:1.1;letter-spacing:-.045em}
+h2{font-size:clamp(1.45rem,4vw,2rem);line-height:1.2;letter-spacing:-.03em}
+h3{font-size:1.1rem;line-height:1.3;letter-spacing:-.015em}
+.lead{max-width:74ch;margin-top:14px;color:var(--muted);font-size:1.05rem}
+nav{display:flex;flex-wrap:wrap;gap:12px 20px;margin-top:18px;font-size:.9rem}
+section{padding:33px 0;border-bottom:1px solid var(--border);scroll-margin-top:12px}
+.section-intro{margin:8px 0 19px;color:var(--muted);max-width:78ch}
+.priorities{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:17px}
+.priority-card,.screen,.panel,.example{background:var(--panel);border:1px solid var(--border);border-radius:12px;min-width:0}
+.priority-card{padding:16px;display:grid;align-content:start;gap:7px}
+.priority-card p,.screen p,figcaption,.small{color:var(--muted)}
+.priority-card a{font-size:.88rem}
+.compare{display:grid;grid-template-columns:minmax(0,1.06fr) minmax(0,1fr);gap:14px}
+.compare .panel{padding:14px}
+figcaption{margin-top:8px;font-size:.84rem}
+.evidence{display:block;overflow:hidden;background:var(--bg);border:1px solid var(--border);border-radius:8px;min-width:0}
+.evidence:hover{border-color:var(--accent)}
+.evidence img{display:block;width:100%;height:auto}
+.example{padding:13px;display:grid;gap:9px}
+.example h3{font-size:1.19rem}.example p{margin:3px 0 0;color:var(--muted);font-size:.85rem}
+.example .resume{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:9px;border-bottom:1px solid var(--border);padding:0 0 10px}
+.example .example-action{font-size:.76rem;background:var(--accent-strong);border-radius:6px;color:white;padding:6px 10px;white-space:nowrap}
+.example .review-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.example .review-row div{border:1px solid var(--border);border-radius:7px;padding:7px 9px;font-size:.8rem}
+.example .roadmap{color:var(--muted);font-size:.82rem}
+.quick{margin:15px 0 0;padding-left:22px}.quick li+li{margin-top:9px}
+.group-nav{color:var(--muted)}
+.screen-list{display:grid;gap:12px;margin-top:14px}
+.screen{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.9fr);gap:18px;align-items:start;padding:15px 16px}
+.screen h3,.screen p{margin-top:6px}
+.screen p{font-size:.91rem}
+.screen small{display:block;margin-top:8px;color:#a594ea;overflow-wrap:anywhere;font-size:.76rem}
+.priority{color:var(--accent);font-size:.73rem;font-weight:650}
+.screen strong{color:#e6e9ef}
+details{padding-top:13px}
+summary{cursor:pointer;color:var(--accent);width:fit-content}
+.mobile-evidence{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:12px}
+.mobile-evidence img{aspect-ratio:390/1000;object-fit:contain}
+footer{padding:24px 0 38px;color:var(--muted);font-size:.86rem}
+@media(max-width:800px){.priorities{grid-template-columns:1fr}.compare,.screen{grid-template-columns:1fr}.mobile-evidence{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:460px){header,main,footer{width:calc(100% - 24px)}header{padding-top:30px}.screen{padding:12px}section{padding:25px 0}}
+</style>
+</head>
+<body>
+<header>
+<h1>LeetAnki UI/UX review</h1>
+<p class="lead">The biggest improvement would be a clearer next action on Today, fewer visible controls while working, and consistent language when work moves between Practice, Study, Notes, and Cards.</p>
+<nav aria-label="Review sections"><a href="#priorities">Priorities</a><a href="#today-example">Today example</a><a href="#quick-fixes">Quick fixes</a><a href="#screens">Screen-by-screen</a><a href="#mobile">Mobile checks</a></nav>
+</header>
+<main>
+<section id="priorities">
+<h2>What I’d change first</h2>
+<div class="priorities">
+<article class="priority-card"><h3>Show the next useful action on Today</h3><p>Lead with the most relevant resume action, then show problem reviews and recall cards as separate, actionable counts. A user should be able to start useful work without interpreting the roadmap.</p><a href="#today-example">See the Today example</a></article>
+<article class="priority-card"><h3>Simplify the workspace toolbar</h3><p>Give each workspace a small set of visible task actions. Collapse layout editing, adding panes, saved layouts, and terminal controls under Layout. Preserve saved arrangements and offer a compact starter layout.</p><a href="#solve">See the coding workspace</a></article>
+<article class="priority-card"><h3>Make review labels agree</h3><p>Give “ready now,” “review due,” and “problem reviews” consistent meanings across Today, Study, Cards, and Practice Review. Offer a useful next action when a queue is empty.</p><a href="#cards">See the Cards finding</a></article>
+</div>
+</section>
+<section id="today-example">
+<h2>Today on an ultrawide display</h2>
+<p class="section-intro">The example uses the activity shown in the supplied screenshots. The roadmap, progress, and calendar can follow the actions below.</p>
+<div class="compare">
+<figure class="panel">
+<a class="evidence " href="uiux-audit-assets/today.png" target="_blank" rel="noopener" aria-label="Open screenshot of Current Today"><img src="uiux-audit-assets/today.png" alt="Current Today screenshot" loading="lazy"></a>
+<figcaption>Current Today places the roadmap at the center of the page and problem review in the right rail.</figcaption>
+</figure>
+<figure class="panel">
+<div class="example" aria-label="Proposed Today layout">
+<div class="resume"><div><h3>Continue Reverse Linked List</h3><p>Coding practice</p></div><span class="example-action">Resume problem →</span></div>
+<div><strong>Reviews</strong><div class="review-row"><div>Problem reviews<br><strong>0 due</strong></div><div>Recall cards<br><strong>7 ready now →</strong></div></div></div>
+<div class="roadmap">Resume Distributed Systems · 11:03</div>
+<div class="roadmap">Coding roadmap, progress, and calendar below</div>
+</div>
+<figcaption>Suggested first screen. The resume action and review counts use the same labels as their destinations.</figcaption>
+</figure>
+</div>
+</section>
+<section id="quick-fixes">
+<h2>Small changes with a clear payoff</h2>
+<ul class="quick">
+<li>Use the current <a href="#design">runbook phase count</a> on both System Design entry screens. The source currently hardcodes seven against a nine-phase runbook.</li>
+<li>Put the Docs outline immediately beside the article at desktop sizes. Keep the 800 px article cap. <a href="#docs">See the Docs screenshot</a>.</li>
+<li>Give the Analytics total line a neutral color. The red line currently appears when there are zero hard solves. <a href="#analytics">See the chart</a>.</li>
+</ul>
+</section>
+<section id="screens">
+<h2>Screen-by-screen findings</h2>
+<p class="section-intro">Click a screenshot to inspect it at full size. Supplied desktop captures show real work. Additional browser captures use a disposable workspace.</p>
+<nav class="group-nav" aria-label="Screen groups">
+<a href="#group-0">Home, planning &amp; focus</a><a href="#group-1">Practice</a><a href="#group-2">Study &amp; writing</a><a href="#group-3">Shell &amp; reference</a></nav></section><section id="group-0"><h2>Home, planning &amp; focus</h2><div class="screen-list">
+    <article class="screen" id="today">
+      <div class="screen-copy"><span class="priority">Start here</span><h3>Today</h3>
+        <p>Resume links share equal weight, while the coding roadmap takes most of the screen. Problem review is tucked into the progress sidebar and card review lives elsewhere.</p><p><strong>Suggested change</strong> Put Resume, Reviews, and the next planned task above the roadmap. Show one primary action based on what is ready, with a direct link to each review queue. Retain the roadmap as a secondary section.</p>
+        <small>app/page.tsx · components/continue-work.tsx</small>
+      </div><a class="evidence " href="uiux-audit-assets/today.png" target="_blank" rel="noopener" aria-label="Open screenshot of Today"><img src="uiux-audit-assets/today.png" alt="Today screenshot" loading="lazy"></a>
+    </article>
+
+    <article class="screen" id="board">
+      <div class="screen-copy"><span class="priority">Next pass</span><h3>Board</h3>
+        <p>Plan today can be dimmed on every card when the Focus workday is closed. The explanation and the action live in different places.</p><p><strong>Suggested change</strong> Use one workday banner with an actionable Start or resume Focus link. Make the card action readable and show the linked or planned state after it succeeds. Keep the status selector for keyboard and touch.</p>
+        <small>components/planning/page.tsx</small>
+      </div><a class="evidence " href="uiux-audit-assets/board.png" target="_blank" rel="noopener" aria-label="Open screenshot of Board"><img src="uiux-audit-assets/board.png" alt="Board screenshot" loading="lazy"></a>
+    </article>
+
+    <article class="screen" id="focus">
+      <div class="screen-copy"><span class="priority">Next pass</span><h3>Focus</h3>
+        <p>Focus, break, and day review are distinct states, and closing or resuming a day changes what you can see. Board tasks, Focus tasks, and session objectives are easy to conflate.</p><p><strong>Suggested change</strong> Make the current state and its one next action prominent. Label the independent actions End session and Finish day clearly. Keep the deliberate choice to hide elapsed work time while working.</p>
+        <small>components/focus/page.tsx · docs/user-guide/focus.md</small>
+      </div><a class="evidence " href="uiux-audit-assets/focus.png" target="_blank" rel="noopener" aria-label="Open screenshot of Focus"><img src="uiux-audit-assets/focus.png" alt="Focus screenshot" loading="lazy"></a>
+    </article></div></section><section id="group-1"><h2>Practice</h2><div class="screen-list">
+    <article class="screen" id="coding">
+      <div class="screen-copy"><span class="priority">Start here</span><h3>Coding list and filters</h3>
+        <p>The desktop table is easy to scan by topic, but its filter bar spans the entire page. At 390 px, Review is clipped in the tab strip and the problem table scrolls horizontally even when empty.</p><p><strong>Suggested change</strong> Keep tabs visible with a compact wrapping layout. On narrow screens show title, difficulty, and review status together in a row card. Put secondary filters behind Filters with a count and keep search visible.</p>
+        <small>components/practice-nav.tsx · app/problems/page.tsx</small>
+      </div><a class="evidence " href="uiux-audit-assets/coding.png" target="_blank" rel="noopener" aria-label="Open screenshot of Coding list and filters"><img src="uiux-audit-assets/coding.png" alt="Coding list and filters screenshot" loading="lazy"></a>
+    </article>
+
+    <article class="screen" id="problem">
+      <div class="screen-copy"><span class="priority">Next pass</span><h3>Problem detail and attempt logging</h3>
+        <p>Solve sits in the page header while the prominent outcome buttons start the page body. The user has several ways to log or capture practice across detail and workspace views.</p><p><strong>Suggested change</strong> Prioritize Resume solve or Start solve on detail. Place outcome logging after completion and show next review date and one follow-up action in the success state. Keep existing keyboard access for manual logging.</p>
+        <small>app/problems/[slug]/page.tsx · components/solve-workspace.tsx</small>
+      </div><a class="evidence " href="uiux-audit-assets/problem.png" target="_blank" rel="noopener" aria-label="Open screenshot of Problem detail and attempt logging"><img src="uiux-audit-assets/problem.png" alt="Problem detail and attempt logging screenshot" loading="lazy"></a>
+    </article>
+
+    <article class="screen" id="solve">
+      <div class="screen-copy"><span class="priority">Start here</span><h3>Coding workspace</h3>
+        <p>Task actions, session controls, dock configuration, a canvas toolbar, and the code toolbar compete above the actual work.</p><p><strong>Suggested change</strong> Default to Prompt and Code for coding, with Drawing one click away. Keep Run and Log attempt visible. Put split direction, terminal sessions, and saved layout editing under a single Layout menu. Preserve custom panes.</p>
+        <small>components/solve-workspace.tsx · components/workspace/dock-workspace.tsx</small>
+      </div><a class="evidence " href="uiux-audit-assets/solve.png" target="_blank" rel="noopener" aria-label="Open screenshot of Coding workspace"><img src="uiux-audit-assets/solve.png" alt="Coding workspace screenshot" loading="lazy"></a>
+    </article>
+
+    <article class="screen" id="design">
+      <div class="screen-copy"><span class="priority">Quick fix + next pass</span><h3>System Design</h3>
+        <p>Problem detail and the workspace both advertise seven phases even though the current runbook has nine. The rubric can take a full pane before the user is ready to review.</p><p><strong>Suggested change</strong> Read the phase count from the runbook. Keep Framework and Drawing board prominent during the attempt and foreground Review when logging. Preserve the prompt and the existing first-attempt reference unlock.</p>
+        <small>app/problems/[slug]/page.tsx · components/design-problem-pane.tsx · lib/design-runbook.json</small>
+      </div><a class="evidence " href="uiux-audit-assets/design.png" target="_blank" rel="noopener" aria-label="Open screenshot of System Design"><img src="uiux-audit-assets/design.png" alt="System Design screenshot" loading="lazy"></a>
+    </article>
+    <details><summary>See the System Design problem list</summary><a class="evidence" href="uiux-audit-assets/design-list.png" target="_blank" rel="noopener"><img src="uiux-audit-assets/design-list.png" alt="System Design problem list in the disposable workspace" loading="lazy"></a></details>
+
+    <article class="screen" id="behavioral">
+      <div class="screen-copy"><span class="priority">Next pass</span><h3>Behavioral</h3>
+        <p>A new learner sees zeroes, coverage chips, Stories, Questions, and Attempts before creating the first story. The top + Story and empty-state action compete.</p><p><strong>Suggested change</strong> Use Behavioral practice as the page title. Make Create first story the single primary action in an empty library, with Browse questions alongside it. Show preparation coverage once there are stories to assess.</p>
+        <small>components/behavioral/library.tsx</small>
+      </div><a class="evidence " href="uiux-audit-assets/behavioral.png" target="_blank" rel="noopener" aria-label="Open screenshot of Behavioral"><img src="uiux-audit-assets/behavioral.png" alt="Behavioral screenshot" loading="lazy"></a>
+    </article>
+
+    <article class="screen" id="review">
+      <div class="screen-copy"><span class="priority">Start here</span><h3>Problem review</h3>
+        <p>When the problem queue is empty, the largest actions go back to browsing or Today. Cards and mistake follow-ups are lower on the page even if they offer something useful now.</p><p><strong>Suggested change</strong> Name the two queues Problem reviews and Recall cards everywhere they meet. After the problem queue is done, link directly to a ready card session or an open follow-up, with Browse problems as a secondary action.</p>
+        <small>app/review/page.tsx · components/recall/review.tsx</small>
+      </div><a class="evidence " href="uiux-audit-assets/review.png" target="_blank" rel="noopener" aria-label="Open screenshot of Problem review"><img src="uiux-audit-assets/review.png" alt="Problem review screenshot" loading="lazy"></a>
+    </article></div></section><section id="group-2"><h2>Study &amp; writing</h2><div class="screen-list">
+    <article class="screen" id="study">
+      <div class="screen-copy"><span class="priority">Next pass</span><h3>Study library</h3>
+        <p>Topic cards combine a topic link, a progress bar, type badges, notebook and card counts, and a material link. Someone trying to resume a PDF has to distinguish the topic from its current source.</p><p><strong>Suggested change</strong> Make Resume PDF · page 48 or Resume video · 11:03 the main action when a material has progress. Keep Open topic as an explicit secondary link. Show Add material alongside New topic where both are frequent actions.</p>
+        <small>components/study/study-library.tsx</small>
+      </div><a class="evidence " href="uiux-audit-assets/study.png" target="_blank" rel="noopener" aria-label="Open screenshot of Study library"><img src="uiux-audit-assets/study.png" alt="Study library screenshot" loading="lazy"></a>
+    </article>
+
+    <article class="screen" id="study-workspace">
+      <div class="screen-copy"><span class="priority">Start here</span><h3>Study workspace</h3>
+        <p>The side-by-side source and notebook are useful. The default notebook exposes document-level actions, tabs, tags, zoom, block actions, plus the global dock controls at once.</p><p><strong>Suggested change</strong> Keep the source, notebook, and capture action visible. Use explicit actions such as Add to notebook and Make recall card at the selection. Confirm the destination and page or timestamp inline after saving.</p>
+        <small>components/study/study-notes.tsx · components/study/pdf-workspace-frame.tsx</small>
+      </div><a class="evidence " href="uiux-audit-assets/study-workspace.png" target="_blank" rel="noopener" aria-label="Open screenshot of Study workspace"><img src="uiux-audit-assets/study-workspace.png" alt="Study workspace screenshot" loading="lazy"></a>
+    </article>
+
+    <article class="screen" id="notes">
+      <div class="screen-copy"><span class="priority">Next pass</span><h3>Notes</h3>
+        <p>The explorer, editor, and knowledge graph all compete for room. In the supplied view, the graph occupies about 40% of the dock for a small set of links.</p><p><strong>Suggested change</strong> Default to Explorer and Editor in a fresh layout. Surface backlinks in a narrow accordion or optional pane. Keep Graph easy to open and keep it in layouts the user already saved.</p>
+        <small>components/notes-workspace.tsx</small>
+      </div><a class="evidence " href="uiux-audit-assets/notes.png" target="_blank" rel="noopener" aria-label="Open screenshot of Notes"><img src="uiux-audit-assets/notes.png" alt="Notes screenshot" loading="lazy"></a>
+    </article>
+
+    <article class="screen" id="journal">
+      <div class="screen-copy"><span class="priority">Next pass</span><h3>Journal</h3>
+        <p>In an empty entry, the primary thing the user needs is a place to type. The block-type bar and entry management controls appear before there is any content.</p><p><strong>Suggested change</strong> Place the caret in a writable first text block for a new entry and keep Insert today’s activity nearby. Keep tags, pin, export, and block types available through quieter secondary controls.</p>
+        <small>components/journal-workspace.tsx</small>
+      </div><a class="evidence " href="uiux-audit-assets/journal.png" target="_blank" rel="noopener" aria-label="Open screenshot of Journal"><img src="uiux-audit-assets/journal.png" alt="Journal screenshot" loading="lazy"></a>
+    </article>
+
+    <article class="screen" id="cards">
+      <div class="screen-copy"><span class="priority">Start here</span><h3>Cards</h3>
+        <p>Study says seven recall cards are due. Cards says seven ready now and zero Due in the deck tiles. The counters use different definitions of due.</p><p><strong>Suggested change</strong> Use Ready now wherever a number includes new cards and ready learning cards. Label the narrower FSRS category Review due. Put the common counts and next action immediately above the deck list, and keep transfer tools secondary.</p>
+        <small>components/recall/workspace.tsx · app/recall/actions.ts · lib/study-home-queries.ts</small>
+      </div><a class="evidence " href="uiux-audit-assets/cards.png" target="_blank" rel="noopener" aria-label="Open screenshot of Cards"><img src="uiux-audit-assets/cards.png" alt="Cards screenshot" loading="lazy"></a>
+    </article>
+
+    <article class="screen" id="capture">
+      <div class="screen-copy"><span class="priority">Next pass</span><h3>Quick Capture</h3>
+        <p>Capture is a cross-app entry point and its destination matters. Saving an image or selection can leave the user looking for it in Study, Notes, or Journal later.</p><p><strong>Suggested change</strong> Name the destination before saving. After saving, include an Open destination link and show the source context where present. Use the same destination wording in the desktop capture and in-app selection flows.</p>
+        <small>app/capture/page.tsx · components/quick-capture.tsx</small>
+      </div><a class="evidence " href="uiux-audit-assets/capture.png" target="_blank" rel="noopener" aria-label="Open screenshot of Quick Capture"><img src="uiux-audit-assets/capture.png" alt="Quick Capture screenshot" loading="lazy"></a>
+    </article></div></section><section id="group-3"><h2>Shell &amp; reference</h2><div class="screen-list">
+    <article class="screen" id="docs">
+      <div class="screen-copy"><span class="priority">Quick fix</span><h3>Docs</h3>
+        <p>The article is capped at 800 px inside a wider flexible grid column, leaving roughly 500 px of dead space before the outline on the supplied ultrawide screenshot.</p><p><strong>Suggested change</strong> Place the outline next to the article with a 32–48 px gap. Keep the short reading measure and existing small-screen outline treatment. Apply the page-width preference to the surrounding shell.</p>
+        <small>components/docs/docs.module.css</small>
+      </div><a class="evidence " href="uiux-audit-assets/docs.png" target="_blank" rel="noopener" aria-label="Open screenshot of Docs"><img src="uiux-audit-assets/docs.png" alt="Docs screenshot" loading="lazy"></a>
+    </article>
+
+    <article class="screen" id="analytics">
+      <div class="screen-copy"><span class="priority">Quick fix</span><h3>Analytics</h3>
+        <p>The cumulative chart draws the top Hard boundary in red even when Hard is zero. The legend makes the line look like hard solves.</p><p><strong>Suggested change</strong> Give the total a neutral stroke or omit the top difficulty stroke while its band has zero height. Label the latest total and make per-difficulty values available without requiring color interpretation.</p>
+        <small>components/charts.tsx · app/analytics/page.tsx</small>
+      </div><a class="evidence " href="uiux-audit-assets/analytics.png" target="_blank" rel="noopener" aria-label="Open screenshot of Analytics"><img src="uiux-audit-assets/analytics.png" alt="Analytics screenshot" loading="lazy"></a>
+    </article>
+
+    <article class="screen" id="settings">
+      <div class="screen-copy"><span class="priority">Next pass</span><h3>Settings, navigation &amp; search</h3>
+        <p>Controls with different scopes sit in different places. Desktop Zoom applies to the app, Width is saved per page, and editor or browser zoom has its own scope. Main navigation has seven destinations before the utility links.</p><p><strong>Suggested change</strong> Keep the current controls where users found them. Use a shared View terminology and show the current width choice in the trigger or tooltip. Label reset scope clearly. Review control names, keyboard focus, and click targets at 125% app zoom and in a split pane.</p>
+        <small>components/nav.tsx · components/page-width.tsx · desktop/shell.html</small>
+      </div><a class="evidence " href="uiux-audit-assets/settings.png" target="_blank" rel="noopener" aria-label="Open screenshot of Settings, navigation &amp; search"><img src="uiux-audit-assets/settings.png" alt="Settings, navigation &amp; search screenshot" loading="lazy"></a>
+    </article></div></section>
+<section id="mobile">
+<h2>At 390 px</h2>
+<p class="section-intro">The four sampled pages fit the browser viewport. Coding still has two nested horizontal scroll areas, and Review is clipped from the tab strip at first glance. Fix discoverability before redesigning the entire mobile shell.</p>
+<details open><summary>See the four browser captures</summary><div class="mobile-evidence">
+<figure><a class="evidence " href="uiux-audit-assets/today-mobile.png" target="_blank" rel="noopener" aria-label="Open screenshot of Today"><img src="uiux-audit-assets/today-mobile.png" alt="Today screenshot" loading="lazy"></a><figcaption>Today</figcaption></figure><figure><a class="evidence " href="uiux-audit-assets/coding-mobile.png" target="_blank" rel="noopener" aria-label="Open screenshot of Coding"><img src="uiux-audit-assets/coding-mobile.png" alt="Coding screenshot" loading="lazy"></a><figcaption>Coding</figcaption></figure><figure><a class="evidence " href="uiux-audit-assets/cards-mobile.png" target="_blank" rel="noopener" aria-label="Open screenshot of Cards"><img src="uiux-audit-assets/cards-mobile.png" alt="Cards screenshot" loading="lazy"></a><figcaption>Cards</figcaption></figure><figure><a class="evidence " href="uiux-audit-assets/docs-mobile.png" target="_blank" rel="noopener" aria-label="Open screenshot of Docs"><img src="uiux-audit-assets/docs-mobile.png" alt="Docs screenshot" loading="lazy"></a><figcaption>Docs</figcaption></figure>
+</div></details>
+</section>
+</main>
+<footer>Review based on the supplied Desktop screenshots, current code and user guides, and browser spot checks at 390, 1,440, and 3,440 px. This is a usability review, with recommendations that can be tested in a later pass.</footer>
+</body></html>
