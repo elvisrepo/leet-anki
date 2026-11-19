@@ -24,6 +24,7 @@ export async function terminalWorkspaceSmoke({ win, appView, origin, terminals, 
     for (const route of ['/notes', `/study/${fixture.source}`, `/problems/${fixture.slug}/solve`]) {
       await appView.webContents.loadURL(`${origin}${route}`);
       await wait(() => js("!!document.querySelector('option[value=\"new:terminal\"]')"), 'desktop terminal menu');
+      if (route.endsWith('/solve')) await js("document.querySelector('[data-workspace-toolbar] button[aria-controls]').click()");
       // Hide the browser to keep native layers out of keyboard and drag tests.
       if (await js("!!document.querySelector('[data-native-browser-slot]')")) { await win.webContents.executeJavaScript("window.desktop.command({type:'toggle'})"); await wait(() => js("!document.querySelector('[data-native-browser-slot]')"), 'browser closed'); }
       await select('Pane content', 'new:terminal'); await select('New pane placement', 'below'); await click('＋ Add pane');
@@ -62,6 +63,7 @@ export async function terminalWorkspaceSmoke({ win, appView, origin, terminals, 
       await click('Stop terminal'); await wait(() => terminals.sessions.get(id).status === 'stopped', 'explicit stop ends process');
     }
     // Herdr attaches to its own isolated persistent session, with no coding agent started.
+    await js("document.querySelector('[data-workspace-toolbar] button[aria-controls]').click()");
     await select('Pane content', 'new:herdr'); await click('＋ Add pane');
     await wait(() => js("!!document.querySelector('[aria-label=\"Herdr session name\"]')"), 'Herdr pane');
     herdrId = await idOf();

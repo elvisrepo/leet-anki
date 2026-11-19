@@ -30,12 +30,33 @@ try{
  ws.addEventListener('message',event=>{const data=JSON.parse(event.data);if(data.method==='Runtime.exceptionThrown')exceptions.push(data.params.exceptionDetails.exception?.description||data.params.exceptionDetails.text);});
  await send('Runtime.enable');
  const findButton=text=>`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(text)})`;
- const click=async text=>{console.log('Click: '+text);const clicked=await evaluate(`(()=>{const b=${findButton(text)};if(!b||b.disabled)return false;b.click();return true;})()`);if(!clicked)throw new Error('Missing button: '+text);};
+ const click=async text=>{
+   console.log('Click: '+text);
+   if (await evaluate(`Boolean((${findButton(text)})?.closest('[hidden]'))`)) {
+     await evaluate("document.querySelector('[data-workspace-toolbar] button[aria-controls]').click()");
+     await until(()=>evaluate(`!(${findButton(text)})?.closest('[hidden]')`));
+   }
+   const clicked=await evaluate(`(()=>{const b=${findButton(text)};if(!b||b.disabled)return false;b.click();return true;})()`);
+   if(!clicked)throw new Error('Missing button: '+text);
+ };
  const select=async(label,value)=>evaluate(`(()=>{const el=document.querySelector('select[aria-label='+${JSON.stringify(JSON.stringify(label))}+']');if(!el)throw new Error('Missing select');el.value=${JSON.stringify(value)};el.dispatchEvent(new Event('change',{bubbles:true}));})()`);
  const panel=key=>`document.querySelector('[data-practice-pane="${key}"]')`;
  await until(()=>evaluate(`Boolean(document.querySelector('.monaco-editor')&&document.querySelector('.excalidraw')&&document.querySelector('[data-practice-docking]'))`));
  await evaluate(`window.__code=document.querySelector('.monaco-editor');window.__board=document.querySelector('.excalidraw');void 0`);
  await until(()=>evaluate(`Boolean(${panel('problem')}&&${panel('board')}?.querySelector('.excalidraw')&&${panel('code')}?.querySelector('.monaco-editor'))`));
+ const close=async title=>evaluate(`(()=>{const tab=[...document.querySelectorAll('.dv-tab')].find(e=>e.textContent.trim()===${JSON.stringify(title)});if(!tab)throw new Error('Tab missing');tab.querySelector('button[aria-label="Close tab"]').click();})()`);
+ if (!await evaluate(`!!document.querySelector('select[aria-label="Pane content"]').closest('[hidden]')`)) throw new Error('Layout options must start collapsed.');
+ await close('Drawing board');
+ await until(()=>evaluate(`!${panel('board')}`));
+ await click('Drawing board');
+ await until(()=>evaluate(`window.__board===${panel('board')}?.querySelector('.excalidraw')`));
+ await evaluate("document.querySelector('[data-workspace-toolbar] button[aria-controls]').click()");
+ await until(()=>evaluate(`!document.querySelector('select[aria-label="Pane content"]').closest('[hidden]')`));
+ await evaluate(`document.querySelector('select[aria-label="Pane content"]').focus()`);
+ await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+ await until(()=>evaluate("document.activeElement === document.querySelector('[data-workspace-toolbar] button[aria-expanded=false]')"));
+ await evaluate("document.querySelector('[data-workspace-toolbar] button[aria-controls]').click()");
+ await until(()=>evaluate(`!document.querySelector('select[aria-label="Pane content"]').closest('[hidden]')`));
  await evaluate(`document.querySelector('.monaco-editor textarea').focus()`);
  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'End',code:'End',windowsVirtualKeyCode:35,modifiers:2});
  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'End',code:'End',windowsVirtualKeyCode:35});
@@ -43,7 +64,6 @@ try{
  await select('Pane content','notes');await select('New pane placement','below');await click('＋ Add pane');
  await until(()=>evaluate(`Boolean(${panel('notes')}?.querySelector('textarea[aria-label="Key insight"]'))`));
  await evaluate(`(()=>{const e=${panel('notes')}.querySelector('textarea[aria-label="Key insight"]');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,'Updated docking insight');e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
- const close=async title=>evaluate(`(()=>{const tab=[...document.querySelectorAll('.dv-tab')].find(e=>e.textContent.trim()===${JSON.stringify(title)});if(!tab)throw new Error('Tab missing');tab.querySelector('button[aria-label="Close tab"]').click();})()`);
  await send('Network.enable');
  await send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:-1,uploadThroughput:-1});
  await close('Problem notes');

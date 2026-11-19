@@ -16,7 +16,7 @@ Open a problem's detail page to see its notes, schedule, learning points, and at
 
 LeetAnki's local Python tools are for working through a solution. Running code here is not the same as submitting it to LeetCode's judge.
 
-Use [panes and layouts](/docs/panes-and-layouts) to put the board, code, description, and notes where you prefer them.
+Choose **Drawing board** to open or focus the board. Open **Layout** to add panes, choose their placement, manage saved layouts, or open terminal sessions in Desktop. See [panes and layouts](/docs/panes-and-layouts) for more.
 
 ## Log the actual outcome
 

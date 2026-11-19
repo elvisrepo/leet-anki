@@ -5,6 +5,15 @@
 .toolbar button:hover { border-color:#8b7cf7; color:#b7abff; }
 .toolbar :focus-visible { outline:2px solid #8b7cf7; outline-offset:2px; }
 .spacer { flex:1; }
+.practiceControls { flex:none; }
+.layoutOptions { align-items:stretch; gap:0; padding:0 8px; }
+.layoutOptions[hidden] { display:none; }
+.layoutGroup { display:flex; flex-wrap:wrap; align-items:center; gap:6px; min-width:0; padding:8px 6px; }
+.layoutGroup:not(:last-child) { border-inline-end:1px solid #232736; }
+@media (max-width:767px) {
+  .layoutGroup { width:100%; padding-inline:0; }
+  .layoutGroup:not(:last-child) { border-inline-end:0; border-bottom:1px solid #232736; }
+}
 .canvas { flex:1; min-width:0; min-height:0; position:relative; }
 .canvas > div { height:100%; width:100%; --dv-background-color:#0b0d12; --dv-group-view-background-color:#10131c; --dv-tabs-and-actions-container-background-color:#11141d; --dv-activegroup-visiblepanel-tab-background-color:#282344; --dv-activegroup-visiblepanel-tab-color:#e8e3ff; --dv-inactivegroup-visiblepanel-tab-background-color:#1b1e2c; --dv-tab-divider-color:#292e40; --dv-separator-border:#30364c; --dv-active-sash-color:#8b7cf7; --dv-drag-over-background-color:#8b7cf72e; --dv-drag-over-border-color:#8b7cf7; --dv-tabs-and-actions-container-height:34px; }
 .pane { height:100%; width:100%; min-height:0; min-width:0; overflow:auto; background:#0f1119; }

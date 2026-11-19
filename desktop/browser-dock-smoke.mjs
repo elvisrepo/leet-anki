@@ -111,6 +111,7 @@ export async function browserDockSmoke({ win, appView, origin, tabs, active, doc
     assert(Math.abs(restoredY - before) < 3, `saved pane placement should restore (${route}: ${before} -> ${restoredY}; ${JSON.stringify(await js(`(() => { const r = document.querySelector('[data-workspace-docking], [data-study-docking]').getBoundingClientRect(); return {y:r.y,height:r.height}; })()`))})`);
     assert(await browser.webContents.executeJavaScript("window.__browserContinuity === 'preserved'"), 'layout restore must keep website state');
     const companion = route === '/notes' ? 'connections' : route.startsWith('/study/') ? 'cards' : 'notes';
+    if (route.endsWith('/solve')) await js("document.querySelector('[data-workspace-toolbar] button[aria-controls]').click()");
     await js(`(() => { const set = (label, value) => { const node = document.querySelector('[aria-label="'+label+'"]'); const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set; setter.call(node,value); node.dispatchEvent(new Event('change',{bubbles:true})); }; set('Pane content',${JSON.stringify(companion)}); set('New pane placement','within'); })()`);
     await click('＋ Add pane');
     await until(() => !browser.getVisible() && !controls().getVisible(), 'inactive browser tab hides both native surfaces');
