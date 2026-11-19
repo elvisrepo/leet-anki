@@ -7,7 +7,7 @@ import { getReadyRecallCount } from './recall-storage';
 export async function getStudyHomeStats(): Promise<StudyHomeStats> {
   const owner = sql<string>`coalesce(${studyResources.topicId}, ${studyResources.id})`;
   const active = and(isNull(studyResources.deletedAt), isNull(studyUnits.deletedAt), sql`not exists (select 1 from study_resources parent where parent.id = ${studyResources.topicId} and parent.deleted_at is not null)`);
-  const [units, cards, dueCards] = await Promise.all([
+  const [units, cards, readyCards] = await Promise.all([
     db.select({ id: owner,
       sections: sql<number>`count(*) filter (where ${studyResources.kind} <> 'topic')::int`,
       completed: sql<number>`count(*) filter (where ${studyResources.kind} <> 'topic' and ${studyUnits.completed})::int`,
@@ -18,7 +18,7 @@ export async function getStudyHomeStats(): Promise<StudyHomeStats> {
     getReadyRecallCount(),
   ]);
   const counts = new Map(cards.map(row => [row.id, row.cards]));
-  return { summaries: units.map(row => ({ ...row, cards: counts.get(row.id) ?? 0, lastActivity: row.lastActivity ? new Date(row.lastActivity).toISOString() : null })), dueCards };
+  return { summaries: units.map(row => ({ ...row, cards: counts.get(row.id) ?? 0, lastActivity: row.lastActivity ? new Date(row.lastActivity).toISOString() : null })), readyCards };
 }
 
 export async function getStudyRecallCount(resourceId: string): Promise<number> {

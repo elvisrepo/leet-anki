@@ -1,7 +1,7 @@
 import type { StudyResource } from './study';
 import type { StudyResumeSummary } from './study-sequence';
 export interface StudyHomeSummary { id: string; sections: number; completed: number; noteBlocks: number; cards: number; lastActivity: string | null }
-export interface StudyHomeStats { summaries: StudyHomeSummary[]; dueCards: number }
+export interface StudyHomeStats { summaries: StudyHomeSummary[]; readyCards: number }
 export function recentStudyTargets<T extends StudyResumeSummary>(resources: StudyResource[], targets: T[]) {
   const activeTopics = new Set(resources.filter(resource => resource.kind === 'topic' && !resource.deletedAt).map(resource => resource.id));
   const materials = new Map(resources.filter(resource => resource.kind !== 'topic' && !resource.deletedAt && (!resource.topicId || activeTopics.has(resource.topicId))).map(resource => [resource.id, resource]));

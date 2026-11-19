@@ -21,7 +21,7 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('Study home aggregate metada
       await db.insert(recallCards).values(rows);
       const stats = await getStudyHomeStats();
       expect(stats.summaries.find(row => row.id === topic.id)).toMatchObject({ sections: 2, completed: 1, noteBlocks: 2, cards: 3 });
-      expect(stats.dueCards).toBe(2);
+      expect(stats.readyCards).toBe(2);
       await db.update(studyUnits).set({ deletedAt: sql`now()` }).where(eq(studyUnits.id, extra));
       expect((await getStudyHomeStats()).summaries.find(row => row.id === topic.id)).toMatchObject({ sections: 1, completed: 0, cards: 2 });
       await db.update(studyResources).set({ deletedAt: sql`now()` }).where(eq(studyResources.id, topic.id));

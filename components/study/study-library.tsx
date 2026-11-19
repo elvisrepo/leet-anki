@@ -37,7 +37,7 @@ function ResumeCard({ target, material, topic }: { target: ResumeTarget; materia
     </div></div>
   </Link>;
 }
-export function StudyLibrary({ resources, targets, stats = { summaries: [], dueCards: 0 } }: { resources: StudyResource[]; targets: ResumeTarget[]; stats?: StudyHomeStats }) {
+export function StudyLibrary({ resources, targets, stats = { summaries: [], readyCards: 0 } }: { resources: StudyResource[]; targets: ResumeTarget[]; stats?: StudyHomeStats }) {
   const router = useRouter(), [pending, run] = useTransition();
   const [adding, setAdding] = useState<{ topicId?: string } | null>(null), [editing, setEditing] = useState<StudyResource | 'new' | null>(null);
   const [query, setQuery] = useState(''), [order, setOrder] = useState('recent'), [manager, setManager] = useState<'unfiled' | 'all' | null>(null), [error, setError] = useState('');
@@ -67,7 +67,7 @@ export function StudyLibrary({ resources, targets, stats = { summaries: [], dueC
       {resumes.map(({ target, material }) => <ResumeCard key={material.id} target={target} material={material} topic={topicMap.get(material.topicId ?? '')} />)}
       {!materials.length && <button type="button" className={styles.resume} onClick={() => setAdding({})}><div className={styles.cover}><span className={styles.plus}>＋</span></div><div><h3 className={styles.resumeTitle}>Bring your first material</h3><p className={styles.muted}>Add a PDF, video, document or course link.</p></div></button>}
       {materials.length > 0 && !resumes.length && <div className={styles.resume}><div className={styles.cover}>✓</div><div><h3 className={styles.resumeTitle}>Your materials are complete</h3><p className={styles.muted}>Revisit a topic or add something new.</p></div></div>}
-      <div className={styles.recall}><span className={styles.recallNumber}>{stats.dueCards}</span><div className="min-w-0 flex-1"><h3 className="text-sm font-semibold">Recall cards due</h3><p className={styles.muted}>{stats.dueCards ? 'Across all your decks' : 'You’re caught up for now'}</p></div><Link href="/cards?view=study" className={`${styles.button} ${styles.primary} ${styles.small}`}>{stats.dueCards ? 'Review' : 'Open Cards'}</Link></div>
+      <div className={styles.recall}><span className={styles.recallNumber}>{stats.readyCards}</span><div className="min-w-0 flex-1"><h3 className="text-sm font-semibold">Recall cards ready now</h3><p className={styles.muted}>{stats.readyCards ? 'Across all your decks' : 'You’re caught up for now'}</p></div><Link href="/cards?view=study" className={`${styles.button} ${styles.primary} ${styles.small}`}>{stats.readyCards ? 'Study cards' : 'Open Cards'}</Link></div>
     </div></section>}
     <section className={styles.section} aria-labelledby="study-topics-title"><div className={styles.sectionHeader}><h2 id="study-topics-title" className={styles.sectionTitle}>Topics <span className={styles.count}>{matchingTopics.length}</span></h2><select className={styles.sort} aria-label="Sort study topics" value={order} onChange={event => setOrder(event.target.value)}><option value="recent">Last studied</option><option value="title">Title A–Z</option><option value="newest">Newest first</option></select></div>
       <div className={styles.topicGrid}>{matchingTopics.map(topic => {

@@ -11,7 +11,7 @@ import { RecallContent } from './content';
 import { recallChanged } from './events';
 const labels = { again: ['Again', 'Could not recall'], hard: ['Hard', 'Difficult to recall'], good: ['Good', 'Recalled correctly'], easy: ['Easy', 'Recalled immediately'] };
 export function RecallReview() {
-  return <Link href="/cards" className="flex items-center justify-between rounded-xl border border-accent/30 bg-panel p-4 text-sm text-accent"><span>Active recall · Your decks and cards</span><span>Open Cards →</span></Link>;
+  return <Link href="/cards" className="flex items-center justify-between rounded-xl border border-accent/30 bg-panel p-4 text-sm text-accent"><span>Recall cards</span><span>Open Cards →</span></Link>;
 }
 export function RecallSession({ initialDeck = '' }: { initialDeck?: string }) {
   const [deck, setDeck] = useState(initialDeck);
@@ -24,7 +24,7 @@ export function RecallSession({ initialDeck = '' }: { initialDeck?: string }) {
     if (locked.current) return;
     locked.current = true; setBusy(true); setError('');
     try { const rows = await loadRecallCards({ dueOnly: true, deck: deck || undefined }); if (alive.current) { setQueue(rows); setUndo(null); setRevealed(false); setLoaded(true); request.current = null; } }
-    catch { if (alive.current) setError('Could not load due cards. Try again.'); }
+    catch { if (alive.current) setError('Could not load cards. Try again.'); }
     finally { locked.current = false; if (alive.current) setBusy(false); }
   }, [deck]);
   useEffect(() => { alive.current = true; const timer = setTimeout(() => { void load(); }, 0); return () => { alive.current = false; clearTimeout(timer); }; }, [load]);
@@ -65,7 +65,7 @@ export function RecallSession({ initialDeck = '' }: { initialDeck?: string }) {
   });
   return <div className="mt-4 space-y-4">
     <RecallDeckSelect value={deck} onChange={setDeck} disabled={busy} />
-    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted"><span>{loaded ? `${queue.length} due in this batch · ${reviewed} reviewed` : 'Loading due cards…'}</span><button disabled={busy} onClick={() => void load()} className="rounded border border-panel-border px-2 py-1 text-accent disabled:opacity-40">Refresh due cards</button></div>
+    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted"><span>{loaded ? `${queue.length} ready in this batch · ${reviewed} reviewed` : 'Loading cards…'}</span><button disabled={busy} onClick={() => void load()} className="rounded border border-panel-border px-2 py-1 text-accent disabled:opacity-40">Refresh ready cards</button></div>
     {undo && <button type="button" disabled={busy} onClick={() => void undoLast()} className="rounded-lg border border-panel-border px-3 py-2 text-xs text-accent">Undo last rating</button>}
     {last && <p role="status" className="text-xs text-emerald-300">{last}</p>}
     {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
@@ -77,8 +77,8 @@ export function RecallSession({ initialDeck = '' }: { initialDeck?: string }) {
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{RECALL_RATINGS.map((rating) => <button key={rating} disabled={busy} onClick={() => void rate(rating)} className="rounded-lg border border-panel-border px-3 py-2 text-left text-sm text-slate-200 hover:border-accent hover:bg-accent/10 disabled:opacity-40"><span className="block font-semibold">{labels[rating][0]} · {RECALL_RATINGS.indexOf(rating) + 1}</span>{card.intervals?.[rating] && <span className="block text-xs text-accent">{intervalLabel(card.intervals[rating])}</span>}<span className="text-[10px] text-muted">{labels[rating][1]}</span></button>)}</div>
       </>}
       {card.sourceHref ? <RecallSourceLink card={card} newTab className="inline-block text-xs text-accent underline" /> : <p className="text-xs text-muted">{['Standalone recall card', 'Imported card'].includes(card.sourceTitle) ? 'No source link attached.' : 'Original source is unavailable. Your saved question and answer are retained.'}</p>}
-    </article> : loaded && <p className="text-sm text-muted">No more cards are due right now. Learning cards rated Again or Hard may return soon—refresh when you are ready.</p>}
-    <p className="text-[10px] text-muted">Space to reveal · 1–4 to rate. FSRS schedules these cards independently of coding reviews. Each batch contains up to 100 due cards.</p>
+    </article> : loaded && <p className="text-sm text-muted">No cards ready right now. Learning cards rated Again or Hard may be ready soon.</p>}
+    <p className="text-[10px] text-muted">Space to reveal · 1–4 to rate. Each batch contains up to 100 ready cards.</p>
   </div>;
 }
 
