@@ -38,7 +38,8 @@ function asStatus(value?: string): Status | undefined {
 }
 
 const selectClass =
-  'rounded-lg border border-panel-border bg-panel px-3 py-2 text-sm text-slate-200 outline-none focus:border-accent';
+  'w-full min-w-0 rounded-lg border border-panel-border bg-panel px-3 py-2 text-sm text-slate-200 outline-none focus:border-accent';
+const wideColumn = 'hidden @min-[52rem]:table-cell';
 
 export async function ProblemCatalog({
   searchParams,
@@ -71,9 +72,9 @@ export async function ProblemCatalog({
     getTopicSummaries(today, 'all', track),
   ]);
 
-  const hasFilters = Boolean(
-    filters.topic || filters.difficulty || filters.status || filters.due || filters.q,
-  );
+  const secondaryFilters = [filters.topic, filters.difficulty, filters.status, filters.due];
+  const activeFilterCount = secondaryFilters.filter(Boolean).length;
+  const hasFilters = activeFilterCount > 0 || Boolean(filters.q);
 
   return (
     <div className="space-y-6">
@@ -88,87 +89,99 @@ export async function ProblemCatalog({
         </div>
       </div>
 
-      <Card>
-        {track === 'dsa' && <div className="mb-4 max-w-sm">
-          <ProblemListSelector value={list} options={[...listOptions, {
-            slug: 'all', name: 'All coding problems',
-            total: globalSummary.reduce((n, topic) => n + topic.total, 0),
-            solved: globalSummary.reduce((n, topic) => n + topic.solved, 0),
-          }]} />
-        </div>}
-        <form action={basePath} method="get" className="flex flex-wrap items-end gap-3">
+      <Card className="@container">
+        <form
+          key={JSON.stringify([list, filters.q, ...secondaryFilters])}
+          action={basePath}
+          method="get"
+          aria-label="Find problems"
+          className="max-w-5xl space-y-3"
+        >
           {track === 'dsa' && <input type="hidden" name="list" value={list} />}
-          <label className="flex flex-col gap-1 text-xs text-muted">
-            Topic
-            <select name="topic" defaultValue={filters.topic ?? ''} className={selectClass}>
-              <option value="">All topics</option>
-              {topicSummaries.filter((t) => t.total > 0).map((t) => (
-                <option key={t.slug} value={t.slug}>
-                  {t.name} ({t.solved}/{t.total})
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="flex flex-col gap-1 text-xs text-muted">
-            Difficulty
-            <select name="difficulty" defaultValue={filters.difficulty ?? ''} className={selectClass}>
-              <option value="">Any</option>
-              {DIFFICULTIES.map((d) => (
-                <option key={d} value={d}>
-                  {d[0].toUpperCase() + d.slice(1)}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="flex flex-col gap-1 text-xs text-muted">
-            Status
-            <select name="status" defaultValue={filters.status ?? ''} className={selectClass}>
-              <option value="">Any</option>
-              {STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {STATUS_LABELS[s]}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="flex flex-col gap-1 text-xs text-muted">
-            Due
-            <select name="due" defaultValue={filters.due ?? ''} className={selectClass}>
-              <option value="">Any</option>
-              <option value="today">Due today</option>
-              <option value="overdue">Overdue</option>
-            </select>
-          </label>
-
-          <label className="flex min-w-48 flex-1 flex-col gap-1 text-xs text-muted">
-            Search
-            <input
-              name="q"
-              defaultValue={filters.q ?? ''}
-              placeholder="Title or pattern tag…"
-              className={selectClass}
-            />
-          </label>
-
-          <div className="flex items-center gap-2 pb-0.5">
-            <Button type="submit" variant="secondary" size="sm">
-              Apply
-            </Button>
-            {hasFilters && (
-              <Link href={track === 'design' ? basePath : `${basePath}?list=${list}`} className="text-xs text-muted hover:text-slate-200">
-                Clear
-              </Link>
-            )}
+          <div className={track === 'dsa' ? 'grid items-start gap-3 @min-[38rem]:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]' : ''}>
+            {track === 'dsa' && <ProblemListSelector value={list} options={[...listOptions, {
+              slug: 'all', name: 'All coding problems',
+              total: globalSummary.reduce((n, topic) => n + topic.total, 0),
+              solved: globalSummary.reduce((n, topic) => n + topic.solved, 0),
+            }]} />}
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="flex min-w-0 basis-36 grow flex-col gap-1.5 text-xs text-muted">
+                Search
+                <input type="search" name="q" defaultValue={filters.q ?? ''} placeholder="Title or pattern tag…" className={selectClass} />
+              </label>
+              <Button type="submit" variant="secondary">Search</Button>
+            </div>
           </div>
+
+          <details className="group">
+            <summary className="inline-flex cursor-pointer list-none items-center gap-2 rounded-lg border border-panel-border px-4 py-2 text-sm font-medium text-slate-200 hover:border-slate-500 [&::-webkit-details-marker]:hidden">
+              <span>{activeFilterCount ? `Filters (${activeFilterCount})` : 'Filters'}</span>
+              <svg aria-hidden="true" className="group-open:rotate-180" width="12" height="12" viewBox="0 0 12 12" fill="none">
+                <path d="m2.5 4.5 3.5 3.5 3.5-3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </summary>
+            <div className="mt-3 grid gap-3 @min-[26rem]:grid-cols-2 @min-[52rem]:grid-cols-4">
+              <label className="flex min-w-0 flex-col gap-1 text-xs text-muted">
+                Topic
+                <select name="topic" defaultValue={filters.topic ?? ''} className={selectClass}>
+                  <option value="">All topics</option>
+                  {topicSummaries.filter((t) => t.total > 0).map((t) => (
+                    <option key={t.slug} value={t.slug}>
+                      {t.name} ({t.solved}/{t.total})
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="flex min-w-0 flex-col gap-1 text-xs text-muted">
+                Difficulty
+                <select name="difficulty" defaultValue={filters.difficulty ?? ''} className={selectClass}>
+                  <option value="">Any</option>
+                  {DIFFICULTIES.map((d) => (
+                    <option key={d} value={d}>
+                      {d[0].toUpperCase() + d.slice(1)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="flex min-w-0 flex-col gap-1 text-xs text-muted">
+                Status
+                <select name="status" defaultValue={filters.status ?? ''} className={selectClass}>
+                  <option value="">Any</option>
+                  {STATUSES.map((s) => (
+                    <option key={s} value={s}>
+                      {STATUS_LABELS[s]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="flex min-w-0 flex-col gap-1 text-xs text-muted">
+                Due
+                <select name="due" defaultValue={filters.due ?? ''} className={selectClass}>
+                  <option value="">Any</option>
+                  <option value="today">Due today</option>
+                  <option value="overdue">Overdue</option>
+                </select>
+              </label>
+            </div>
+            <Button type="submit" variant="secondary" className="mt-3">Apply filters</Button>
+          </details>
+          {hasFilters && (
+            <Link
+              href={track === 'design' ? basePath : `${basePath}?list=${list}`}
+              className="inline-block text-xs text-muted hover:text-slate-200"
+            >
+              Clear search and filters
+            </Link>
+          )}
         </form>
       </Card>
 
-      <div className="overflow-x-auto rounded-xl border border-panel-border">
-        <table className="w-full min-w-[760px] text-left text-sm">
-          <thead className="bg-[#0e1117] text-xs tracking-wide text-muted uppercase">
+      <div className="@container rounded-xl border border-panel-border">
+        <table aria-label={track === 'design' ? 'Design prompts' : 'Coding problems'} className="w-full table-fixed text-left text-sm @min-[52rem]:table-auto">
+          <thead className="hidden bg-[#0e1117] text-xs tracking-wide text-muted uppercase @min-[52rem]:table-header-group">
             <tr>
               <th className="px-4 py-3 font-medium">#</th>
               <th className="px-4 py-3 font-medium">Title</th>
@@ -182,10 +195,10 @@ export async function ProblemCatalog({
           <tbody className="divide-y divide-panel-border">
             {rows.map((row) => (
               <tr key={row.id} className="transition-colors hover:bg-white/[0.03]">
-                <td className="px-4 py-2.5 font-mono text-xs text-muted">
+                <td className={`${wideColumn} px-4 py-2.5 font-mono text-xs text-muted`}>
                   {String(row.id).padStart(3, '0')}
                 </td>
-                <td className="px-4 py-2.5">
+                <td className="px-4 py-3 wrap-anywhere @min-[52rem]:py-2.5">
                   <Link
                     href={`/problems/${row.slug}${track === 'design' ? '/design' : ''}`}
                     className="font-medium text-slate-100 hover:text-accent"
@@ -197,18 +210,25 @@ export async function ProblemCatalog({
                       <PremiumBadge />
                     </span>
                   )}
+                  <div className="mt-2 flex flex-wrap items-center gap-2 @min-[52rem]:hidden">
+                    <DifficultyBadge difficulty={row.difficulty} />
+                    <StatusBadge status={row.status} />
+                    {row.nextReviewDate && (
+                      <span className="text-xs text-muted">Next review · {relativeDayLabel(row.nextReviewDate, today)}</span>
+                    )}
+                  </div>
                 </td>
-                <td className="px-4 py-2.5 text-muted">{row.topicName}</td>
-                <td className="px-4 py-2.5">
+                <td className={`${wideColumn} px-4 py-2.5 wrap-anywhere text-muted`}>{row.topicName}</td>
+                <td className={`${wideColumn} px-4 py-2.5`}>
                   <DifficultyBadge difficulty={row.difficulty} />
                 </td>
-                <td className="px-4 py-2.5">
+                <td className={`${wideColumn} px-4 py-2.5`}>
                   <StatusBadge status={row.status} />
                 </td>
-                <td className="px-4 py-2.5 text-muted tabular-nums">
+                <td className={`${wideColumn} px-4 py-2.5 text-muted tabular-nums`}>
                   {row.successStreak > 0 ? `${row.successStreak}×` : '—'}
                 </td>
-                <td className="px-4 py-2.5 whitespace-nowrap text-muted">
+                <td className={`${wideColumn} px-4 py-2.5 whitespace-nowrap text-muted`}>
                   {relativeDayLabel(row.nextReviewDate, today)}
                 </td>
               </tr>

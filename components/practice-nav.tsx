@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { SectionTabs } from './section-tabs';
 
 export function PracticeNav({ active }: { active: 'coding' | 'design' | 'behavioral' | 'review' }) {
-  return <SectionTabs label="Practice sections" activeKey={active}>
+  return <SectionTabs label="Practice sections" activeKey={active} wrap>
     {[
       { id: 'coding', href: '/problems', label: 'Coding' },
       { id: 'design', href: '/system-design', label: 'System Design' },

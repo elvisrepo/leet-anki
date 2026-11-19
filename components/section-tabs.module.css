@@ -5,6 +5,8 @@
 .strip > :is(a,button):hover { background:#ffffff0d; color:#e2e8f0; }
 .strip > :is(a,button):focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
 .strip > [aria-current=page], .strip > [aria-pressed=true] { background:#8b7cf726; color:var(--accent); }
+.wrap { flex-wrap:wrap; overflow:visible; }
+.wrap > a { max-width:100%; padding-inline:12px; white-space:normal; text-align:center; }
 .left,.right { position:absolute; top:1px; bottom:1px; width:18px; pointer-events:none; border-radius:inherit; }
 .left { left:1px; background:linear-gradient(to right,var(--tab-surface),transparent); }
 .right { right:1px; background:linear-gradient(to left,var(--tab-surface),transparent); }
