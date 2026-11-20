@@ -9,6 +9,7 @@ import {
   useSyncExternalStore,
   type Ref,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { cn } from '@/lib/cn';
 import {
   DEFAULT_TIMER_MINUTES,
@@ -202,9 +203,10 @@ export function SolveTimer({
         )}
       </div>
 
-      {expired && timer && (
+      {expired && createPortal(
         <div
           role="alert"
+          data-solve-timer-alert
           className="fixed inset-x-4 bottom-[calc(8rem+env(safe-area-inset-bottom))] z-50 rounded-xl border border-amber-500/50 bg-panel p-4 shadow-2xl ring-1 ring-amber-500/20 md:inset-x-auto md:right-6 md:bottom-6 md:w-96"
         >
           <p className="text-sm font-semibold text-amber-300">
@@ -237,7 +239,8 @@ export function SolveTimer({
               Stop timer
             </button>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );
