@@ -77,6 +77,11 @@ export function DockLayoutWorkspace() {
     catch { setMessage('Could not save the layout. Device storage may be full.'); }
   };
   const defaultDirection = persistence.compact ? 'within' : 'right';
+  const openQuickPane = (id: 'board' | 'browser') => {
+    if (focusApi?.hasMaximizedGroup() && !focusApi.getPanel(id)?.api.isMaximized()) focusApi.exitMaximizedGroup();
+    dock.open(id, defaultDirection);
+    setLayoutOpen(false);
+  };
   const paneControls = <>
     <select aria-label="Pane content" value={choice} onChange={event => setChoice(event.target.value)}>{Object.entries(dock.config.paneTitles).filter(([id]) => id !== 'browser' || desktopBrowser).map(([id, title]) => <option key={id} value={id}>{title}</option>)}{desktopTerminal && <><option value="new:terminal">New terminal</option><option value="new:herdr">Herdr session</option></>}</select>
     <select aria-label="New pane placement" value={direction ?? defaultDirection} onChange={event => setDirection(event.target.value as typeof direction)}><option value="right">Split right</option><option value="below">Split below</option><option value="within">As a tab</option></select>
@@ -104,11 +109,8 @@ export function DockLayoutWorkspace() {
         <button type="button" ref={layoutButton} aria-expanded={layoutOpen} aria-controls={layoutId} onClick={() => setLayoutOpen(open => !open)}>
           Layout <span aria-hidden="true">{layoutOpen ? '▴' : '▾'}</span>
         </button>
-        <button type="button" disabled={!focusApi} onClick={() => {
-          if (focusApi?.hasMaximizedGroup() && !focusApi.getPanel('board')?.api.isMaximized()) focusApi.exitMaximizedGroup();
-          dock.open('board', defaultDirection);
-          setLayoutOpen(false);
-        }}>Drawing board</button>
+        <button type="button" disabled={!focusApi} onClick={() => openQuickPane('board')}>Drawing board</button>
+        {desktopBrowser && <button type="button" disabled={!focusApi} onClick={() => openQuickPane('browser')}>Browser</button>}
       </div>
       <div id={layoutId} hidden={!layoutOpen} className={`${s.toolbar} ${s.layoutOptions}`}>
         <div className={s.layoutGroup} role="group" aria-label="Panes">{paneControls}</div>

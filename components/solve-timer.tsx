@@ -19,7 +19,9 @@ import {
   parseStoredTimer,
   remainingSeconds,
   timerElapsedSeconds,
+  timerOvertimeSeconds,
   timerStorageKey,
+  toggleTimerPause,
   type StoredTimer,
 } from '@/lib/solve-timer';
 
@@ -64,20 +66,25 @@ export function SolveTimer({
   timerLabel?: string;
   ref?: Ref<SolveTimerHandle>;
 }) {
+  const [now, setNow] = useState(() => Date.now());
+  const subscribe = useCallback((onStoreChange: () => void) => subscribeToTimer(() => {
+    setNow(Date.now());
+    onStoreChange();
+  }), []);
   const getRawTimer = useCallback(
     () => window.localStorage.getItem(timerStorageKey(problemId)),
     [problemId],
   );
-  const rawTimer = useSyncExternalStore(subscribeToTimer, getRawTimer, () => null);
+  const rawTimer = useSyncExternalStore(subscribe, getRawTimer, () => null);
   const timer = useMemo(() => parseStoredTimer(rawTimer), [rawTimer]);
-  const [now, setNow] = useState(() => Date.now());
   const [selectedMinutes, setSelectedMinutes] = useState(defaultMinutes);
 
   const keepGoingAt = timer?.keepGoingAt ?? null;
+  const paused = timer?.pausedAt !== undefined;
   const expired = timer !== null && keepGoingAt === null && isTimerExpired(timer, now);
-  const ticking = timer !== null && (keepGoingAt !== null || !expired);
+  const ticking = timer !== null && !paused && !expired;
   const remaining = timer ? remainingSeconds(timer, now) : 0;
-  const overtime = keepGoingAt !== null ? Math.max(0, Math.floor((now - keepGoingAt) / 1000)) : 0;
+  const overtime = timer ? timerOvertimeSeconds(timer, now) : 0;
   const phase =
     timer === null ? 'idle' : keepGoingAt !== null ? 'overtime' : expired ? 'expired' : 'running';
   const timerMinutes = timer ? Math.round(timer.durationSeconds / 60) : 0;
@@ -118,10 +125,18 @@ export function SolveTimer({
     writeTimer(problemId, { ...timer, keepGoingAt: at });
   };
 
+  const togglePause = () => {
+    if (!timer || getRawTimer() !== rawTimer) return;
+    const at = Date.now();
+    setNow(at);
+    const next = toggleTimerPause(timer, at);
+    if (next !== timer) writeTimer(problemId, next);
+  };
+
   const getElapsedSeconds = useCallback(() => {
     if (!timer) return undefined;
-    return timerElapsedSeconds(timer, Date.now(), keepGoingAt);
-  }, [timer, keepGoingAt]);
+    return timerElapsedSeconds(timer, Date.now());
+  }, [timer]);
 
   const startIfIdle = useCallback(() => {
     if (timer !== null) return;
@@ -178,11 +193,9 @@ export function SolveTimer({
           <>
             <span
               role="timer"
-              aria-label={
-                phase === 'overtime'
-                  ? `Overtime ${formatTimerClock(overtime)}`
-                  : `${formatTimerClock(remaining)} remaining of ${timerMinutes} minutes`
-              }
+              aria-label={`${paused ? 'Paused. ' : ''}${phase === 'overtime'
+                ? `Overtime ${formatTimerClock(overtime)}`
+                : `${formatTimerClock(remaining)} remaining of ${timerMinutes} minutes`}`}
               className={cn(
                 'min-w-12 px-1 text-center font-mono text-sm tabular-nums',
                 phase === 'overtime' || expired ? 'text-amber-300' : 'text-slate-100',
@@ -191,6 +204,20 @@ export function SolveTimer({
               {phase === 'overtime' ? `+${formatTimerClock(overtime)}` : formatTimerClock(remaining)}
             </span>
             <span className="text-[10px] text-muted">{timerMinutes}m</span>
+            {!expired && (
+              <button
+                type="button"
+                onClick={togglePause}
+                title={paused ? 'Resume timer' : 'Pause timer'}
+                className={cn(
+                  'cursor-pointer rounded border px-1.5 py-0.5 text-[11px] transition-colors',
+                  paused ? 'border-accent/50 bg-accent/15 text-accent hover:bg-accent/25'
+                    : 'border-panel-border text-slate-200 hover:border-accent/50',
+                )}
+              >
+                {paused ? 'Resume' : 'Pause'}
+              </button>
+            )}
             <button
               type="button"
               onClick={stop}

@@ -9,7 +9,9 @@ import {
   parseStoredTimer,
   remainingSeconds,
   timerElapsedSeconds,
+  timerOvertimeSeconds,
   timerStorageKey,
+  toggleTimerPause,
   type StoredTimer,
 } from '../lib/solve-timer';
 
@@ -60,18 +62,46 @@ describe('solve timer', () => {
 
   it('caps unconfirmed runovers at the selected duration', () => {
     const t = timer(1200);
-    expect(timerElapsedSeconds(t, START + 300_000, null)).toBe(300);
-    expect(timerElapsedSeconds(t, START + 3_600_000, null)).toBe(1200);
+    expect(timerElapsedSeconds(t, START + 300_000)).toBe(300);
+    expect(timerElapsedSeconds(t, START + 3_600_000)).toBe(1200);
   });
 
   it('adds overtime only after Keep going', () => {
-    const t = timer(1200);
     const keepGoingAt = START + 1_200_000;
-    expect(timerElapsedSeconds(t, keepGoingAt, keepGoingAt)).toBe(1200);
-    expect(timerElapsedSeconds(t, keepGoingAt + 93_000, keepGoingAt)).toBe(1293);
-    expect(timerElapsedSeconds(t, keepGoingAt + 93_000, keepGoingAt)).toBeLessThanOrEqual(
-      MAX_TIMER_SECONDS,
-    );
+    const t = timer(1200, keepGoingAt);
+    expect(timerElapsedSeconds(t, keepGoingAt)).toBe(1200);
+    expect(timerElapsedSeconds(t, keepGoingAt + 93_000)).toBe(1293);
+    expect(timerElapsedSeconds(t, keepGoingAt + MAX_TIMER_SECONDS * 1000)).toBe(MAX_TIMER_SECONDS);
+  });
+
+  it('persists a pause past the original deadline and keeps only active time', () => {
+    const t = timer(1200);
+    const pauseAt = START + 250_500;
+    const resumeAt = START + 3_600_000;
+    const paused = toggleTimerPause(t, pauseAt);
+    expect(parseStoredTimer(JSON.stringify(paused), resumeAt)).toEqual(paused);
+    expect(remainingSeconds(paused, resumeAt)).toBe(950);
+    expect(isTimerExpired(paused, resumeAt)).toBe(false);
+    expect(timerElapsedSeconds(paused, resumeAt)).toBe(250);
+
+    const resumed = toggleTimerPause(paused, resumeAt);
+    expect(resumed.pausedAt).toBeUndefined();
+    expect(remainingSeconds(resumed, resumeAt)).toBe(950);
+    expect(timerElapsedSeconds(resumed, resumeAt + 500)).toBe(251);
+    expect(isTimerExpired(resumed, resumeAt + 949_499)).toBe(false);
+    expect(isTimerExpired(resumed, resumeAt + 949_500)).toBe(true);
+    expect(toggleTimerPause(resumed, resumeAt + 949_500)).toBe(resumed);
+  });
+
+  it('freezes overtime and excludes each pause from the logged duration', () => {
+    const keepGoingAt = START + 1_201_000;
+    const paused = toggleTimerPause(timer(1200, keepGoingAt), keepGoingAt + 3_500);
+    const resumed = toggleTimerPause(paused, keepGoingAt + 10_500);
+    const pausedAgain = toggleTimerPause(resumed, keepGoingAt + 12_000);
+    expect(timerOvertimeSeconds(pausedAgain, keepGoingAt + 23_000)).toBe(5);
+    expect(timerElapsedSeconds(pausedAgain, keepGoingAt + 23_000)).toBe(1205);
+    const resumedAgain = toggleTimerPause(pausedAgain, keepGoingAt + 23_000);
+    expect(timerElapsedSeconds(resumedAgain, keepGoingAt + 25_000)).toBe(1207);
   });
 
   it('parses valid persisted timers and rejects malformed ones', () => {

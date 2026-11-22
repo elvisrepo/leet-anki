@@ -121,6 +121,18 @@ export async function browserDockSmoke({ win, appView, origin, tabs, active, doc
     await until(aligned, 'selecting browser tab restores both native surfaces');
     await js("[...document.querySelectorAll('.dv-tab')].find(node => node.textContent.trim() === 'Browser').querySelector('[aria-label=\"Close tab\"]').click()");
     await until(() => !browser.getVisible() && !controls().getVisible(), 'closing browser pane hides native surfaces');
+    if (route.endsWith('/solve')) {
+      await click('Workspace only');
+      await until(() => js("document.documentElement.dataset.workspaceOnly === 'true' && !document.querySelector('[data-practice-session-controls]').checkVisibility()"), 'workspace-only mode hides session controls');
+      await click('Browser');
+      await until(aligned, 'toolbar opens Browser in workspace-only mode');
+      assert(controls().getVisible() && await browser.webContents.executeJavaScript("window.__browserContinuity === 'preserved'"), 'workspace-only browser keeps its controls and current page');
+      await js("document.querySelector('[data-workspace-menu] summary').click()");
+      await click('Restore navigation');
+      await until(() => js("!document.documentElement.dataset.workspaceOnly"), 'navigation restores');
+      await js("[...document.querySelectorAll('.dv-tab')].find(node => node.textContent.trim() === 'Browser').querySelector('[aria-label=\"Close tab\"]').click()");
+      await until(() => !browser.getVisible() && !controls().getVisible(), 'closing the reopened browser hides native surfaces');
+    }
     await win.webContents.executeJavaScript("window.desktop.command({type:'toggle'})");
     await until(aligned, 'Show browser reopens a docked pane');
     // Remote website gets no docking bridge, even at the same loopback origin.

@@ -6,6 +6,7 @@ export interface StoredTimer {
   durationSeconds: number;
   startedAt: number;
   keepGoingAt: number | null;
+  pausedAt?: number;
 }
 
 export function timerStorageKey(problemId: number): string {
@@ -39,32 +40,56 @@ export function parseStoredTimer(raw: string | null, now = Date.now()): StoredTi
     }
     keepGoingAt = Math.round(rawKeepGoing);
   }
+  const { pausedAt } = data as Record<string, unknown>;
+  if (pausedAt !== undefined && (
+    typeof pausedAt !== 'number' ||
+    !Number.isFinite(pausedAt) ||
+    pausedAt < (keepGoingAt ?? startedAt) ||
+    pausedAt > now + 5 * 60_000 ||
+    (keepGoingAt === null && pausedAt - startedAt >= durationSeconds * 1000)
+  )) return null;
   return {
     durationSeconds: Math.max(1, Math.round(durationSeconds)),
     startedAt: Math.round(startedAt),
     keepGoingAt,
+    ...(pausedAt === undefined ? {} : { pausedAt: Math.round(pausedAt) }),
   };
 }
 
 export function remainingSeconds(timer: StoredTimer, now: number): number {
-  const remainingMs = timer.durationSeconds * 1000 - (now - timer.startedAt);
+  const remainingMs = timer.durationSeconds * 1000 - ((timer.pausedAt ?? now) - timer.startedAt);
   return Math.max(0, Math.ceil(remainingMs / 1000));
 }
 
 export function isTimerExpired(timer: StoredTimer, now: number): boolean {
-  return now - timer.startedAt >= timer.durationSeconds * 1000;
+  return (timer.pausedAt ?? now) - timer.startedAt >= timer.durationSeconds * 1000;
 }
 
-export function timerElapsedSeconds(
-  timer: StoredTimer,
-  now: number,
-  keepGoingAt: number | null,
-): number {
-  if (keepGoingAt !== null) {
-    const overtime = Math.max(0, Math.floor((now - keepGoingAt) / 1000));
-    return Math.min(MAX_TIMER_SECONDS, timer.durationSeconds + overtime);
+export function toggleTimerPause(timer: StoredTimer, now: number): StoredTimer {
+  const { pausedAt, ...running } = timer;
+  if (pausedAt !== undefined) {
+    // Move both time origins forward so the paused interval counts toward neither phase.
+    const pausedMs = Math.max(0, now - pausedAt);
+    return {
+      ...running,
+      startedAt: running.startedAt + pausedMs,
+      keepGoingAt: running.keepGoingAt === null ? null : running.keepGoingAt + pausedMs,
+    };
   }
-  const spent = Math.max(0, Math.floor((now - timer.startedAt) / 1000));
+  if (timer.keepGoingAt === null && isTimerExpired(timer, now)) return timer;
+  return { ...timer, pausedAt: Math.max(now, timer.keepGoingAt ?? timer.startedAt) };
+}
+
+export function timerOvertimeSeconds(timer: StoredTimer, now: number): number {
+  if (timer.keepGoingAt === null) return 0;
+  return Math.max(0, Math.floor(((timer.pausedAt ?? now) - timer.keepGoingAt) / 1000));
+}
+
+export function timerElapsedSeconds(timer: StoredTimer, now: number): number {
+  if (timer.keepGoingAt !== null) {
+    return Math.min(MAX_TIMER_SECONDS, timer.durationSeconds + timerOvertimeSeconds(timer, now));
+  }
+  const spent = Math.max(0, Math.floor(((timer.pausedAt ?? now) - timer.startedAt) / 1000));
   return Math.min(timer.durationSeconds, spent);
 }
 
