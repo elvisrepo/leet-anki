@@ -57,10 +57,7 @@ stay compact at the front, without a close ×, and return on the next launch.
 Right-click to **Unpin tab** or deliberately **Close tab**. Keyboard users can
 focus the tab and press Shift+F10. Pinning keeps the existing page and history.
 
-**Find in page:** focus the desktop browser pane and press **Ctrl/⌘+F**. Enter
-search text to see the current/total match count. Enter or ↓ finds the next match;
-Shift+Enter or ↑ finds the previous one. Escape closes the bar. Each tab keeps
-its own search while open; the app's editor search shortcuts remain separate.
+**Find in page:** press **Ctrl/⌘+F** in the workspace or browser pane to find text on that page. Enter or ↓ moves to the next match. Shift+Enter or ↑ moves to the previous match. Escape closes the bar. **Ctrl/⌘+K** opens Search for saved content across the workspace.
 
 In the desktop browser pane, use **☆** beside the address, or **Ctrl/⌘+D**, to save
 the current page. The toolbar below the address shows links and folders. Use

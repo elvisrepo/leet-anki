@@ -61,12 +61,17 @@ try {
   await until(() => evaluate('!!document.querySelector("[data-focus-summary]")'), 'end of day reveals summary');
   assert((await text()).includes('State machine implemented') && (await text()).includes('Handled break deadlines'), 'Accomplishments appear alongside time');
   await input('[aria-label="Daily accomplishment note"]', 'Shipped a useful feature.'); await button('Save reflection'); await until(async () => (await text()).includes('Saved'), 'daily reflection');
+  const plan = 'Review the state machine\nSketch the API';
+  await input('#next-workday-tasks', plan);
+  await button('Save tasks');
+  await until(() => evaluate('fetch("/api/focus").then(r => r.json()).then(v => v.day.nextTaskTitles?.length === 2)'), 'next workday tasks save');
   await screenshot('review');
   await button('Explore history & trends');
   await until(async () => (await text()).includes('History & trends'), 'history unlocks');
   const unlocked=await evaluate('fetch("/api/focus").then(r=>r.json())'); assert(unlocked.history.length===1 && unlocked.day.summary.sessions===2 && unlocked.day.summary.breakSeconds>=11*60, 'Summary counts and history persist');
   await send('Page.reload'); await until(async () => (await text()).includes('Your day, in review'), 'finished day survives reload');
   assert(await evaluate(`document.querySelector('[aria-label="Daily accomplishment note"]').value === 'Shipped a useful feature.'`), 'Daily note survives reload');
+  assert(await evaluate(`document.querySelector('#next-workday-tasks').value === ${JSON.stringify(plan)}`), 'Next workday plan survives reload');
   for(const width of [900,390]) { await send('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:false}); await pause(200); assert(await evaluate('document.documentElement.scrollWidth<=innerWidth+1'), `Focus fits ${width}px`); }
   await screenshot('mobile');
   await button('Resume today'); await until(async () => (await text()).includes('I’m Done for Today'), 'resume hides summary');

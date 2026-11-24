@@ -1,10 +1,13 @@
 import { z } from 'zod';
 
 export class FocusError extends Error {}
-const title = z.string().trim().min(1).max(200);
+export const MAX_TASK_TITLE_LENGTH = 200;
+const title = z.string().trim().min(1).max(MAX_TASK_TITLE_LENGTH);
 const note = z.string().max(10000);
 const id = z.uuid();
 const stamp = z.iso.datetime();
+export const MAX_NEXT_TASKS = 20;
+const nextTaskTitles = z.array(title).max(MAX_NEXT_TASKS);
 export const focusGoalSchema = z.object({
   mode: z.enum(['time', 'sessions', 'none']), target: z.number().min(0.25).max(1440),
   workingDays: z.array(z.number().int().min(0).max(6)).min(1).max(7).refine(v => new Set(v).size === v.length),
@@ -16,6 +19,7 @@ export const focusDaySchema = z.object({
   date: z.iso.date(), timezone: z.string().min(1).max(100), revision: z.number().int().min(0), finishedAt: stamp.nullable(), reflection: note,
   goal: focusGoalSchema,
   tasks: z.array(z.object({ id, title, done: z.boolean(), boardTaskId: id.optional() })).max(200),
+  nextTaskTitles: nextTaskTitles.optional(),
   sessions: z.array(z.object({ id, objective: title, title, note, taskIds: z.array(id).max(200), startedAt: stamp, endedAt: stamp.nullable(), secondsOverride: z.number().int().min(0).max(86400).nullable() })).max(500),
   breaks: z.array(z.object({ id, sessionId: id, startedAt: stamp, dueAt: stamp, endedAt: stamp.nullable(), reminderMuted: z.boolean().optional() })).max(500),
 });
@@ -35,11 +39,13 @@ export const focusCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('session-edit'), id, title, note, taskIds: z.array(id).max(200) }),
   z.object({ type: z.literal('time-edit'), id, seconds: z.number().int().min(0).max(86400) }),
   z.object({ type: z.literal('reflection'), note }),
+  z.object({ type: z.literal('next-tasks'), titles: nextTaskTitles }),
   z.object({ type: z.literal('goals'), goal: focusGoalSchema }),
 ]);
 export type FocusCommand = z.infer<typeof focusCommandSchema>;
-export function newFocusDay(date: string, timezone: string, goal: FocusGoal): FocusDay {
-  return { date, timezone, revision: 0, finishedAt: null, reflection: '', goal: structuredClone(goal), tasks: [], sessions: [], breaks: [] };
+export function newFocusDay(date: string, timezone: string, goal: FocusGoal, plannedTitles: string[] = []): FocusDay {
+  const tasks = plannedTitles.map(title => ({ id: crypto.randomUUID(), title, done: false }));
+  return { date, timezone, revision: 0, finishedAt: null, reflection: '', goal: structuredClone(goal), tasks, sessions: [], breaks: [] };
 }
 export const activeFocus = (day: FocusDay) => day.sessions.find(s => !s.endedAt);
 export const activeBreak = (day: FocusDay) => day.breaks.find(b => !b.endedAt);
@@ -50,7 +56,7 @@ export function changeFocusDay(original: FocusDay, command: FocusCommand, now = 
   const day = structuredClone(original), time = now.toISOString();
   const session = activeFocus(day), rest = activeBreak(day);
   const closeBreak = () => { if (rest) rest.endedAt = time; };
-  if (day.finishedAt && !['resume', 'reflection', 'session-edit', 'time-edit', 'goals'].includes(command.type)) throw new FocusError('Resume today before making changes.');
+  if (day.finishedAt && !['resume', 'reflection', 'session-edit', 'time-edit', 'goals', 'next-tasks'].includes(command.type)) throw new FocusError('Resume today before making changes.');
   const taskIds = (ids: string[]) => [...new Set(ids)].filter(id => day.tasks.some(t => t.id === id));
   switch (command.type) {
     case 'new-day': throw new FocusError('Start the new day through Focus.');
@@ -109,6 +115,9 @@ export function changeFocusDay(original: FocusDay, command: FocusCommand, now = 
     case 'reflection':
       if (!day.finishedAt) throw new FocusError('Finish your day to write its review.');
       day.reflection = command.note; break;
+    case 'next-tasks':
+      if (!day.finishedAt) throw new FocusError('Finish your day to plan the next workday.');
+      day.nextTaskTitles = command.titles; break;
     case 'goals':
       if (session || rest && now.getTime() < Date.parse(rest.dueAt)) throw new FocusError('Finish your session or break before changing preferences.');
       // A day's goal is a snapshot; changes affect future days once work has begun.
@@ -127,6 +136,7 @@ export function focusDayView(day: FocusDay, now = new Date()) {
     date: day.date, timezone: day.timezone, revision: day.revision, finished: Boolean(day.finishedAt), tasks: day.tasks,
     active: session ? { kind: 'focus' as const, id: session.id, title: session.objective } : rest ? { kind: 'break' as const, id: rest.id, dueAt: rest.dueAt, notify: rest.reminderMuted !== true } : null,
     latest: !day.finishedAt && last ? { id: last.id, title: last.title, note: last.note, taskIds: last.taskIds } : null,
+    nextTaskTitles: day.finishedAt ? day.nextTaskTitles ?? [] : [],
     summary: day.finishedAt ? focusSummary(day) : null,
     serverNow: now.toISOString(),
   };

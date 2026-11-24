@@ -39,7 +39,7 @@ if (smoke && !process.env.LEETANKI_DESKTOP_PROFILE) throw new Error('Smoke tests
 if (!app.requestSingleInstanceLock()) app.exit(0);
 app.on('second-instance', () => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
 const securePreferences = { nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true, allowRunningInsecureContent: false };
-let win, appView, browserSession, appSession, picker = null;
+let win, appView, appFind, browserSession, appSession, picker = null;
 let visible = true, ratio = 0.42, active = null, sequence = 0, dragging = false, closing = false;
 let browserVisibleOutsideCards = null;
 let notice = '', configTimer, dragTimer, resizeTimer;
@@ -196,9 +196,10 @@ function snapshot() {
   return {
     workspaceOnly, docked: !!browserDock, visible, ratio, active, dragging, maxTabs: MAX_TABS, notice, captureShortcut: Boolean(captures?.registered), bookmarks: browserControls?.state().bookmarks || [],
     find: tabs.get(active)?.find?.state() || { open: false, text: '', matches: 0, active: 0, searching: false },
+    appFind: appFind.state(),
     zoom: browserControls?.zoom.factor(tabs.get(active)?.url) ?? 1, appZoom,
     closedTabCount: recentlyClosed.count,
-    layout: workspaceLayout(width, height, visible && !browserDock, ratio, tabs.get(active)?.find?.state().open === true, workspaceOnly),
+    layout: workspaceLayout(width, height, visible && !browserDock, ratio, tabs.get(active)?.find?.state().open === true, workspaceOnly, appFind.state().open),
     tabs: orderedBrowserTabs(tabs.values()).map((tab) => ({ id: tab.id, title: tab.title, url: tab.url, pinned: tab.pinned, error: tab.error, failures: tab.failures.length,
       back: tab.view.webContents.navigationHistory.canGoBack(), forward: tab.view.webContents.navigationHistory.canGoForward() })),
   };
@@ -329,6 +330,14 @@ function openFind(tab = tabs.get(active)) {
   if (!tab) return;
   visible = true; if (browserDock) browserAction('open'); tab.find.open(); layout(); (browserDock ? dockControls : win)?.webContents.focus(); publish({ focusFind: true });
 }
+function openAppFind() {
+  appFind.open();
+  win.webContents.focus();
+  publish({ focusFind: 'app' });
+}
+ipcMain.on('workspace:find-open', event => {
+  if (trustedApp(event)) openAppFind();
+});
 async function sendBrowserToStudy(contents = tabs.get(active)?.view.webContents, context = {}) {
   const url = contents && !contents.isDestroyed() ? webUrl(contents.getURL()) : null;
   if (!url) throw new Error('Choose an HTTP(S) browser page to send to Study.');
@@ -526,6 +535,8 @@ ipcMain.handle('desktop:command', (event, command) => {
   if (!trusted(event, win?.webContents, shellUrl) && !trusted(event, dockControls?.webContents, browserPaneUrl)) throw new Error('Untrusted desktop request.');
   if (!command || typeof command !== 'object') return { error: 'Invalid command.' };
   const tab = tabs.get(active), contents = tab?.view.webContents;
+  const inApp = command.target === 'app' && event.sender === win.webContents;
+  const find = inApp ? appFind : tab?.find;
   switch (command.type) {
     case 'save-selection': return sendBrowserSelection().then(() => ({ ok: true })).catch(error => { sendStudyFailed(error); return { error: error.message }; });
     case 'send-study': return sendBrowserToStudy().then(() => ({ ok: true })).catch(error => { sendStudyFailed(error); return { error: error.message }; });
@@ -540,12 +551,12 @@ ipcMain.handle('desktop:command', (event, command) => {
     case 'zoom-change': if (tab && ['in', 'out', 'reset'].includes(command.action)) return changeZoom(tab, command.action).then(() => ({ ok: true })); break;
     case 'tab-context': tabMenu(command.id); break;
     case 'tab-pin': pinTab(command.id, command.pinned); break;
-    case 'find-open': openFind(); break;
-    case 'find-close': tab?.find.close(); contents?.focus(); break;
+    case 'find-open': if (inApp) openAppFind(); else openFind(); break;
+    case 'find-close': find?.close(); (inApp ? appView.webContents : contents)?.focus(); break;
     case 'find-query':
     case 'find-step':
-      if (command.tab !== active || !tab?.find.state().open) break;
-      try { tab.find.search(command.text, command.type === 'find-step', command.forward !== false); }
+      if ((!inApp && command.tab !== active) || !find?.state().open) break;
+      try { find.search(command.text, command.type === 'find-step', command.forward !== false); }
       catch (error) { return { error: error.message }; }
       break;
     case 'bookmarks': browserControls?.open('bookmarks'); break;
@@ -613,14 +624,22 @@ async function createWindow() {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (event) => event.preventDefault());
   appView = new WebContentsView({ webPreferences: { ...securePreferences, backgroundThrottling: false, zoomMode: 'isolated', session: appSession, preload: path.join(here, 'workspace-preload.cjs') } });
+  appFind = browserFind(appView.webContents, layout);
   win.contentView.addChildView(appView); attachNavigation(appView.webContents, true);
   trackPaneDrag(appView.webContents, () => appView.getBounds().x);
   trackPaneDrag(win.webContents, () => 0);
   appView.webContents.on('did-fail-load', (_event, code, _desc, _url, mainFrame) => { if (mainFrame && code !== -3) { notice = 'Workspace unavailable. Check that the local app server is running.'; publish(); } });
-  appView.webContents.on('before-input-event', (event, input) => zoomKey(event, input, stepAppZoom));
+  appView.webContents.on('before-input-event', (event, input) => {
+    if (zoomKey(event, input, stepAppZoom)) return;
+    if (input.type === 'keyDown' && input.key === 'Escape' && appFind.state().open) {
+      event.preventDefault();
+      appFind.close();
+    }
+  });
   appView.webContents.on('zoom-changed', (_event, direction) => stepAppZoom(direction));
   appView.webContents.on('did-finish-load', () => { applyAppZoom(); layout(); });
   const rememberAppPage = () => {
+    if (appFind.state().open) appFind.close();
     const current = appLocation(appView.webContents.getURL(), appOrigin);
     const pathname = current ? new URL(current, appOrigin).pathname : '';
     const browserChanged = syncCardsBrowser(pathname);
@@ -686,6 +705,7 @@ async function createWindow() {
       { label: 'Bookmarks toolbar', click: () => browserControls.open('bookmarks') },
       { label: 'Browser extensions', click: () => browserControls.open('extensions') },
       { label: 'Send current browser page to Study', click: () => { void sendBrowserToStudy().catch(sendStudyFailed); } },
+      { label: 'Find in workspace page', click: openAppFind },
       { label: 'Find in browser page (Ctrl/⌘+F in browser)', click: () => openFind() },
       { label: 'Pin/unpin current browser tab', click: () => { const tab = tabs.get(active); if (tab) pinTab(tab.id, !tab.pinned); } },
       { label: 'Reopen closed browser tab', accelerator: 'CommandOrControl+Shift+T', click: () => reopenTab() },
@@ -948,7 +968,7 @@ async function smokeTest() {
     closing = true; appView.webContents.close(); win.close(); return;
   }
   if (process.env.LEETANKI_DESKTOP_SMOKE_ONLY === 'find') {
-    const result = await (await import('./find-smoke.mjs')).findSmoke({ shell: win, origin: appOrigin, activeContents: () => tabs.get(active).view.webContents, createTab: () => newTab(`${appOrigin}/api/desktop/health?find-other=1`) });
+    const result = await (await import('./find-smoke.mjs')).findSmoke({ shell: win, appContents: appView.webContents, origin: appOrigin, activeContents: () => tabs.get(active).view.webContents, createTab: () => newTab(`${appOrigin}/api/desktop/health?find-other=1`) });
     console.log(`DESKTOP_FIND_SMOKE_OK ${JSON.stringify(result)}`);
     closing = true; appView.webContents.close(); win.close(); return;
   }

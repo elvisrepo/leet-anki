@@ -118,18 +118,16 @@ verifies restored order, pin state, selection, and the compact tab UI on restart
 
 ## Find in page
 
-Ctrl/Command+F in the external browser opens a shell search bar. It uses Chromium's
+Ctrl/Command+F in the workspace or external browser opens a shell search bar for that pane. It uses Chromium's
 `findInPage` and `found-in-page` events, with next/previous controls, match counts,
 and Escape to close and clear highlights. The Workspace menu also opens it.
-The app view receives no new keyboard handler, preserving editor search behavior.
+The workspace preload handles the shortcut after focused editors. Ctrl/Command+K opens the app's saved-content search.
 
 Each browser tab owns an in-memory query, visibility, count, and current request
 identity. Old request results are ignored; navigation resets counts and reruns
 an open query after loading. Queries are bounded at 2,000 characters and input is
 debounced. Tab identities prevent delayed input from searching a newly active tab.
-Closing the bar restores its reserved browser-view height. The app pane retains
-its original bounds. Queries are not stored, logged, or sent to the server, and
-the implementation does not extract page HTML.
+The workspace has its own in-memory search and closes its bar on navigation. Each bar reserves height in its own pane while open. Queries stay in the desktop session.
 
 Unit tests cover result identity, tab isolation, closing, navigation, limits, and
 layout. A focused native test (`LEETANKI_DESKTOP_SMOKE_ONLY=find` with the existing

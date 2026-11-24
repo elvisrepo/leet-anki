@@ -33,14 +33,28 @@ it.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('persists sessions, gates statisti
     await run({ type: 'time-edit', id: activeId, seconds: 1200 }, new Date('2026-11-06T08:00:00Z'));
     expect(state.day.summary?.focusSeconds).toBe(42 * 60 + 1200);
     await run({ type: 'reflection', note: 'Made useful progress' }, new Date('2026-11-06T08:00:00Z'));
-    const backup = await getExportPayload(); expect(validateExport(backup).ok).toBe(true); expect(backup.focus?.days[0].reflection).toBe('Made useful progress');
-    await run({ type: 'new-day' }, new Date('2026-11-06T08:00:00Z'));
-    expect(state.day.date).toBe('2026-11-06'); expect(state.history).toBeNull(); expect(state.day.tasks).toHaveLength(0);
+    await run({ type: 'next-tasks', titles: [' Review notes ', 'Sketch the API'] }, new Date('2026-11-06T08:00:00Z'));
+    expect(state.day.tasks.map(task => task.title)).toEqual(['Read']);
+    const backup = await getExportPayload();
+    expect(validateExport(backup).ok).toBe(true);
+    expect(backup.focus?.days[0].nextTaskTitles).toEqual(['Review notes', 'Sketch the API']);
+    const nextWorkday = new Date('2026-11-09T08:00:00Z');
+    state = await focusState(undefined, nextWorkday);
+    expect(state.day.nextTaskTitles).toEqual(['Review notes', 'Sketch the API']);
+    await run({ type: 'new-day' }, nextWorkday);
+    expect(state.day.date).toBe('2026-11-09');
+    expect(state.history).toBeNull();
+    expect(state.day.tasks.map(({ title, done }) => ({ title, done }))).toEqual([
+      { title: 'Review notes', done: false },
+      { title: 'Sketch the API', done: false },
+    ]);
+    expect(state.day.nextTaskTitles).toEqual([]);
     const stale = { date: state.day.date, revision: state.day.revision, command: { type: 'finish' } };
-    await run({ type: 'task-add', title: 'New work' }, new Date('2026-11-06T08:00:00Z'));
-    await expect(focusState(stale, new Date('2026-11-06T08:00:00Z'))).rejects.toThrow('another view');
+    await run({ type: 'task-add', title: 'New work' }, nextWorkday);
+    await expect(focusState(stale, nextWorkday)).rejects.toThrow('another view');
     await applyImportPayload(backup);
     const restored = await focusState(undefined, new Date('2026-11-05T12:00:00Z'));
     expect(restored.day.summary?.reflection).toBe('Made useful progress'); expect(restored.day.summary?.focusSeconds).toBe(42 * 60 + 1200);
+    expect(restored.day.nextTaskTitles).toEqual(['Review notes', 'Sketch the API']);
   } finally { await closeDb(); }
 }, 30000);

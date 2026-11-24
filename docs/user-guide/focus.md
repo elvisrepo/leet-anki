@@ -20,6 +20,8 @@ When the countdown finishes, **Start Focus** becomes available again. The app ne
 
 Press **I’m Done for Today** to end any active interval and reveal focus time, break time, session history, goal comparison, and completed tasks. Add an optional daily accomplishment note. Reflect on useful progress alongside the time you recorded.
 
+Use **Plan your next workday** to write one task per line, then select **Save tasks**. When you select **Start today’s workday** on a later date, those items appear in **Today’s tasks**, even if you took a day off.
+
 History stays locked throughout an unfinished workday, including breaks and idle periods. **Resume today** hides the statistics again. You can edit a completed session’s title, note, task links, or duration from its daily review. Use time corrections if an interval included an interruption, sleep, or time away from the computer.
 
 ## History and goals

@@ -39,15 +39,16 @@ export function localAppUrl(value = 'http://localhost:3000') {
   return url.origin;
 }
 
-export function workspaceLayout(width, height, visible, ratio = 0.42, findOpen = false, workspaceOnly = false) {
+export function workspaceLayout(width, height, visible, ratio = 0.42, findOpen = false, workspaceOnly = false, appFindOpen = false) {
   const w = Math.max(0, Math.floor(width)), h = Math.max(0, Math.floor(height));
   const share = Number.isFinite(ratio) ? Math.max(0.25, Math.min(0.65, ratio)) : 0.42;
   const browserWidth = visible ? Math.min(Math.max(320, Math.round(w * share)), Math.max(0, w - 360)) : 0;
   const split = w - browserWidth;
   const bar = BROWSER_BAR + (findOpen ? 40 : 0);
   const top = workspaceOnly ? 0 : TOP_BAR;
+  const appTop = top + (appFindOpen ? 40 : 0);
   return {
-    app: { x: 0, y: top, width: split, height: Math.max(0, h - top) },
+    app: { x: 0, y: appTop, width: split, height: Math.max(0, h - appTop) },
     browser: { x: split + DIVIDER_WIDTH, y: top + bar, width: Math.max(0, browserWidth - DIVIDER_WIDTH), height: Math.max(0, h - top - bar) },
     split, browserWidth,
   };

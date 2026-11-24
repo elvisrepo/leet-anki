@@ -1,7 +1,6 @@
 const ui = Object.fromEntries([...document.querySelectorAll('[id]')].map((node) => [node.id, node]));
 const paneWindow = new URLSearchParams(location.search).has('pane');
 let current, dragging = false, dragPointer = null, tabSignature = '', bookmarkSignature = '';
-let findTimer, findTab;
 async function command(type, extra = {}) {
   try {
     const result = await window.desktop.command({ type, ...extra });
@@ -29,12 +28,11 @@ function render(state) {
   ui.divider.hidden = !state.visible || state.docked || paneWindow;
   ui['browser-tools'].style.width = paneWindow ? '100%' : `${state.layout.browser.width}px`;
   ui['browser-tools'].style.height = paneWindow ? '100%' : `${state.layout.browser.y - top}px`;
-  ui['find-form'].hidden = !state.find.open;
-  if (findTab !== state.active || document.activeElement !== ui['find-text']) ui['find-text'].value = state.find.text;
-  if (findTab !== state.active) clearTimeout(findTimer);
-  findTab = state.active;
-  ui['find-count'].textContent = !state.find.text ? '' : state.find.searching ? 'Searching…' : state.find.matches ? `${state.find.active} / ${state.find.matches}` : 'No matches';
-  if (state.focusFind) { ui['find-text'].focus(); ui['find-text'].select(); }
+  ui['app-find-form'].style.top = `${top}px`;
+  ui['app-find-form'].style.width = `${state.layout.app.width}px`;
+  renderAppFind(state.appFind, null, !paneWindow && state.appFind.open, state.focusFind === 'app');
+  const browserFindVisible = !ui['browser-tools'].hidden && state.find.open;
+  renderBrowserFind(state.find, state.active, browserFindVisible, state.focusFind === true);
   ui.divider.style.left = `${state.layout.split}px`;
   ui.divider.setAttribute('aria-valuenow', String(Math.round(state.ratio * 100)));
   ui.status.textContent = state.notice || 'Your workspace · browser sign-ins are separate from Chrome';
@@ -95,18 +93,53 @@ ui.divider.onpointermove = (event) => { if (dragging) void command('resize', { r
 const endDrag = () => { if (!dragging) return; dragging = false; void command('drag', { active: false }); };
 window.addEventListener('pointerup', endDrag); window.addEventListener('pointercancel', endDrag);
 ui.divider.onkeydown = (event) => { if (['ArrowLeft', 'ArrowRight'].includes(event.key)) { event.preventDefault(); void command('resize', { ratio: current.ratio + (event.key === 'ArrowLeft' ? 0.025 : -0.025) }); } };
-window.desktop.onState(render);
-window.desktop.state().then(render).catch(() => { ui.status.textContent = 'Could not connect to desktop controls.'; });
 ui.updates.addEventListener('click', () => void command('updates'));
 ui['quick-capture'].addEventListener('click', () => void command('capture'));
 ui['bookmark-star'].onclick = () => void command('bookmark-current');
 ui['manage-bookmarks'].onclick = () => void command('bookmarks');
 ui.extensions.onclick = () => void command('extensions');
 ui['site-zoom'].onclick = () => void command('zoom-menu');
-ui['find-text'].oninput = () => { clearTimeout(findTimer); const tab = current.active, text = ui['find-text'].value; findTimer = setTimeout(() => void command('find-query', { tab, text }), 120); };
-const stepFind = forward => { clearTimeout(findTimer); void command('find-step', { tab: current.active, text: ui['find-text'].value, forward }); };
-ui['find-form'].onsubmit = event => { event.preventDefault(); stepFind(true); };
-ui['find-previous'].onclick = () => stepFind(false);
-ui['find-form'].onkeydown = event => { if (event.key === 'Escape') { event.preventDefault(); clearTimeout(findTimer); void command('find-close'); } else if (event.key === 'Enter' && event.shiftKey) { event.preventDefault(); stepFind(false); } };
-ui['find-close'].onclick = () => { clearTimeout(findTimer); void command('find-close'); };
-document.addEventListener('keydown', event => { if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f' && current.visible) { event.preventDefault(); void command('find-open'); } });
+function bindFind(prefix, target) {
+  const form = ui[`${prefix}find-form`], input = ui[`${prefix}find-text`], count = ui[`${prefix}find-count`];
+  let timer, tab;
+  input.oninput = () => {
+    clearTimeout(timer);
+    const query = { target, tab, text: input.value };
+    timer = setTimeout(() => void command('find-query', query), 120);
+  };
+  function step(forward) {
+    clearTimeout(timer);
+    void command('find-step', { target, tab, text: input.value, forward });
+  }
+  function close() {
+    clearTimeout(timer);
+    void command('find-close', { target });
+  }
+  form.onsubmit = event => { event.preventDefault(); step(true); };
+  ui[`${prefix}find-previous`].onclick = () => step(false);
+  ui[`${prefix}find-close`].onclick = close;
+  form.onkeydown = event => {
+    if (event.key === 'Escape') { event.preventDefault(); close(); }
+    else if (event.key === 'Enter' && event.shiftKey) { event.preventDefault(); step(false); }
+  };
+  return (state, activeTab, shown, focus) => {
+    form.hidden = !shown;
+    if (!shown || tab !== activeTab) clearTimeout(timer);
+    if (tab !== activeTab || document.activeElement !== input) input.value = state.text;
+    tab = activeTab;
+    count.textContent = !state.text ? '' : state.searching ? 'Searching…' : state.matches ? `${state.active} / ${state.matches}` : 'No matches';
+    if (shown && focus) { input.focus(); input.select(); }
+  };
+}
+const renderAppFind = bindFind('app-', 'app');
+const renderBrowserFind = bindFind('', 'browser');
+document.addEventListener('keydown', event => {
+  if (!current || event.defaultPrevented || event.repeat || event.altKey || event.shiftKey
+    || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'f') return;
+  const inBrowser = paneWindow || ui['browser-tools'].contains(event.target);
+  if (inBrowser && !current.visible) return;
+  event.preventDefault();
+  void command('find-open', { target: inBrowser ? 'browser' : 'app' });
+});
+window.desktop.onState(render);
+window.desktop.state().then(render).catch(() => { ui.status.textContent = 'Could not connect to desktop controls.'; });

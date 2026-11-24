@@ -47,7 +47,9 @@ export async function focusState(request?: unknown, now = new Date()): Promise<F
         if (!planning || !source || taskArchived(planning.data, source)) throw new FocusError('This board task is unavailable. Restore it on Board first.');
         command.title = source.title;
       }
-      const changed = command.type === 'new-day' ? newFocusDay(today, timezone, preferences) : changeFocusDay(target, command, now);
+      const changed = command.type === 'new-day'
+        ? newFocusDay(today, timezone, preferences, day.nextTaskTitles)
+        : changeFocusDay(target, command, now);
       if (command.type === 'task-edit') {
         const linked = changed.tasks.find(t => t.id === command.id);
         const source = planning?.data.tasks.find(t => t.id === linked?.boardTaskId);

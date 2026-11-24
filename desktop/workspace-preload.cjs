@@ -1,6 +1,15 @@
 // Sandboxed Electron preloads use CommonJS. Only the local app receives this bridge.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { contextBridge, ipcRenderer } = require('electron');
+
+// Give focused editors first use of their own find shortcut.
+window.addEventListener('keydown', event => {
+  if (event.defaultPrevented || event.repeat || event.isComposing || event.altKey || event.shiftKey
+    || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'f') return;
+  event.preventDefault();
+  ipcRenderer.send('workspace:find-open');
+});
+
 contextBridge.exposeInMainWorld('workspacePresentation', {
   state: () => ipcRenderer.invoke('workspace:presentation', 'state'),
   setWorkspaceOnly: value => ipcRenderer.invoke('workspace:presentation', 'workspace', value),
