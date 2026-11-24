@@ -40,7 +40,9 @@ type TopicFlowNode = Node<RoadmapNode, 'topic'>;
 
 function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
   const style = STATE_STYLES[data.state];
-  const pct = data.total > 0 ? Math.round((data.solved / data.total) * 100) : 0;
+  const solvedPct = data.total > 0 ? (data.solvedWithoutMastery / data.total) * 100 : 0;
+  const masteredPct = data.total > 0 ? (data.mastered / data.total) * 100 : 0;
+  const progressLabel = `${data.solved}/${data.total} independently solved · ${data.mastered}/${data.total} mastered`;
 
   return (
     <div
@@ -67,8 +69,14 @@ function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
           {data.overdueCount}
         </span>
       )}
-      <div className="absolute inset-x-3 bottom-2 h-[5px] overflow-hidden rounded-full bg-white/25">
-        <div className="h-full rounded-full bg-white" style={{ width: `${pct}%` }} />
+      <div
+        role="img"
+        aria-label={progressLabel}
+        title={progressLabel}
+        className="absolute inset-x-3 bottom-2 flex h-[5px] overflow-hidden rounded-full bg-white/25"
+      >
+        <div className="h-full bg-white" style={{ width: `${solvedPct}%` }} />
+        <div className="h-full bg-emerald-300" style={{ width: `${masteredPct}%` }} />
       </div>
       <Handle
         type="source"
@@ -102,9 +110,15 @@ function TopicPanel({ node, list, onClose }: { node: RoadmapNode; list: ProblemL
 
       <dl className="mt-3 space-y-1.5 text-xs">
         <div className="flex justify-between">
-          <dt className="text-muted">Solved</dt>
+          <dt className="text-muted">Independently solved</dt>
           <dd className="text-slate-200 tabular-nums">
             {node.solved}/{node.total}
+          </dd>
+        </div>
+        <div className="flex justify-between">
+          <dt className="text-muted">Mastered</dt>
+          <dd className={cn('tabular-nums', node.mastered > 0 ? 'text-emerald-300' : 'text-slate-200')}>
+            {node.mastered}/{node.total}
           </dd>
         </div>
         <div className="flex justify-between">

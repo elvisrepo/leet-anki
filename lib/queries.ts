@@ -274,6 +274,8 @@ export interface TopicSummary {
   sortOrder: number;
   total: number;
   solved: number;
+  mastered: number;
+  solvedWithoutMastery: number;
   started: number;
   dueCount: number;
   overdueCount: number;
@@ -288,6 +290,8 @@ export async function getTopicSummaries(today: DateStr, list?: ProblemListFilter
       sortOrder: topics.sortOrder,
       total: count(problems.id),
       solved: sql<number>`count(case when ${progress.solvedAt} is not null then 1 end)::int`,
+      mastered: sql<number>`count(*) filter (where ${progress.status} = 'mastered')::int`,
+      solvedWithoutMastery: sql<number>`count(*) filter (where ${progress.solvedAt} is not null and ${progress.status} <> 'mastered')::int`,
       started: sql<number>`count(${progress.problemId})::int`,
       dueCount: sql<number>`count(case when ${progress.nextReviewDate} <= ${today}::date then 1 end)::int`,
       overdueCount: sql<number>`count(case when ${progress.nextReviewDate} < ${today}::date then 1 end)::int`,
@@ -336,6 +340,8 @@ export async function getRoadmap(today: DateStr, list: ProblemListSlug = 'neetco
       y: n.y,
       total,
       solved,
+      mastered: s?.mastered ?? 0,
+      solvedWithoutMastery: s?.solvedWithoutMastery ?? 0,
       dueCount: s?.dueCount ?? 0,
       overdueCount: s?.overdueCount ?? 0,
       state: classifyTopic({ total, solved, started }),

@@ -49,14 +49,19 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('shared problem lists', () =
       const roadmapA = await getRoadmap(today, a);
       const roadmapB = await getRoadmap(today, b);
       expect(roadmapA.nodes.find((n) => n.id === topic.slug)).toMatchObject({ state: 'in_progress', nextProblem: { slug: onlyA.slug } });
-      expect(roadmapB.nodes.find((n) => n.id === topic.slug)).toMatchObject({ state: 'complete', nextProblem: null });
+      expect(roadmapB.nodes.find((n) => n.id === topic.slug)).toMatchObject({
+        state: 'complete', solved: 2, mastered: 1, solvedWithoutMastery: 1, nextProblem: null,
+      });
       expect(roadmapB.nodes.find((n) => n.id === 'trees')).toMatchObject({ total: 0, nextProblem: null });
       const queueA = await getTodayQueue(today, 10000, 10000, a);
       expect(queueA.newProblems.map((p) => p.slug)).toEqual([onlyA.slug]);
       expect((await getTodayQueue(today, 10000, 10000, b)).newProblems).toEqual([]);
       // A problem outside B still appears in the global due queue when viewing B.
-      await db.insert(progress).values({ problemId: onlyA.id, status: 'attempted', nextReviewDate: today });
+      await db.insert(progress).values({ problemId: onlyA.id, status: 'mastered', nextReviewDate: today });
       expect((await getTodayQueue(today, 10000, 10000, b)).reviews.map((p) => p.slug)).toContain(onlyA.slug);
+      expect((await getRoadmap(today, a)).nodes.find((n) => n.id === topic.slug)).toMatchObject({
+        state: 'in_progress', solved: 1, mastered: 1, solvedWithoutMastery: 1, nextProblem: { slug: onlyA.slug },
+      });
     } finally {
       if (ids.length) await db.delete(problems).where(inArray(problems.id, ids));
       await db.delete(problemLists).where(inArray(problemLists.id, listRows.map((row) => row.id)));

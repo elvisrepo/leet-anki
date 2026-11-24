@@ -35,6 +35,8 @@ export type RoadmapNode = {
   y: number;
   total: number;
   solved: number;
+  mastered: number;
+  solvedWithoutMastery: number;
   dueCount: number;
   overdueCount: number;
   state: TopicState;

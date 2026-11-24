@@ -57,7 +57,7 @@ export const StudyPdfReader = forwardRef<PdfReaderHandle, Props>(function StudyP
     window.addEventListener('pagehide', saveViews);
     viewReady.current = false;
     const start = async () => {
-      // Load the upstream viewer unchanged; its worker and WASM remain self-hosted beside it.
+      // Load the locally prepared viewer alongside its worker and WASM.
       const moduleUrl = '/pdf-reader/embedpdf.js';
       const viewerModule = await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ moduleUrl) as { default: { init: (config: PDFViewerConfig & { type: 'container'; target: HTMLElement }) => EmbedPdfContainer | undefined } };
       if (stopped || !container.current) return;
