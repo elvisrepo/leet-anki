@@ -20,6 +20,8 @@ Journal writing, logged attempts, and card reviews are distinct records. Do not 
 
 Problem reviews and recall cards have separate queues. A problem can be due for another solve even when its related recall card is not due, and a card can be due without a new problem attempt being needed.
 
+In **Problem reviews**, use the problem selector or **Previous** and **Next** to look through the queue. Browsing preserves each problem's draft reflection and review date. Rate a problem after practicing, or choose **Skip** to leave it due for another session.
+
 Use the problem review action from Today or Practice, and use Cards for question-and-answer review. Read [Recall cards & reviews](/docs/recall-cards) for the distinction.
 
 ## Use analytics to choose an action

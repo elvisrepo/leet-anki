@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useTransition } from 'react';
+import { useEffect, useState, useTransition, type ReactNode } from 'react';
 import { MistakePanel, MistakeCapture } from './mistakes';
 import Link from 'next/link';
 import { DifficultyBadge, OutcomeBadge } from '@/components/badges';
@@ -22,9 +22,6 @@ export interface ReviewItem {
   dueLabel: string;
   successStreak: number;
 }
-
-
-
 interface LoggedResult {
   attemptId: number; problemId: number;
   title: string;
@@ -37,21 +34,36 @@ interface LoggedResult {
 export function ReviewSession({
   items,
   mode = 'due',
+  emptyState,
 }: {
   items: ReviewItem[];
   mode?: 'due' | 'random';
+  emptyState?: ReactNode;
 }) {
   // Snapshot the queue: server revalidations (which drop logged problems from
   // the due list) must not shift the session under the user's feet.
-  const [queue] = useState(items);
-  const [index, setIndex] = useState(0);
-  const [note, setNote] = useState('');
+  const [queue, setQueue] = useState(items);
+  const [selectedId, setSelectedId] = useState(items[0]?.problemId);
+  const [notes, setNotes] = useState<Record<number, string>>({});
   const [results, setResults] = useState<LoggedResult[]>([]);
+  const [skipped, setSkipped] = useState<number[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
-  const current = queue[index];
-  const done = index >= queue.length;
+  if (queue.length === 0 && items.length > 0) setQueue(items);
+
+  const handled = new Set([...results.map(result => result.problemId), ...skipped]);
+  const remaining = queue.filter(item => !handled.has(item.problemId));
+  const index = Math.max(0, remaining.findIndex(item => item.problemId === selectedId));
+  const current = remaining[index];
+  const note = current ? notes[current.problemId] ?? '' : '';
+  const nextAfterFinishing = (remaining[index + 1] ?? remaining[0])?.problemId;
+
+  const select = (id: number | undefined) => {
+    if (pending || id === undefined) return;
+    setError(null);
+    setSelectedId(id);
+  };
 
   const log = (outcome: Outcome) => {
     if (!current || pending) return;
@@ -70,8 +82,7 @@ export function ReviewSession({
             intervalDays: res.intervalDays,
           },
         ]);
-        setNote('');
-        setIndex((i) => i + 1);
+        setSelectedId(nextAfterFinishing);
       } else {
         setError(res.error);
       }
@@ -80,9 +91,9 @@ export function ReviewSession({
 
   const skip = () => {
     if (!current || pending) return;
-    setNote('');
     setError(null);
-    setIndex((i) => i + 1);
+    setSkipped(previous => [...previous, current.problemId]);
+    setSelectedId(nextAfterFinishing);
   };
 
   useEffect(() => {
@@ -103,14 +114,16 @@ export function ReviewSession({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pending, current, note]);
+  }, [pending, current, note, nextAfterFinishing]);
 
-  if (done) {
+  if (queue.length === 0) return emptyState;
+
+  if (!current) {
     return (
       <Card>
         <h2 className="text-xl font-semibold text-white">Session complete</h2>
         <p className="mt-1 text-sm text-muted">
-          {results.length} logged · {queue.length - results.length} skipped
+          {results.length} logged · {skipped.length} skipped
         </p>
         {results.length > 0 && (
           <ul className="mt-4 divide-y divide-panel-border">
@@ -151,7 +164,7 @@ export function ReviewSession({
           {mode === 'random' ? 'Random practice' : 'Due for review'}
         </h2>
         <span className="text-muted">
-          {index + 1} / {queue.length}
+          {remaining.length} left
         </span>
       </div>
       {mode === 'random' && (
@@ -159,12 +172,30 @@ export function ReviewSession({
           Due dates ignored — your ratings still reschedule these normally.
         </p>
       )}
-      <div role="progressbar" aria-label="Review session progress" aria-valuemin={0} aria-valuemax={queue.length} aria-valuenow={index} className="h-1.5 overflow-hidden rounded-full bg-white/5">
+      <div role="progressbar" aria-label="Review session progress" aria-valuemin={0} aria-valuemax={queue.length} aria-valuenow={handled.size} className="h-1.5 overflow-hidden rounded-full bg-white/5">
         <div
           className="h-full rounded-full bg-accent transition-all"
-          style={{ width: `${(index / queue.length) * 100}%` }}
+          style={{ width: `${(handled.size / queue.length) * 100}%` }}
         />
       </div>
+
+      {remaining.length > 1 && (
+        <nav aria-label="Review queue" className="flex flex-wrap items-center gap-2">
+          <label className="flex min-w-0 flex-wrap items-center gap-2 text-sm text-muted">
+            Review problem
+            <select
+              value={current.problemId}
+              onChange={event => select(Number(event.target.value))}
+              disabled={pending}
+              className="max-w-full rounded-lg border border-panel-border bg-panel px-3 py-2 text-sm text-slate-200"
+            >
+              {remaining.map(item => <option key={item.problemId} value={item.problemId}>{item.title}</option>)}
+            </select>
+          </label>
+          <Button type="button" size="sm" variant="secondary" disabled={pending || index === 0} onClick={() => select(remaining[index - 1]?.problemId)}>← Previous</Button>
+          <Button type="button" size="sm" variant="secondary" disabled={pending || index === remaining.length - 1} onClick={() => select(remaining[index + 1]?.problemId)}>Next →</Button>
+        </nav>
+      )}
 
       <Card className="space-y-4">
         <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -225,7 +256,10 @@ export function ReviewSession({
             aria-label="Review reflection"
             disabled={pending}
             value={note}
-            onChange={(e) => setNote(e.target.value)}
+            onChange={(e) => {
+              const value = e.target.value;
+              setNotes(previous => ({ ...previous, [current.problemId]: value }));
+            }}
             placeholder="Optional note (what tripped you up?)"
             className="w-full rounded-lg border border-panel-border bg-[#0b0d12] px-3 py-2 text-sm outline-none focus:border-accent"
           />

@@ -69,33 +69,36 @@ export default async function ReviewPage({
         </div>
       </div>
 
-      {items.length === 0 ? (
-        <div className="space-y-4">
-          <Card>
-            <EmptyState>
-              {random
-                ? 'Log a problem attempt to start random practice.'
-                : 'No problem reviews due right now.'}
-            </EmptyState>
-            <div className="flex flex-wrap justify-center gap-3">
-              <Link
-                href={readyCards ? '/cards?view=study' : '/problems'}
-                className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-[#7a6bf0]"
-              >
-                {readyCards ? `Study ${readyCards} ${readyCards === 1 ? 'card' : 'cards'}` : 'Browse problems'}
-              </Link>
-              <Link
-                href={readyCards ? '/problems' : '/'}
-                className="rounded-lg border border-panel-border px-4 py-2 text-sm text-slate-200 hover:border-slate-500"
-              >
-                {readyCards ? 'Browse problems' : 'Back to Today'}
-              </Link>
-            </div>
-          </Card>
-        </div>
-      ) : (
-        <ReviewSession items={items} mode={random ? 'random' : 'due'} />
-      )}
+      <ReviewSession
+        key={random ? 'random' : 'due'}
+        items={items}
+        mode={random ? 'random' : 'due'}
+        emptyState={items.length === 0 ? (
+          <div className="space-y-4">
+            <Card>
+              <EmptyState>
+                {random
+                  ? 'Log a problem attempt to start random practice.'
+                  : 'No problem reviews due right now.'}
+              </EmptyState>
+              <div className="flex flex-wrap justify-center gap-3">
+                <Link
+                  href={readyCards ? '/cards?view=study' : '/problems'}
+                  className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-[#7a6bf0]"
+                >
+                  {readyCards ? `Study ${readyCards} ${readyCards === 1 ? 'card' : 'cards'}` : 'Browse problems'}
+                </Link>
+                <Link
+                  href={readyCards ? '/problems' : '/'}
+                  className="rounded-lg border border-panel-border px-4 py-2 text-sm text-slate-200 hover:border-slate-500"
+                >
+                  {readyCards ? 'Browse problems' : 'Back to Today'}
+                </Link>
+              </div>
+            </Card>
+          </div>
+        ) : null}
+      />
       <section aria-label="More review tools" className="space-y-3 border-t border-panel-border pt-5">
         <h2 className="text-xs font-medium uppercase tracking-wide text-muted">More ways to review</h2>
         {readyCards === 0 && <RecallReview />}
