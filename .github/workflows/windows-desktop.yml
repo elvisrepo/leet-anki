@@ -54,17 +54,9 @@ jobs:
       - name: Install and verify signed desktop
         if: env.SIGNED_RELEASE == 'true'
         run: ./scripts/smoke-windows-installer.ps1 -Version '${{ steps.version.outputs.version }}'
-      - name: Verify install, upgrade, and PDF persistence
+      - name: Install preview and save a test PDF
         if: env.SIGNED_RELEASE == 'false'
-        shell: pwsh
-        run: |
-          $version = '${{ steps.version.outputs.version }}'
-          ./scripts/smoke-windows-installer.ps1 -Version $version -Mode write
-          $parsed = [Version]$version
-          $env:LEETANKI_WINDOWS_PREVIEW_VERSION = "$($parsed.Major).$($parsed.Minor).$($parsed.Build + 1)"
-          pnpm desktop:package:windows
-          if ($LASTEXITCODE -ne 0) { throw 'Upgrade installer build failed.' }
-          ./scripts/smoke-windows-installer.ps1 -Version $env:LEETANKI_WINDOWS_PREVIEW_VERSION -Mode read
+        run: ./scripts/smoke-windows-installer.ps1 -Version '${{ steps.version.outputs.version }}' -Mode write
       - name: Upload installer and update files
         uses: actions/upload-artifact@v4
         with:
@@ -75,3 +67,12 @@ jobs:
             .windows-build/installers/${{ steps.version.outputs.version }}/LeetAnki-Setup-*.exe
             .windows-build/installers/${{ steps.version.outputs.version }}/*.blockmap
             .windows-build/installers/${{ steps.version.outputs.version }}/latest.yml
+      - name: Verify upgrade and PDF persistence
+        if: env.SIGNED_RELEASE == 'false'
+        shell: pwsh
+        run: |
+          $parsed = [Version]'${{ steps.version.outputs.version }}'
+          $env:LEETANKI_WINDOWS_PREVIEW_VERSION = "$($parsed.Major).$($parsed.Minor).$($parsed.Build + 1)"
+          pnpm desktop:package:windows
+          if ($LASTEXITCODE -ne 0) { throw 'Upgrade installer build failed.' }
+          ./scripts/smoke-windows-installer.ps1 -Version $env:LEETANKI_WINDOWS_PREVIEW_VERSION -Mode read

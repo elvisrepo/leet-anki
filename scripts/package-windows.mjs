@@ -20,6 +20,7 @@ const distDir = path.join(base, 'next');
 const app = path.join(base, 'app');
 const workspace = path.join(base, 'workspace');
 const postgres = path.join(base, 'postgresql');
+const node = path.join(base, 'node');
 const archiveName = 'postgresql-16.16-2-windows-x64-binaries.zip';
 const archive = path.join(base, archiveName);
 const archiveSha256 = 'add1de261b150e6923266abee293f05050795e73f5356158aee4221a2170c073';
@@ -132,23 +133,26 @@ if (feed) {
   }
 }
 await mkdir(base, { recursive: true });
-for (const dir of [app, workspace, postgres, output]) await rm(dir, { recursive: true, force: true });
+for (const dir of [app, workspace, postgres, node, output]) await rm(dir, { recursive: true, force: true });
+await cp(process.execPath, path.join(node, 'node.exe'));
+await cp(path.join(path.dirname(process.execPath), 'LICENSE'), path.join(node, 'LICENSE'));
 await stageApp();
 await Promise.all([stageWorkspace(), stagePostgres()]);
 await build({
-  targets: Platform.WINDOWS.createTarget(['nsis'], Arch.x64), publish: 'never', projectDir: root,
+  targets: Platform.WINDOWS.createTarget(['nsis'], Arch.x64), publish: 'never', projectDir: app,
   config: {
     appId: 'com.leetanki.desktop', productName: 'LeetAnki', electronVersion: pkg.devDependencies.electron,
     directories: { app, output }, npmRebuild: false, asar: true,
     electronFuses: { runAsNode: false, enableNodeOptionsEnvironmentVariable: false, enableNodeCliInspectArguments: false },
     artifactName: 'LeetAnki-Setup-${version}-${arch}.${ext}',
-    extraResources: [{ from: workspace, to: 'workspace' }, { from: postgres, to: 'postgresql' }],
+    extraResources: [{ from: workspace, to: 'workspace' }, { from: postgres, to: 'postgresql' }, { from: node, to: 'node' }],
     win: {
       icon: path.join(root, 'desktop', 'assets', 'leetanki.png'),
       verifyUpdateCodeSignature: true,
       ...(feed ? { signtoolOptions: { publisherName: [publisher] } } : {}),
     },
-    nsis: { oneClick: true, perMachine: false, shortcutName: 'LeetAnki', deleteAppDataOnUninstall: false },
+    nsis: { oneClick: true, perMachine: false, shortcutName: 'LeetAnki', deleteAppDataOnUninstall: false,
+      differentialPackage: Boolean(feed), useZip: !feed },
     forceCodeSigning: Boolean(feed),
     publish: feed ? { provider: 'generic', url: feed.endsWith('/') ? feed : `${feed}/` } : null,
   },

@@ -34,7 +34,7 @@ async function main() {
       } finally { await rm(temp, { force: true }); }
     }
     if (current < latest.folderMillis) await migrate(drizzle(client), options);
-  } finally { await client.end(); }
+  } finally { await client.end({ timeout: 5 }); }
 }
 
 main().catch(error => {

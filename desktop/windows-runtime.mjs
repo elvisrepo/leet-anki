@@ -1,4 +1,5 @@
-import { app, utilityProcess } from 'electron';
+import { app } from 'electron';
+import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile, rename } from 'node:fs/promises';
@@ -14,24 +15,38 @@ export const windowsOrigin = 'http://127.0.0.1:3210';
 export function windowsRuntime() {
   const version = app.getVersion();
   const root = path.join(process.resourcesPath, 'workspace');
+  const node = path.join(process.resourcesPath, 'node', 'node.exe');
   const data = path.join(app.getPath('userData'), 'workspace-data');
   const logFile = path.join(data, 'desktop.log');
   const children = new Map();
   let health, db, stopping = false, serverExited = false;
   const log = value => { try { appendFileSync(logFile, value); } catch { /* Logs are best effort. */ } };
 
-  function run(module, env, name) {
-    const child = utilityProcess.fork(path.join(root, module), [], { cwd: root, env, stdio: 'pipe', serviceName: name });
-    const done = new Promise(resolve => child.once('exit', code => {
-      children.delete(child);
-      log(`[${name}] Process exited (${code}).\n`);
-      resolve(code);
-    }));
+  function run(module, env, name, worker = false) {
+    log(`[${name}] Starting.\n`);
+    const child = spawn(node, [path.join(root, module)], {
+      cwd: root, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe', ...(worker ? ['ipc'] : [])],
+    });
+    const done = new Promise(resolve => {
+      child.once('error', error => log(`[${name}] ${error.message}\n`));
+      child.once('close', code => {
+        children.delete(child);
+        log(`[${name}] Process exited (${code}).\n`);
+        resolve(code);
+      });
+    });
     children.set(child, done);
     child.stdout?.on('data', log);
     child.stderr?.on('data', log);
-    child.on('error', (_type, location, report) => log(`[${name}] ${location}: ${report}\n`));
     return { child, done };
+  }
+
+  async function setup(module, env, name) {
+    const { child, done } = run(module, env, name);
+    const timer = setTimeout(() => child.kill(), 90_000);
+    try {
+      if (await done !== 0) throw new Error(`${name} could not finish. See the desktop log for details.`);
+    } finally { clearTimeout(timer); }
   }
 
   return {
@@ -69,13 +84,14 @@ export function windowsRuntime() {
         STUDY_PDF_DIR: path.join(data, 'media', 'study'), ATTEMPT_RECORDING_DIR: path.join(data, 'media', 'attempt-recordings'),
         BACKUP_DIR: path.join(data, 'backups'),
       };
-      if (await run('windows-migrate.cjs', env, 'Database migrations').done !== 0) throw new Error('Database migrations failed.');
+      delete env.NODE_OPTIONS;
+      await setup('windows-migrate.cjs', env, 'Database migrations');
       const seedMarker = path.join(data, 'seeded-version');
       let seededVersion;
       try { seededVersion = await readFile(seedMarker, 'utf8'); }
       catch (error) { if (error.code !== 'ENOENT') throw error; }
       if (seededVersion !== version) {
-        if (await run('seed.cjs', env, 'Study catalog').done !== 0) throw new Error('The initial study catalog could not be saved.');
+        await setup('seed.cjs', env, 'Study catalog');
         await writeFile(`${seedMarker}.tmp`, version);
         await rename(`${seedMarker}.tmp`, seedMarker);
       }
@@ -97,7 +113,7 @@ export function windowsRuntime() {
       }
       if (serverExited || Date.now() >= deadline) throw new Error(`The workspace server could not start on ${windowsOrigin}. Close any other service using port 3210.`);
       for (const [name, script] of [['ai', 'ai-insights-worker.cjs'], ['journal', 'daily-journal-worker.cjs']]) {
-        const { child, done } = run(script, env, `${name} worker`);
+        const { child, done } = run(script, env, `${name} worker`, true);
         child.on('message', value => health.message(name, value));
         void done.then(() => health.exited(name));
       }
