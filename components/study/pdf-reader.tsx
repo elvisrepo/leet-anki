@@ -10,6 +10,12 @@ import { clearPdfAnnotationDraft, readPdfAnnotationDrafts, writePdfAnnotationDra
 export interface PdfReaderHandle { flush: () => Promise<boolean>; jump: (page: number, annotation?: StudyAnnotation) => void; deleteAnnotation: (item: StudyAnnotation) => boolean }
 interface Props { compact?: boolean; resource: StudyResource; unit: StudyUnit; annotations: StudyAnnotation[]; initialPage?: number; restoreView?: boolean; initialHighlight?: string; onPosition: (page: number) => void; onCitation: (text: string, page: number) => void; onAnnotation: (item: StudyAnnotation | null, id: string) => void; onInitialized: () => void }
 
+const pdfTextEditor = '[data-leetanki-pdf-text-editor]';
+function flushPdfText(container: HTMLDivElement | null) {
+  const root = container?.querySelector('embedpdf-container')?.shadowRoot;
+  root?.querySelectorAll(pdfTextEditor).forEach(editor => editor.dispatchEvent(new Event('leetanki-pdf-text-flush')));
+}
+
 async function waitForPdfAnnotations(scope: AnnotationScope, imported: () => boolean) {
   await scope.commit().toPromise();
   const settled = () => !scope.getState().hasPendingChanges && imported();
@@ -65,7 +71,8 @@ export const StudyPdfReader = forwardRef<PdfReaderHandle, Props>(function StudyP
     event.preventDefault();
     event.stopPropagation();
     if (event.repeat || exporting.current || !exportPdf.current) return;
-    const editor = event.nativeEvent.composedPath().find(target => target instanceof HTMLElement && target.isContentEditable);
+    flushPdfText(container.current);
+    const editor = event.nativeEvent.composedPath().find(target => target instanceof HTMLElement && (target.isContentEditable || target.matches(pdfTextEditor)));
     if (editor) event.currentTarget.focus({ preventScroll: true });
     exporting.current = true;
     setExportError('');
@@ -75,7 +82,7 @@ export const StudyPdfReader = forwardRef<PdfReaderHandle, Props>(function StudyP
   }
 
   useImperativeHandle(ref, () => ({
-    flush: () => flush.current(),
+    flush: () => { flushPdfText(container.current); return flush.current(); },
     jump: (page, annotation) => {
       requestedPage.current = page; scroll.current?.scrollToPage({ pageNumber: page, behavior: 'instant' });
       const native = annotation?.data.annotation as { id?: string; pageIndex?: number } | undefined;
@@ -96,9 +103,11 @@ export const StudyPdfReader = forwardRef<PdfReaderHandle, Props>(function StudyP
     const zoomWriter = viewWriter<number>(zoomKey);
     const savedZoom = readView(zoomKey, isPdfZoom);
     const positions = new Map<string, ReturnType<typeof viewWriter<PdfView>>>();
+    const target = container.current;
     const saveViews = () => { zoomWriter.flush(); positions.forEach(writer => writer.flush()); };
+    const saveOnPageHide = () => { flushPdfText(target); saveViews(); };
     const retrySaves = () => { void flush.current(); };
-    window.addEventListener('pagehide', saveViews);
+    window.addEventListener('pagehide', saveOnPageHide);
     window.addEventListener('online', retrySaves);
     viewReady.current = false;
     const start = async () => {
@@ -266,7 +275,7 @@ export const StudyPdfReader = forwardRef<PdfReaderHandle, Props>(function StudyP
       await onOpen();
     };
     void start().catch((failure) => { if (!stopped) setError(failure instanceof Error ? failure.message : 'Could not load PDF'); });
-    return () => { stopped = true; viewReady.current = false; exportPdf.current = null; window.removeEventListener('pagehide', saveViews); window.removeEventListener('online', retrySaves); saveViews(); unsubscribes.forEach((unsubscribe) => unsubscribe()); viewer?.remove(); scope.current = null; scroll.current = null; selection.current = null; void flush.current(); };
+    return () => { flushPdfText(target); stopped = true; viewReady.current = false; exportPdf.current = null; window.removeEventListener('pagehide', saveOnPageHide); window.removeEventListener('online', retrySaves); saveViews(); unsubscribes.forEach((unsubscribe) => unsubscribe()); viewer?.remove(); scope.current = null; scroll.current = null; selection.current = null; void flush.current(); };
     // The source document remains mounted while its chapter and notes change.
   }, [props.resource.id]);
   useEffect(() => {

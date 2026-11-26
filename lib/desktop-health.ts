@@ -75,6 +75,9 @@ export async function storageHealth(label: string, directory: string): Promise<S
 
 export async function buildHealth(): Promise<HealthReport['build']> {
   const running = process.env.LEETANKI_DESKTOP_BUILD || null;
+  if (process.env.LEETANKI_PACKAGED_WINDOWS === '1' && running) {
+    return { status: 'ok', running, selected: running, message: 'Running the installed Windows version.' };
+  }
   let selected: string | null = null;
   try {
     const value = JSON.parse(await readFile(path.join(process.cwd(), '.desktop-builds/current.json'), 'utf8'));

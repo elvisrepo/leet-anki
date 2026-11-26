@@ -1,12 +1,15 @@
 import { app, BrowserWindow, WebContentsView, session, ipcMain, shell, dialog, desktopCapturer, Menu, screen, clipboard } from 'electron';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
+import { mkdirSync } from 'node:fs';
 import { access, readFile, writeFile } from 'node:fs/promises';
 import { addressUrl, localAppUrl, webUrl, workspaceLayout, MAX_TABS, DEFAULT_BROWSER_URL, networkFailure, canCaptureDisplay, workspacePresentationPath } from './policy.mjs';
 import { appLocation, fitWindow, orderedBrowserTabs } from './workspace-state.mjs';
 import { workspaceStore } from './workspace-store.mjs';
 import { desktopUpdates } from './updates.mjs';
 import { desktopProfile } from './profile.mjs';
+import { windowsOrigin, windowsRuntime } from './windows-runtime.mjs';
+import { windowsUpdates } from './windows-updates.mjs';
 import { quickCapture } from './quick-capture.mjs';
 import { browserTools } from './browser-tools.mjs';
 import { captureSelection } from '../lib/capture-selection.mjs';
@@ -20,7 +23,8 @@ import { selectedStudyContent } from './study-selection.mjs';
 import { nextZoom, ZOOM_FACTORS } from './site-zoom.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const appOrigin = localAppUrl(process.env.LEETANKI_DESKTOP_URL);
+const packagedWindows = app.isPackaged && process.platform === 'win32';
+const appOrigin = localAppUrl(packagedWindows ? windowsOrigin : process.env.LEETANKI_DESKTOP_URL);
 const shellUrl = pathToFileURL(path.join(here, 'shell.html')).href;
 const browserPaneUrl = `${shellUrl}?pane=1`;
 const captureUrl = pathToFileURL(path.join(here, 'capture.html')).href;
@@ -28,14 +32,18 @@ const updatesUrl = pathToFileURL(path.join(here, 'updates.html')).href;
 const updatesLink = 'leetanki-desktop://updates';
 const healthLink = 'leetanki-desktop://health';
 // Dedicated profile: never use an installed Chrome profile or expose Node to web pages.
-app.setPath('userData', desktopProfile());
+const profile = desktopProfile();
+if (packagedWindows) mkdirSync(profile, { recursive: true });
+app.setPath('userData', profile);
 app.setName('LeetAnki Desktop');
 app.commandLine.appendSwitch('enable-features', 'GlobalShortcutsPortal');
 if (process.platform === 'linux') app.setDesktopName('leetanki.desktop');
+if (packagedWindows) app.setAppUserModelId('com.leetanki.desktop');
 const captureSmoke = process.argv.includes('--capture-smoke-test');
 const workspacePhase = process.argv.includes('--workspace-smoke-write') ? 'write' : process.argv.includes('--workspace-smoke-read') ? 'read' : null;
 const smoke = captureSmoke || process.argv.includes('--smoke-test') || Boolean(workspacePhase);
-if (smoke && !process.env.LEETANKI_DESKTOP_PROFILE) throw new Error('Smoke tests require a disposable desktop profile.');
+const installedSmoke = packagedWindows && process.argv.find(arg => ['--installed-smoke', '--installed-smoke=write', '--installed-smoke=read'].includes(arg));
+if ((smoke || installedSmoke) && !process.env.LEETANKI_DESKTOP_PROFILE) throw new Error('Smoke tests require a disposable desktop profile.');
 if (!app.requestSingleInstanceLock()) app.exit(0);
 app.on('second-instance', () => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
 const securePreferences = { nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true, allowRunningInsecureContent: false };
@@ -50,8 +58,13 @@ const recentlyClosed = closedTabs();
 const preferencesFile = path.join(app.getPath('userData'), 'workspace.json');
 const preferences = workspaceStore(preferencesFile);
 let updatesWindow, captures, browserControls, terminals, healthRequested = false;
-const updater = desktopUpdates({ root: path.dirname(here), node: process.env.LEETANKI_DESKTOP_NODE,
-  onChange: () => { if (updatesWindow && !updatesWindow.isDestroyed()) updatesWindow.webContents.send('desktop:updates-changed'); } });
+const runtime = packagedWindows ? windowsRuntime() : null;
+let passcode, installRequested = false;
+function updateChanged() {
+  if (updatesWindow && !updatesWindow.isDestroyed()) updatesWindow.webContents.send('desktop:updates-changed');
+  publish();
+}
+let updater = packagedWindows ? null : desktopUpdates({ root: path.dirname(here), node: process.env.LEETANKI_DESKTOP_NODE, onChange: updateChanged });
 
 function openUpdates(showHealth = false) {
   healthRequested = showHealth === true;
@@ -67,12 +80,13 @@ function openUpdates(showHealth = false) {
 }
 ipcMain.handle('desktop:updates-state', async (event) => {
   if (!trusted(event, updatesWindow?.webContents, updatesUrl)) throw new Error('Untrusted desktop update request.');
-  const releases = await updater.releases();
-  const pkg = JSON.parse(await readFile(path.join(here, '../package.json'), 'utf8'));
-  const logAvailable = Boolean(process.env.LEETANKI_DESKTOP_LOG && await access(process.env.LEETANKI_DESKTOP_LOG).then(() => true, () => false));
-  return { ...updater.state(), ...releases, appVersion: pkg.version, electron: process.versions.electron,
+  const releases = await updater.releases?.();
+  const appVersion = packagedWindows ? app.getVersion() : JSON.parse(await readFile(path.join(here, '../package.json'), 'utf8')).version;
+  const log = runtime?.logFile || process.env.LEETANKI_DESKTOP_LOG;
+  const logAvailable = Boolean(log && await access(log).then(() => true, () => false));
+  return { ...updater.state(), ...releases, appVersion, electron: process.versions.electron,
     chromium: process.versions.chrome, node: process.versions.node, platform: `${process.platform} ${process.arch}`,
-    runningBuild: process.env.LEETANKI_DESKTOP_RUNNING_BUILD || null, logAvailable, focusHealth: healthRequested };
+    runningBuild: packagedWindows ? appVersion : process.env.LEETANKI_DESKTOP_RUNNING_BUILD || null, logAvailable, focusHealth: healthRequested };
 });
 ipcMain.handle('desktop:diagnostics', async (event) => {
   if (!trusted(event, updatesWindow?.webContents, updatesUrl)) throw new Error('Untrusted diagnostic request.');
@@ -89,13 +103,13 @@ ipcMain.handle('desktop:diagnostics', async (event) => {
 ipcMain.handle('desktop:updates-run', async (event, action) => {
   if (!trusted(event, updatesWindow?.webContents, updatesUrl)) throw new Error('Untrusted desktop update request.');
   if (action === 'open-log') {
-    const file = process.env.LEETANKI_DESKTOP_LOG;
+    const file = runtime?.logFile || process.env.LEETANKI_DESKTOP_LOG;
     if (!file) throw new Error('This terminal launch has no file log. Launch from the desktop icon to capture diagnostic logs.');
     const error = await shell.openPath(file);
     if (error) throw new Error('The diagnostic log could not be opened. Check the log file permissions.');
     return { ok: true };
   }
-  if (action === 'cancel') { await updater.cancel(); return updater.state(); }
+  if (action === 'cancel') { await updater.cancel?.(); return updater.state(); }
   return updater.run(action);
 });
 
@@ -195,6 +209,7 @@ function snapshot() {
   const [width, height] = win.getContentSize();
   return {
     workspaceOnly, docked: !!browserDock, visible, ratio, active, dragging, maxTabs: MAX_TABS, notice, captureShortcut: Boolean(captures?.registered), bookmarks: browserControls?.state().bookmarks || [],
+    updateAvailable: packagedWindows && ['available', 'downloading', 'ready'].includes(updater?.state().status),
     find: tabs.get(active)?.find?.state() || { open: false, text: '', matches: 0, active: 0, searching: false },
     appFind: appFind.state(),
     zoom: browserControls?.zoom.factor(tabs.get(active)?.url) ?? 1, appZoom,
@@ -615,9 +630,10 @@ async function createWindow() {
   else syncCardsBrowser(new URL(appPath, appOrigin).pathname);
   appSession = session.fromPartition('persist:leetanki-app'); browserSession = session.fromPartition('persist:leetanki-browser');
   configureSession(appSession); configureSession(browserSession);
+  if (passcode) await appSession.cookies.set({ url: appOrigin, name: 'leet_anki_pass', value: passcode, httpOnly: true, sameSite: 'strict' });
   const primary = screen.getPrimaryDisplay();
   const areas = [primary, ...screen.getAllDisplays().filter((display) => display.id !== primary.id)].map((display) => display.workArea);
-  win = new BrowserWindow({ ...fitWindow(saved.bounds, areas), title: 'LeetAnki Desktop', backgroundColor: '#0b0d12', show: !smoke,
+  win = new BrowserWindow({ ...fitWindow(saved.bounds, areas), title: 'LeetAnki Desktop', backgroundColor: '#0b0d12', show: !smoke && !installedSmoke,
     icon: path.join(here, 'assets/leetanki.png'),
     webPreferences: { ...securePreferences, preload: path.join(here, 'preload.cjs') } });
   win.setMenuBarVisibility(false);
@@ -661,6 +677,7 @@ async function createWindow() {
   appView.webContents.on('will-prevent-unload', (event) => {
     const response = dialog.showMessageBoxSync(win, { type: 'warning', message: 'Leave the workspace?', detail: 'A recording or unsaved work may still be active.', buttons: ['Keep working', 'Leave workspace'], defaultId: 0, cancelId: 0 });
     if (response === 1) event.preventDefault();
+    else installRequested = false;
   });
   appView.webContents.once('destroyed', () => { closing = true; clearTimeout(configTimer); void savePreferences().finally(() => { if (!win.isDestroyed()) win.close(); }); });
   win.on('close', (event) => {
@@ -684,7 +701,7 @@ async function createWindow() {
     clearTimeout(configTimer); clearTimeout(dragTimer); clearTimeout(resizeTimer);
     if (dockControls && !dockControls.webContents.isDestroyed()) dockControls.webContents.close();
     for (const tab of tabs.values()) if (!tab.view.webContents.isDestroyed()) tab.view.webContents.close();
-    tabs.clear(); if (picker) picker.window.close(); app.quit();
+    tabs.clear(); if (picker) picker.window.close(); void finishDesktop();
   });
   browserControls = await browserTools({ file: path.join(app.getPath('userData'), 'browser-tools.json'), session: browserSession, parent: win, changed: publish, views: () => [...tabs.values()].map(tab => tab.view.webContents), smoke, navigate: (url, fresh = false) => {
     const tab = tabs.get(active);
@@ -1104,5 +1121,69 @@ async function smokeTest() {
   console.log(`DESKTOP_SMOKE_OK ${JSON.stringify({ app: context.title, appIsolated: true, browserIsolated: true, separateSessions: true, paneResize: true, dividerDrag: true, webWorker: true, editors, python: true, browserPage: remote.title, networkFailures: tab.failures, routes, search, quickCapture, browserTools, find })}`);
   closing = true; appView.webContents.close(); win.close();
 }
-app.on('window-all-closed', () => app.quit());
-app.whenReady().then(createWindow).catch((error) => { console.error(`Desktop could not start: ${error.message}`); app.exit(1); });
+async function finishDesktop() {
+  try { await runtime?.stop(); }
+  catch (error) {
+    dialog.showErrorBox('LeetAnki could not stop PostgreSQL', error.message);
+    app.exit(1);
+    return;
+  }
+  if (installRequested) {
+    updater.install();
+    // NSIS takes over asynchronously. Exit with a failure if it could not be launched.
+    setTimeout(() => app.exit(1), 3000).unref();
+  } else app.quit();
+}
+
+app.on('window-all-closed', () => { if (!packagedWindows) app.quit(); });
+app.whenReady().then(async () => {
+  if (packagedWindows) {
+    passcode = await runtime.start();
+    const release = JSON.parse(await readFile(path.join(here, '../windows-release.json'), 'utf8'));
+    let engine;
+    if (release.updates && !installedSmoke) {
+      try {
+        const moduleUrl = pathToFileURL(path.join(here, 'windows-update-engine.cjs')).href;
+        engine = (await import(moduleUrl)).default.autoUpdater;
+      } catch (error) { runtime.log(`Updater could not start: ${error.message}\n`); }
+    }
+    updater = windowsUpdates({ engine, onChange: updateChanged, log: runtime.log,
+      requestRestart: () => { installRequested = true; win.close(); } });
+  }
+  await createWindow();
+  if (installedSmoke) {
+    const response = await appSession.fetch(`${appOrigin}/api/desktop/diagnostics`, { credentials: 'include' });
+    const report = await response.json();
+    if (!response.ok || report.database.status !== 'ok' || report.build.running !== app.getVersion()) throw new Error('Installed workspace health check failed.');
+    if (new URL(appView.webContents.getURL()).origin !== appOrigin || !await appView.webContents.executeJavaScript(`document.querySelector('section[aria-label$=" roadmap"]') !== null`)) {
+      throw new Error('Installed workspace did not render.');
+    }
+    const fixture = path.join(app.getPath('userData'), 'smoke-pdf-id');
+    if (installedSmoke.endsWith('=write')) {
+      const upload = await appSession.fetch(`${appOrigin}/api/study/pdf?title=Installer%20smoke`, {
+        method: 'POST', credentials: 'include', headers: { 'content-type': 'application/pdf' }, body: '%PDF-1.4\n%%EOF\n',
+      });
+      if (!upload.ok) throw new Error('Could not save the smoke PDF.');
+      const resource = await upload.json();
+      if (!resource.id) throw new Error('Smoke PDF did not receive an ID.');
+      await writeFile(fixture, resource.id);
+    } else if (installedSmoke.endsWith('=read')) {
+      const id = await readFile(fixture, 'utf8');
+      const pdf = await appSession.fetch(`${appOrigin}/api/study/pdf/${id}`, { credentials: 'include' });
+      if (!pdf.ok || await pdf.text() !== '%PDF-1.4\n%%EOF\n') throw new Error('The Windows upgrade did not retain the smoke PDF.');
+    }
+    runtime.log(`LEETANKI_WINDOWS_SMOKE_OK ${app.getVersion()}\n`);
+    win.close();
+  } else if (packagedWindows) {
+    void updater.run('check');
+    setInterval(() => {
+      if (['current', 'failed'].includes(updater.state().status)) void updater.run('check');
+    }, 6 * 60 * 60 * 1000).unref();
+  }
+}).catch(async error => {
+  console.error(`Desktop could not start: ${error.message}`);
+  runtime?.log(`Desktop could not start: ${error.message}\n`);
+  await runtime?.stop().catch(() => {});
+  if (packagedWindows && !installedSmoke) dialog.showErrorBox('LeetAnki could not start', `${error.message}\n\nLog: ${runtime.logFile}`);
+  app.exit(1);
+});

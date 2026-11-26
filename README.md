@@ -4,7 +4,13 @@ LeetAnki is a local study workspace for coding practice, system design, notes, P
 
 ## Install LeetAnki
 
-The GitHub repository is private. Ask the maintainer for access to [elvisrepo/leet-anki](https://github.com/elvisrepo/leet-anki) before cloning it. Each person can run their own copy with a separate database.
+Each person can run their own copy with a separate database. Source-based installation requires access to the private [elvisrepo/leet-anki](https://github.com/elvisrepo/leet-anki) repository.
+
+### Windows desktop
+
+Run the x64 `LeetAnki-Setup-<version>-x64.exe` supplied by the maintainer and open **LeetAnki** from the Start menu. The installer includes the web app and PostgreSQL. The first launch initializes your local workspace.
+
+In a signed release connected to the update feed, **Updates** shows available versions. Choose **Download update**, then **Restart and install** when you finish your current work. See [Windows installation and releases](docs/system-design/windows-desktop.md) for Windows storage, preview builds, and release instructions.
 
 ### Linux desktop
 

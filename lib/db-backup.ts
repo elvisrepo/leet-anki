@@ -43,11 +43,19 @@ function failure(stderr: string, fallback: string): Error {
 }
 
 async function run(
-  label: string,
+  tool: 'pg_dump' | 'pg_restore',
   args: string[],
   options: { input?: string; onStdout?: (stream: NodeJS.ReadableStream) => Promise<void> } = {},
 ): Promise<void> {
-  const child = spawn('docker', args, {
+  const bin = process.env.LEETANKI_PG_BIN;
+  const managed = bin ? new URL(process.env.DATABASE_URL ?? '') : null;
+  const executable = bin ? join(bin, `${tool}.exe`) : 'docker';
+  const toolArgs = managed
+    ? ['-h', managed.hostname, '-p', managed.port, ...args]
+    : ['exec', '-i', config().container, tool, ...args];
+  const child = spawn(executable, toolArgs, {
+    windowsHide: true,
+    env: managed ? { ...process.env, PGPASSWORD: decodeURIComponent(managed.password) } : process.env,
     stdio: [options.input ? 'pipe' : 'ignore', options.onStdout ? 'pipe' : 'ignore', 'pipe'],
   });
   let stderr = '';
@@ -58,13 +66,13 @@ async function run(
     child.on('error', (error) => {
       reject(
         (error as NodeJS.ErrnoException).code === 'ENOENT'
-          ? new Error('Docker CLI is not available on this machine.')
+          ? new Error(managed ? `The bundled ${tool} executable is unavailable.` : 'Docker CLI is not available on this machine.')
           : error,
       );
     });
     child.on('close', (code) => {
       if (code === 0) resolve();
-      else reject(failure(stderr, `${label} exited with code ${code}`));
+      else reject(failure(stderr, `${tool} exited with code ${code}`));
     });
   });
   const work: Promise<void>[] = [exited];
@@ -98,12 +106,12 @@ export async function listBackups(dir = backupDir()): Promise<BackupFile[]> {
 }
 
 export async function createBackup(): Promise<BackupFile> {
-  const { container, user, name: database, dir, keep } = config();
+  const { user, name: database, dir, keep } = config();
   await mkdir(dir, { recursive: true });
   const name = `leet_anki-${stamp()}.dump`;
   const path = join(dir, name);
   try {
-    await run('pg_dump', ['exec', '-i', container, 'pg_dump', '-U', user, '-d', database, '-Fc'], {
+    await run('pg_dump', ['-U', user, '-d', database, '-Fc'], {
       onStdout: (stream) => pipeline(stream, createWriteStream(path)),
     });
   } catch (error) {
@@ -119,7 +127,7 @@ export async function createBackup(): Promise<BackupFile> {
 }
 
 export async function restoreBackup(name: string, dir = backupDir()): Promise<void> {
-  const { container, user, name: database } = config();
+  const { user, name: database } = config();
   const path = backupPath(name, dir);
   if (!path) throw new Error('Unknown backup file.');
   try {
@@ -138,8 +146,7 @@ export async function restoreBackup(name: string, dir = backupDir()): Promise<vo
     await run(
       'pg_restore',
       [
-        'exec', '-i', container,
-        'pg_restore', '-U', user, '-d', database,
+        '-U', user, '-d', database,
         '--clean', '--if-exists', '--single-transaction', '--no-owner',
       ],
       { input: path },

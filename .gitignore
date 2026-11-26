@@ -17,6 +17,7 @@
 /.next/
 /.desktop-builds/
 /.desktop-runtime/
+/.windows-build/
 /out/
 
 # production

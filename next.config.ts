@@ -1,6 +1,11 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  ...(process.env.LEETANKI_WINDOWS_BUILD === '1' ? {
+    output: 'standalone',
+    distDir: '.windows-build/next',
+    typescript: { tsconfigPath: '.windows-build/tsconfig.json' },
+  } : {}),
   // Desktop releases live separately from development's disposable .next tree.
   ...(process.env.LEETANKI_DESKTOP_BUILD ? {
     distDir: `.desktop-builds/${process.env.LEETANKI_DESKTOP_BUILD}`,

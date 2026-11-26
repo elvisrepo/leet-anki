@@ -14,11 +14,11 @@ After changing application code, run `npm run desktop:build`, close the existing
 
 Each successful build goes into `.desktop-builds/release-<timestamp>-<id>`. The `current.json` pointer is replaced only after a successful build. Failed builds do not replace the selected release, and rebuilding does not overwrite files being served by an existing desktop instance. Old releases are retained; with LeetAnki closed, old release directories can be removed to recover disk space. This is a source-based local installation: the repository, dependencies, Node, and PostgreSQL must remain available. It is not a distributable standalone installer.
 
-## Standalone installer option
+## Packaged installers
 
-A packaged Linux release such as a `.deb` could bundle Electron, the production Next.js server, its workers, and the generated editor and PDF assets. For a setup that a non-developer can use, it would also need a first-run flow that initializes and migrates a local PostgreSQL instance or connects to a user-supplied database. Runtime data and secrets need their own per-user locations so updates can replace application files while preserving data. The release would need clean-machine install, update, and recovery tests before distribution.
+The [Windows x64 installer](windows-desktop.md) packages Electron, the production server and workers, and PostgreSQL. Its **Updates** panel checks for and installs newer signed packages when configured with a release feed.
 
-The source setup is the current distribution path. A Windows or macOS desktop package would need separate native builds, platform-specific installers, and testing on those systems.
+The Linux setup described on this page builds from source. A standalone Linux package would need its own installer, managed database runtime, and native install and upgrade tests.
 
 ## What runs
 
@@ -50,7 +50,7 @@ Reopening LeetAnki restores normal window size/position, maximized state, the la
 
 State is saved after navigation and layout changes, with a short debounce, then flushed on normal close. Writes are serialized and replace the previous file atomically. Invalid or oversized files use defaults; existing pane-only files migrate automatically. Only supported app pages and HTTP(S) browser tabs are restored. Window bounds are fitted to current monitors; the desktop compositor may control exact positioning, especially on Wayland.
 
-Implementation lives in `desktop/workspace-state.mjs`, `desktop/workspace-store.mjs` and the Electron main process. `npm run test:desktop-workspace` tests two real launches with a disposable profile and an existing production build. It checks real client-side page navigation, two ordered tabs with the first selected, a closed tab, a hidden pane, resized window bounds and maximization. It edits no user documents. Automated Electron updates remain a separate future improvement.
+Implementation lives in `desktop/workspace-state.mjs`, `desktop/workspace-store.mjs` and the Electron main process. `npm run test:desktop-workspace` tests two real launches with a disposable profile and an existing production build. It checks real client-side page navigation, two ordered tabs with the first selected, a closed tab, a hidden pane, resized window bounds and maximization. It edits no user documents.
 
 ## Verification
 

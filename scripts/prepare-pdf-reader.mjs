@@ -10,28 +10,81 @@ const destination = fileURLToPath(new URL('../public/pdf-reader/', import.meta.u
 const source = dirname(snippet);
 const files = await assetFiles(source);
 
-// EmbedPDF 2.15.1 shares a span between its editable DOM and Preact's rendered
-// text. A browser-inserted line break can survive the render alongside the new
-// saved text, so reopening the editor can pick up an extra copy of that line.
+// EmbedPDF 2.15.1 edits a flex span and reads innerText on blur. Use a native
+// multiline input so browser-generated markup and layout cannot change its value.
+const textEditor = `
+function useLeetAnkiPdfTextEditor(editing, annotation, scope, page) {
+  const input = De(null), session = De(null);
+  Pe(() => {
+    if (!editing || !scope || !input.current) return;
+    const field = input.current;
+    let saved = annotation.contents ?? "";
+    let value = saved, timer;
+    field.value = value;
+    const save = () => {
+      clearTimeout(timer);
+      if (value === saved || !scope.getAnnotationById(annotation.id)) return;
+      saved = value;
+      scope.updateAnnotation(page, annotation.id, { contents: value });
+    };
+    session.current = {
+      save,
+      change(next) {
+        value = next;
+        clearTimeout(timer);
+        timer = setTimeout(save, 350);
+      },
+    };
+    field.addEventListener("leetanki-pdf-text-flush", save);
+    field.focus({ preventScroll: true });
+    const placeholder = scope.findToolForAnnotation(annotation)?.defaults?.contents;
+    field.setSelectionRange(placeholder === value ? 0 : value.length, value.length);
+    return () => {
+      field.removeEventListener("leetanki-pdf-text-flush", save);
+      session.current = null;
+      save();
+    };
+  }, [editing, annotation.id, page]);
+  return {
+    ref: input,
+    "aria-label": "PDF annotation text",
+    "data-leetanki-pdf-text-editor": "",
+    onInput: event => session.current?.change(event.currentTarget.value),
+    onBlur: event => {
+      session.current?.change(event.currentTarget.value);
+      session.current?.save();
+    },
+  };
+}
+const leetAnkiPdfTextInputStyle = {
+  boxSizing: "border-box", width: "100%", height: "100%", minHeight: 0,
+  margin: 0, padding: 0, border: 0, outline: "none", resize: "none",
+  background: "transparent", color: "inherit", font: "inherit",
+  lineHeight: "inherit", textAlign: "inherit",
+};
+`;
+
 function fixTextAnnotationEditors(bundle) {
+  function replace(needle, replacement, count = 1) {
+    if (bundle.split(needle).length !== count + 1) throw new Error('Review the text annotation editor fix for this EmbedPDF bundle.');
+    bundle = bundle.replaceAll(needle, replacement);
+  }
+  replace('function ip({documentId:e,isSelected:t,isEditing:n,annotation:o,', textEditor + 'function ip({documentId:e,isSelected:t,isEditing:n,annotation:o,');
+  replace('const l=De(null),c=De(!1),{provides:d}=jm()', 'const {provides:d}=jm()', 2);
   // Free Text and Callout use separate components with the same edit lifecycle.
   for (const annotation of ['o.object', 'h']) {
     const contents = `${annotation}.contents`;
-    const editEffect = `Me(()=>{var e;if(n&&l.current){c.current=!0;const t=l.current;t.focus();const n=null==u?void 0:u.findToolForAnnotation(${annotation})`;
+    const effectStart = 'Me(()=>{var e;if(n&&l.current)';
+    const effect = bundle.match(/Me\(\(\)=>\{var e;if\(n&&l\.current\)[^;]*;[^;]*;.*?\},\[n\]\);/g)
+      ?.find(candidate => candidate.startsWith(effectStart) && candidate.includes(`findToolForAnnotation(${annotation})`));
     const render = `contentEditable:n,...Lm,children:${contents}})`;
-    if (bundle.split(editEffect).length !== 2 || bundle.split(render).length !== 2) {
-      throw new Error('Review the text annotation editor fix for this EmbedPDF bundle.');
-    }
-    // Leave the span mounted so it can save on blur. Preact owns its attributes,
-    // and the browser owns its children during editing.
-    const syncDisplay = `Pe(()=>{if(l.current&&!c.current)l.current.textContent=${contents}??""},[n,${contents}]);`;
-    const startEdit = editEffect.replace('Me(', 'Pe(');
-    bundle = bundle.replace(editEffect, syncDisplay + startEdit)
-      .replace(render, 'contentEditable:n,...Lm})');
+    if (!effect) throw new Error('Could not find the EmbedPDF text editing effect.');
+    replace(effect, `const editor=useLeetAnkiPdfTextEditor(n,${annotation},u,i);`);
+    replace(`Be("span",{ref:l,onBlur:()=>{c.current&&(c.current=!1,u&&l.current&&u.updateAnnotation(i,${annotation}.id,{contents:l.current.innerText.replace(/\\u00A0/g," ")}))},tabIndex:0,`, 'Be("span",{tabIndex:n?void 0:0,');
+    replace(render, `children:n?Be("textarea",{...editor,style:leetAnkiPdfTextInputStyle}):${contents}})`);
   }
-  const textStyle = 'lineHeight:"1.18",overflow:"hidden",cursor:n?"text":';
-  if (bundle.split(textStyle).length !== 3) throw new Error('Could not find the EmbedPDF text annotation styles.');
-  return bundle.replaceAll(textStyle, 'whiteSpace:"pre-wrap",' + textStyle);
+  replace('lineHeight:"1.18",overflow:"hidden",cursor:n?"text":', 'whiteSpace:"pre-wrap",lineHeight:"1.18",overflow:"hidden",cursor:n?"text":', 2);
+  return bundle;
 }
 
 const changed = await prepareAssets({

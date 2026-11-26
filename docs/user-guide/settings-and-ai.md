@@ -30,6 +30,8 @@ AI feedback is guidance on the supplied work. A code/sketch review does not eval
 
 [Settings → Desktop app](/settings#desktop) provides desktop-related status and update information. The desktop shell also has **Updates** controls and diagnostics.
 
+On Windows, **Update available** opens the update details. Choose **Download update** and then **Restart and install** when your work is saved.
+
 A page reload refreshes the web interface; a full desktop restart also reloads the native browser/terminal integration and selected desktop build. Use a restart when an update specifically asks you to close and reopen LeetAnki.
 
 For saved data and backups, continue with [Backups, data & recovery](/docs/backups-and-recovery).

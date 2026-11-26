@@ -1,8 +1,10 @@
 # Desktop versions, updates and recovery
 
+For installed Windows releases, see [Windows installation and updates](windows-desktop.md).
+
 ## Purpose
 
-The Linux source installation should be usable without remembering terminal commands for every web app update. It also needs a previous working build to select if a new build causes trouble. This flow handles local production builds; it is not a packaged Electron auto-updater.
+The Linux source launcher can build a new production version or reopen a previous working build from the native desktop window.
 
 ## User flow
 

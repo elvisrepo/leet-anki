@@ -3,7 +3,12 @@ type WorkerState = 'starting' | 'ready' | 'working' | 'error' | 'disabled' | 'st
 export function workerHealth() {
   let state: WorkerState = 'starting';
   const send = (success = false) => {
-    try { if (process.connected && process.send) process.send({ type: 'worker-health', state, success }, () => {}); }
+    const message = { type: 'worker-health', state, success };
+    try {
+      const parentPort = (process as NodeJS.Process & { parentPort?: { postMessage: (value: typeof message) => void } }).parentPort;
+      if (parentPort) parentPort.postMessage(message);
+      else if (process.connected && process.send) process.send(message, () => {});
+    }
     catch { /* A closing supervisor must not interrupt worker cleanup. */ }
   };
   const timer = setInterval(send, 10_000); timer.unref(); send();

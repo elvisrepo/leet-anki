@@ -1,0 +1,77 @@
+name: Windows desktop
+
+on:
+  workflow_dispatch:
+    inputs:
+      signed:
+        description: Build the signed installer for the stable update feed
+        type: boolean
+        default: false
+  push:
+    branches: ['ci/windows-desktop-*']
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      SIGNED_RELEASE: ${{ github.ref_type == 'tag' || inputs.signed == true }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --node-linker=hoisted
+      - name: Read release version
+        id: version
+        shell: pwsh
+        run: |
+          $version = node -p "require('./package.json').version"
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw 'The release tag must match package.json.'
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - name: Build Windows preview installer
+        if: env.SIGNED_RELEASE == 'false'
+        run: pnpm desktop:package:windows
+      - name: Build signed installer and feed files
+        if: env.SIGNED_RELEASE == 'true'
+        shell: pwsh
+        env:
+          LEETANKI_WINDOWS_UPDATE_URL: ${{ vars.LEETANKI_WINDOWS_UPDATE_URL }}
+          LEETANKI_WINDOWS_PUBLISHER: ${{ vars.LEETANKI_WINDOWS_PUBLISHER }}
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: |
+          if (!$env:LEETANKI_WINDOWS_UPDATE_URL) { throw 'Configure LEETANKI_WINDOWS_UPDATE_URL for signed releases.' }
+          pnpm desktop:package:windows
+      - name: Install and verify signed desktop
+        if: env.SIGNED_RELEASE == 'true'
+        run: ./scripts/smoke-windows-installer.ps1 -Version '${{ steps.version.outputs.version }}'
+      - name: Verify install, upgrade, and PDF persistence
+        if: env.SIGNED_RELEASE == 'false'
+        shell: pwsh
+        run: |
+          $version = '${{ steps.version.outputs.version }}'
+          ./scripts/smoke-windows-installer.ps1 -Version $version -Mode write
+          $parsed = [Version]$version
+          $env:LEETANKI_WINDOWS_PREVIEW_VERSION = "$($parsed.Major).$($parsed.Minor).$($parsed.Build + 1)"
+          pnpm desktop:package:windows
+          if ($LASTEXITCODE -ne 0) { throw 'Upgrade installer build failed.' }
+          ./scripts/smoke-windows-installer.ps1 -Version $env:LEETANKI_WINDOWS_PREVIEW_VERSION -Mode read
+      - name: Upload installer and update files
+        uses: actions/upload-artifact@v4
+        with:
+          name: LeetAnki-Windows-x64-${{ steps.version.outputs.version }}
+          if-no-files-found: error
+          include-hidden-files: true
+          path: |
+            .windows-build/installers/${{ steps.version.outputs.version }}/LeetAnki-Setup-*.exe
+            .windows-build/installers/${{ steps.version.outputs.version }}/*.blockmap
+            .windows-build/installers/${{ steps.version.outputs.version }}/latest.yml

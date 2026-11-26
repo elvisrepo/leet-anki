@@ -1,6 +1,6 @@
 This walkthrough gives you a complete learning session without requiring a large setup. Choose the practice route or the study route, then finish with a short review.
 
-If LeetAnki is new to this computer, start with the [installation instructions in the repository README](https://github.com/elvisrepo/leet-anki#install-leetanki). They cover the Linux launcher and browser setup.
+If LeetAnki is new to this computer, start with the [installation instructions in the repository README](https://github.com/elvisrepo/leet-anki#install-leetanki). They cover the Windows installer, Linux launcher, and browser setup.
 
 ## Set your study rhythm
 

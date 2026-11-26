@@ -36,6 +36,7 @@ function render(state) {
   ui.divider.style.left = `${state.layout.split}px`;
   ui.divider.setAttribute('aria-valuenow', String(Math.round(state.ratio * 100)));
   ui.status.textContent = state.notice || 'Your workspace · browser sign-ins are separate from Chrome';
+  ui.updates.textContent = state.updateAvailable ? 'Update available' : 'Updates';
   const signature = JSON.stringify(state.tabs);
   if (signature !== tabSignature) {
   tabSignature = signature;

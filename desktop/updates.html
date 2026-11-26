@@ -1,11 +1,17 @@
 <!doctype html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'"><title>Desktop updates · LeetAnki</title><link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="updates.css"><script src="updates.js" defer></script></head>
 <body class="updates">
-<header><p class="eyebrow">LEETANKI DESKTOP</p><h1>Desktop health &amp; updates</h1><p>Check your workspace services, manage local builds, and recover a previous web app build.</p></header>
+<header><p class="eyebrow">LEETANKI DESKTOP</p><h1>Desktop health &amp; updates</h1><p>Check your workspace services and manage desktop updates.</p></header>
 <nav class="health-nav" aria-label="Desktop tools"><button id="health-tab" aria-pressed="false">Health check</button><button id="updates-tab" aria-pressed="true">Updates & versions</button></nav>
 <section id="health-panel" hidden><h2>Health check</h2><p>Read-only checks of your local workspace. No AI review is submitted.</p><div class="actions"><button id="health-check" class="primary">Check health</button><button id="open-log">Open diagnostic log</button></div><p id="log-note" hidden>Terminal launches write to the terminal. Launch from the desktop icon to capture a diagnostic log file.</p><p id="health-message" role="status"></p><div id="health-results"></div><p id="health-time"></p></section>
 <div id="updates-panel"><section aria-label="Installed versions"><dl id="versions"></dl></section>
-<section><h2>Local production release</h2><p id="release"></p><p id="previous"></p><p id="pending" role="status"></p>
+<section id="windows-updates" hidden><h2>Windows updates</h2>
+<p id="windows-status" class="status" role="status" aria-live="polite"></p>
+<p id="windows-notes" hidden></p>
+<progress id="windows-progress" max="100" aria-label="Downloading Windows update" hidden></progress>
+<div class="actions"><button id="windows-check">Check for updates</button><button id="windows-download" class="primary" hidden>Download update</button><button id="windows-install" class="primary" hidden>Restart and install</button></div>
+</section>
+<section id="source-updates"><h2>Local production release</h2><p id="release"></p><p id="previous"></p><p id="pending" role="status"></p>
 <div class="actions"><button id="build" class="primary">Build update</button><button id="rollback">Use previous release</button><button id="cancel" hidden>Cancel build</button><button id="refresh">Refresh</button></div>
 <p class="status" id="status" role="status" aria-live="polite"></p><progress id="progress" aria-label="Building desktop update" hidden></progress>
 <details id="details"><summary>Build output</summary><pre id="output" tabindex="0"></pre></details>
