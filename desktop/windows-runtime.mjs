@@ -111,7 +111,8 @@ export function windowsRuntime() {
         } catch { /* The local server is still booting. */ }
         await sleep(350);
       }
-      if (serverExited || Date.now() >= deadline) throw new Error(`The workspace server could not start on ${windowsOrigin}. Close any other service using port 3210.`);
+      if (serverExited) throw new Error('The bundled workspace server exited during startup. See the desktop log for details.');
+      if (Date.now() >= deadline) throw new Error(`The workspace server did not respond on ${windowsOrigin}. Check the desktop log and whether port 3210 is occupied.`);
       for (const [name, script] of [['ai', 'ai-insights-worker.cjs'], ['journal', 'daily-journal-worker.cjs']]) {
         const { child, done } = run(script, env, `${name} worker`, true);
         child.on('message', value => health.message(name, value));

@@ -93,6 +93,7 @@ async function stageWorkspace() {
   await run(process.execPath, [require.resolve('next/dist/bin/next'), 'build', '--webpack'], env);
   const standalone = path.join(distDir, 'standalone');
   await access(path.join(standalone, 'server.js'));
+  await access(path.join(standalone, 'node_modules', 'next', 'package.json'));
   // Hoisted dependencies avoid non-relocatable NTFS junctions in the traced server.
   const entries = await readdir(standalone, { recursive: true, withFileTypes: true });
   if (entries.some(entry => entry.isSymbolicLink())) throw new Error('The standalone server contains links. Reinstall build dependencies with pnpm install --node-linker=hoisted.');
@@ -145,7 +146,15 @@ await build({
     directories: { app, output }, npmRebuild: false, asar: true,
     electronFuses: { runAsNode: false, enableNodeOptionsEnvironmentVariable: false, enableNodeCliInspectArguments: false },
     artifactName: 'LeetAnki-Setup-${version}-${arch}.${ext}',
-    extraResources: [{ from: workspace, to: 'workspace' }, { from: postgres, to: 'postgresql' }, { from: node, to: 'node' }],
+    compression: feed ? 'normal' : 'store',
+    extraResources: [{ from: postgres, to: 'postgresql' }, { from: node, to: 'node' }],
+    // electron-builder's file collector filters nested node_modules. The
+    // standalone server needs its own complete, traced dependency tree.
+    afterPack: async ({ appOutDir }) => {
+      const destination = path.join(appOutDir, 'resources', 'workspace');
+      await cp(workspace, destination, { recursive: true });
+      await access(path.join(destination, 'node_modules', 'next', 'package.json'));
+    },
     win: {
       icon: path.join(root, 'desktop', 'assets', 'leetanki.png'),
       verifyUpdateCodeSignature: true,
