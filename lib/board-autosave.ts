@@ -1,5 +1,5 @@
 import { createStore, get, set, update } from 'idb-keyval';
-import type { NoteSaveResult } from './note-autosave';
+import { claimImportedDraft, type NoteSaveResult } from './note-autosave';
 
 type SaveResult = NoteSaveResult;
 interface Draft { revision: string; scene: unknown; version?: string }
@@ -10,7 +10,8 @@ export interface BoardSaveState {
   conflict?: boolean;
 }
 let store: ReturnType<typeof createStore> | undefined;
-const draftStore = () => store ??= createStore('leetanki-drafts', 'boards');
+export const boardDraftStore = () => store ??= createStore('leetanki-drafts', 'boards');
+const draftStore = boardDraftStore;
 const keyFor = (id: number) => `board:${id}`;
 const localWrites = new Map<string, Promise<void>>();
 const saves = new Map<number, Promise<unknown>>();
@@ -55,6 +56,7 @@ export class BoardAutosave {
           draft = legacy;
         }
       }
+      draft ??= await claimImportedDraft<Draft>(this.key, keyFor(this.problemId), draftStore());
       if (this.stopped) return;
       if (draft) {
         if (typeof draft.revision !== 'string' || typeof draft.scene !== 'object' || draft.scene === null) throw new Error('Invalid draft');

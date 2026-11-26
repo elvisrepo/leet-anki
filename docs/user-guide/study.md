@@ -16,6 +16,10 @@ Resuming restores your PDF zoom and reading position within the page. Drawing ed
 
 Select text to create a note or recall question. Use annotation and highlighting tools when you want to mark the source itself. Save page references with your explanation so you can return to the passage.
 
+Click inside a PDF pane and press **Ctrl+S** (**Cmd+S** on Mac) to save a PDF copy with its annotations. In LeetAnki Desktop, choose the folder and filename in the save dialog. Use **Settings → Backups & data** to back up your Study notebook and library together.
+
+You can also choose **Document Menu → Export** from the top-left button in the PDF toolbar. Edits queued for autosave can recover after an interrupted save. Deleting a mark embedded in the upload is remembered when you reopen that material.
+
 Reader highlights and notebook text are different things: highlighting marks the PDF; a notebook block records your own explanation.
 
 ## Watch a video or playlist

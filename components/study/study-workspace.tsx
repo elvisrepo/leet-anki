@@ -122,7 +122,18 @@ export function StudyWorkspace({ resources, resource, units = [], topicUnits = [
   const appendNote = (block: JournalBlock) => { if (!notes.current?.append(block)) setError('Open the notes pane and resolve its draft recovery before adding a quotation. Then send the selection again.'); };
   const cite = (text: string, sourcePage: number, annotation?: string, sourceUnit?: string) => { if (!resource || !unit) return; const href = studyHref(resource.id, sourceUnit ?? unit.id, { page: sourcePage, annotation }); appendNote(newTextBlock(`> ${text.replace(/\r?\n/g, '\n> ')}\n\n[${resource.title.replace(/[\[\]\\]/g, '\\$&')} · PDF page ${sourcePage}](<${href}>)\n\n`)); showNotes(); };
   const bookmark = async () => { if (!resource || !unit) return; const label = window.prompt('Bookmark name', `Page ${position?.id === unit.id ? position.page : unit.lastPage}`); if (label === null) return; const item: StudyAnnotation = { id: crypto.randomUUID(), resourceId: resource.id, unitId: unit.id, page: position?.id === unit.id ? position.page : page ?? unit.lastPage, text: label.trim().slice(0, 200) || 'Bookmark', comment: '', color: '#8b7cf7', kind: 'bookmark', data: {}, createdAt: new Date().toISOString() }; const result = await saveStudyAnnotation(item); if (result.ok) changeAnnotation(item, item.id); else setError(result.error); };
-  const removeAnnotation = async (item: StudyAnnotation) => { if (item.kind === 'annotation') pdf.current?.deleteAnnotation(item); const result = await removeStudyAnnotation(item.resourceId, item.id); if (result.ok) changeAnnotation(null, item.id); else setError(result.error); };
+  const removeAnnotation = async (item: StudyAnnotation) => {
+    if (item.kind === 'annotation' && pdf.current?.deleteAnnotation(item)) return;
+    if (item.data.embeddedId) {
+      const removed = { ...item, data: { ...item.data, deleted: true } };
+      const result = await saveStudyAnnotation(removed);
+      if (result.ok) changeAnnotation(removed, item.id);
+      else setError(result.error);
+      return;
+    }
+    const result = await removeStudyAnnotation(item.resourceId, item.id);
+    if (result.ok) changeAnnotation(null, item.id); else setError(result.error);
+  };
   const reload = () => { notifyKnowledgeChanged(); router.refresh(); };
   const moveToTrash = async (wholeMaterial: boolean) => {
     if (!resource || !unit || trashingRef.current) return;

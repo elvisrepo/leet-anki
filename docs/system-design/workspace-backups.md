@@ -2,7 +2,7 @@
 
 ## What the archive contains
 
-**Settings → Backups & data → Workspace backup** downloads one ZIP with a portable application-data snapshot, original uploaded PDFs, saved coding/system-design replay files, saved behavioral audio, saved working code, and the desktop window/page/tab/pane layout when available.
+**Settings → Backups & data → Workspace backup** downloads one ZIP with a portable application-data snapshot, original uploaded PDFs, saved coding and system-design replay files, saved behavioral audio, and saved working code. The ZIP also includes desktop window and tab layout and browser bookmarks when available.
 
 The application-data snapshot preserves the existing supported settings, progress, attempts and code/sketch snapshots, journals/notes/solutions, image attachments, learning points, recall cards/decks/schedules/review history, behavioral preparation, study topics/materials/notes/annotations, and AI feedback. Trashed documents remain represented. Legacy database-backed narration is retained through the existing payload.
 
@@ -21,6 +21,7 @@ The exporter validates the complete metadata and required file inventory before 
 - `recordings`: safe UUID archive keys mapped to coding-attempt array positions or stable behavioral-attempt IDs, MIME type, duration and byte size.
 - `workingCode`: problem slug, code and saved timestamp.
 - `desktop`: sanitized workspace layout, or null when no saved desktop preferences exist.
+- `browser`: optional browser bookmarks with validated HTTP(S) URLs. Browser extension settings and login state belong to the desktop profile.
 
 Files are stored as `study/<id>.pdf` and `recordings/<uuid>.bin`. Imported media receives fresh safe local filenames, and database references are remapped. MIME metadata determines the final recording extension. Archives cannot supply filesystem destinations. Duplicate targets, unmatched files, unsafe paths, malformed metadata, unsupported types and mismatched lengths are rejected. ZIP CRC32 is checked while restoring every file.
 
@@ -32,7 +33,13 @@ Selecting a backup previews its date, archive size, application-data counts, rec
 
 The upload is spooled to a temporary archive. Recordings and PDFs are streamed into fresh local files and validated before opening the database transaction. The transaction takes the existing AI queue advisory lock, replaces supported application data, attaches recordings to the newly inserted attempt IDs and restores working code. If validation, CRC, filesystem staging or the database transaction fails, newly staged files are removed and current data/media are retained. Old media is removed only after a successful commit. File cleanup failure can leave unused old files rather than deleting restored data. A post-commit link-index refresh failure returns a warning instead of incorrectly reporting that data restoration failed.
 
-Desktop preferences are staged only after database success. `workspace.json.restore` is sanitized and applied on the next native launch. This prevents the current window's close-time save from overwriting the restored layout. Window bounds are still fitted to available displays, and executable/file URLs are filtered. No timer or recording restarts automatically. If preference staging fails, the response reports that application data succeeded but layout restoration failed. Reopen the app after a successful restore and review warnings.
+Desktop preferences are staged after the database restore succeeds. The next native launch reads `workspace.json.restore` for layout and `browser-bookmarks.json.restore` for bookmarks. The browser settings store validates restored bookmarks before replacing them and keeps its current extensions and site zoom. Staging avoids overwrites from a running window's close-time save. The restore response reports any staging errors. Reopen LeetAnki to apply the preferences.
+
+## Device recovery
+
+**Download device recovery** creates a separate JSON file from the current browser profile, with a 64 MB limit. It includes supported pane layouts, PDF and drawing view positions, Study quick notes, and outstanding editor, drawing, Quick capture, and PDF annotation drafts. Referenced draft images are included in the file.
+
+Restore the workspace ZIP first when moving to another machine. Device recovery then replaces matching view preferences and stages drafts for their editors. Note and board drafts are available through the editors' recovery paths, and notebook image references are remapped after upload. Pending PDF annotation changes use the PDF reader's autosave queue on reopen. Existing pending drafts take precedence when entries conflict. Browser sessions stay in their original profile.
 
 Archive access uses the existing app passcode protection. The streaming import endpoint retains its own access check and bypasses proxy body buffering. No raw SQL or archive-provided commands are executed.
 

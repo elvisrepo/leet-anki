@@ -4,6 +4,8 @@ LeetAnki tracks different kinds of activity so you can decide what to practice n
 
 The roadmap groups practice topics and shows progress in the selected problem list. Use the list selector when you want a different catalog context.
 
+The bar shows mastered problems in green and other independently solved problems in white. Click a topic to see the counts for **Independently solved** and **Mastered**, plus the next suggested problem. A topic is complete when every problem in it has been solved independently.
+
 A topic's progress is a useful navigation signal. It does not mean every problem is equally strong in memory, or that you never need to return to a solved problem.
 
 Open a topic or problem to see the details behind the aggregate view.

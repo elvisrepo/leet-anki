@@ -4,11 +4,21 @@ LeetAnki's Linux application-menu entry opens Electron against a production Next
 
 ## Install and update
 
-Run `npm run desktop:install` from the project folder. This prepares local editor/PDF/drawing assets, builds the app, and installs **LeetAnki** in the current user's application menu and desktop directory. GNOME may require right-clicking the desktop shortcut and choosing **Allow Launching**. Some GNOME configurations do not display desktop icons; the application-menu entry still works and can be pinned to the dash.
+On a clean Linux checkout, run `./scripts/setup-linux.sh` with Node.js 24+ and pnpm 10. If no database is configured, it uses Docker to create PostgreSQL 16 with a generated password, a persistent named volume, and a port bound to `127.0.0.1:5433`. It then installs locked dependencies, applies migrations, seeds the catalog, and invokes the desktop launcher installer. Checkout access is required for the private source repository.
+
+Use `./scripts/setup-linux.sh --web` to skip the desktop launcher. To use an existing database, set `DATABASE_URL` in `.env` before running setup. Keep that file and your database volume with the installation. For a database you already run separately, start it before opening LeetAnki.
+
+For an initialized checkout, `pnpm desktop:install` prepares local editor, PDF, and drawing assets, builds the app, and adds a per-user application-menu entry. GNOME may require right-clicking the desktop shortcut and choosing **Allow Launching**. The application-menu entry also works on desktops that hide shortcut icons.
 
 After changing application code, run `npm run desktop:build`, close the existing desktop window, and reopen LeetAnki. Reinstallation is unnecessary unless the project or Node executable moves. `npm run desktop:install -- --skip-build` refreshes shortcuts without rebuilding. The launcher records an absolute Node path so GUI startup does not depend on a terminal loading NVM.
 
 Each successful build goes into `.desktop-builds/release-<timestamp>-<id>`. The `current.json` pointer is replaced only after a successful build. Failed builds do not replace the selected release, and rebuilding does not overwrite files being served by an existing desktop instance. Old releases are retained; with LeetAnki closed, old release directories can be removed to recover disk space. This is a source-based local installation: the repository, dependencies, Node, and PostgreSQL must remain available. It is not a distributable standalone installer.
+
+## Standalone installer option
+
+A packaged Linux release such as a `.deb` could bundle Electron, the production Next.js server, its workers, and the generated editor and PDF assets. For a setup that a non-developer can use, it would also need a first-run flow that initializes and migrates a local PostgreSQL instance or connects to a user-supplied database. Runtime data and secrets need their own per-user locations so updates can replace application files while preserving data. The release would need clean-machine install, update, and recovery tests before distribution.
+
+The source setup is the current distribution path. A Windows or macOS desktop package would need separate native builds, platform-specific installers, and testing on those systems.
 
 ## What runs
 

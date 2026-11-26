@@ -5,7 +5,7 @@ import { applyImportPayload } from '@/lib/queries';
 import { stageBackupArchive } from '@/lib/backup-archive-storage';
 import { MAX_JSON_BACKUP_BYTES, MAX_ARCHIVE_BYTES } from '@/lib/backup-limits';
 import { hasAppAccess } from '@/lib/app-access';
-import { stageDesktopPreferences } from '@/lib/workspace-backup-storage';
+import { stageBrowserBookmarks, stageDesktopPreferences } from '@/lib/workspace-backup-storage';
 
 export const runtime = 'nodejs';
 export async function POST(request: NextRequest) {
@@ -46,8 +46,13 @@ export async function POST(request: NextRequest) {
       try { await stageDesktopPreferences(staged.workspace.desktop); desktopRestored = true; }
       catch { warnings.push('Application data was restored, but desktop preferences could not be staged. Check the desktop profile permissions.'); }
     }
+    let bookmarksRestored = false;
+    if (staged?.workspace?.browser && request.headers.get('x-restore-desktop') === '1') {
+      try { await stageBrowserBookmarks(staged.workspace.browser); bookmarksRestored = true; }
+      catch { warnings.push('Browser bookmarks could not be staged. Check the desktop profile permissions.'); }
+    }
     revalidatePath('/', 'layout');
-    return NextResponse.json({ ok: true, ...result, recordings: result.recordings ?? 0, desktopRestored, warnings });
+    return NextResponse.json({ ok: true, ...result, recordings: result.recordings ?? 0, desktopRestored, bookmarksRestored, warnings });
   } catch (error) {
     console.error('Backup restore failed', error);
     return NextResponse.json({ ok: false, errors: ['Import failed. Existing data, recordings and PDFs were retained if validation or the database transaction failed.'] }, { status: 500 });

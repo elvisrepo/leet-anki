@@ -32,7 +32,13 @@ PDF uploads use a raw streaming endpoint, with progress in the upload dialog, a 
 
 On first successful opening, the application imports embedded PDF outline destinations into chapters and nested sections, inferring page ends. If manual chapters already exist, it retains them. PDFs without outlines can be organized using chapter settings. Page ranges use one-based PDF page numbers, which can differ from printed page numbers.
 
-Original PDF files remain separate from annotations. `study_annotations.data` holds the viewer's portable annotation object, with page, selected text, comment, color, and chapter ownership stored alongside it. Highlight creation, edits, deletion, and Undo are saved through an ordered request queue. Imported annotations are restored without treating the original import as a new user highlight. Personal page bookmarks use the same table. Highlight save failures show a retry action.
+Original PDF files remain separate from annotations. `study_annotations.data` holds the viewer's portable annotation object, with page, selected text, comment, color, and chapter ownership stored alongside it. An edit or deletion of a mark embedded in the uploaded PDF records its source annotation ID so the reader can match it on reopen. A deletion record travels with the annotation data in a workspace backup.
+
+The app writes queued annotation changes to IndexedDB until PostgreSQL acknowledges the save, and retries pending changes on reopen or reconnect. Highlight save failures show a retry action. Personal page bookmarks use the same PostgreSQL table.
+
+Within a focused PDF viewer, **Ctrl+S** or **Cmd+S** commits an open text edit, waits for the viewer's annotation changes to reach its PDF engine, and downloads an annotated copy. **Document Menu → Export** also downloads a PDF copy. The copy contains PDF marks. The workspace ZIP carries the Study notebook and its app bookmarks.
+
+The locally prepared viewer preserves line breaks when editing and reopening multiline Text or Callout annotations. The docked viewer positions its menus relative to the application window so the pane can display and receive clicks on **Document Menu → Export**.
 
 Reading-position restoration waits for the viewer layout, preventing the startup page from overwriting the saved position. Selecting text can create a block quotation with a source-page reference; highlights can also be sent to notes. Cross-chapter citations preserve the original source chapter. Clicking a source reference restores its page and, when present, selects its highlight.
 
@@ -80,7 +86,7 @@ The reader operates on the PDF's existing text layer; no OCR service is added. R
 
 Chapter and lesson notes reuse `DocumentAutosave` and `idb-keyval`, with per-tab IndexedDB keys `study:<unit-id>:<tab-id>`. Each snapshot contains the blocks and tags together, including complete embedded Excalidraw scenes and source citations. Saves debounce for 900 ms; failed requests retain the latest snapshot and offer Retry save. Online and visibility events retry pending work. Reloading the same tab offers Restore draft or Use saved notes before editing or inserting quotations. Restoring updates the live context sidebar and loads linked problem cards. Recovered drafts stay local until Save recovered draft or another edit; chapter navigation does not silently save them. Successful intentional deletion clears the current chapter draft.
 
-Local drafts supplement server saves and portable backups. Clearing browser data removes them; image asset references still depend on server storage. PDF annotations and reading/playback positions keep their existing independent save paths. Study note saves also reject stale versions across tabs/devices. The version covers blocks, tags, and a lifecycle revision, so page/playback position and completion updates do not trigger conflicts. On conflict, load the latest saved notes or keep a separate copy in Notes; the latter also works if the source material was deleted. Explicit restore/replacement remounts block editors and refreshes the live sidebar. PDF annotations retain their independent save path.
+Local drafts supplement server saves. The device recovery file can preserve them with their referenced images before clearing browser data or moving machines. Study note saves reject stale versions across tabs and devices. The version covers blocks, tags, and a lifecycle revision, so page or playback position changes do not trigger conflicts. On conflict, load the latest saved notes or keep a separate copy in Notes. PDF annotations use a separate autosave and recovery queue.
 
 ## Study Trash
 

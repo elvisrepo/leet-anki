@@ -1,4 +1,4 @@
-import { readFile, writeFile, mkdir, rename, stat } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rename, stat, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { webUrl } from './policy.mjs';
@@ -41,7 +41,7 @@ export async function browserToolsStore(file) {
   } catch (cause) {
     if (cause.code !== 'ENOENT') error = 'Browser settings could not be read. The existing file has been preserved. Check browser-tools.json in the desktop profile, then restart.';
   }
-  return {
+  const store = {
     state: () => ({ ...structuredClone(value), error }),
     /** @param {(value: BrowserSettings) => BrowserSettings} mutator */
     change(mutator) {
@@ -56,6 +56,16 @@ export async function browserToolsStore(file) {
       pending = operation; return operation;
     },
   };
+  const restore = path.join(path.dirname(file), 'browser-bookmarks.json.restore');
+  if (!error) try {
+    if ((await stat(restore)).size > 1_000_000) throw new Error('Too large');
+    const { bookmarks } = JSON.parse(await readFile(restore, 'utf8'));
+    await store.change(current => ({ ...current, bookmarks }));
+    await unlink(restore);
+  } catch (cause) {
+    if (cause.code !== 'ENOENT') error = 'Restored bookmarks could not be applied. Check browser-bookmarks.json.restore in the desktop profile.';
+  }
+  return store;
 }
 
 export function saveBookmark(value, input) {

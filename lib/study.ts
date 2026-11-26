@@ -39,7 +39,9 @@ export function validStudyAnnotationData(data: Record<string, unknown>, id: stri
   const value = data.annotation;
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const annotation = value as Record<string, unknown>;
-  if (annotation.id !== id || annotation.pageIndex !== page - 1 || !Number.isSafeInteger(annotation.type)) return false;
+  if (data.embeddedId !== undefined && (typeof data.embeddedId !== 'string' || !data.embeddedId.length || data.embeddedId.length > 200)) return false;
+  if (data.deleted !== undefined && (data.deleted !== true || typeof data.embeddedId !== 'string')) return false;
+  if (annotation.id !== (data.embeddedId ?? id) || annotation.pageIndex !== page - 1 || !Number.isSafeInteger(annotation.type)) return false;
   const rect = annotation.rect as { origin?: { x?: unknown; y?: unknown }; size?: { width?: unknown; height?: unknown } } | undefined;
   return !!rect && [rect.origin?.x, rect.origin?.y, rect.size?.width, rect.size?.height].every((value) => typeof value === 'number' && Number.isFinite(value));
 }

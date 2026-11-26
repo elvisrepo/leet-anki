@@ -23,11 +23,13 @@ Open [Settings → Backups & data](/settings#backups).
 3. Download the **Workspace backup** ZIP.
 4. Keep the file somewhere you can recover it if this machine or profile is lost.
 
-The workspace backup includes supported application data and assets such as original uploaded PDFs, image attachments, saved replay/audio files, saved working code, and supported desktop layout information when available.
+The workspace backup includes saved application data, original uploaded PDFs, image attachments, saved replay and audio files, and working code. It also includes desktop layout and browser bookmarks when available.
 
 It is a logical application backup. It is not an installation bundle, a copy of every file on the computer, or a backup of live terminal/Herdr processes. Browser cookies/sign-ins, API connection secrets, unsaved local drafts, and installed dependencies are not included.
 
-A JSON export, a deck export, a database snapshot, and a workspace ZIP serve different purposes. Prefer the workspace ZIP when you want supported application data together with its media files.
+Keep the **Workspace backup** ZIP for your saved application data and media. A database snapshot captures PostgreSQL data. PDF and recording files live on disk, so keep the ZIP if you want those files with your data.
+
+Use **Download device recovery** to make a second file with pane layouts, PDF and drawing view positions, and local editor drafts. It includes images referenced by notebook and Quick capture drafts. Keep it with the workspace ZIP. Browser sign-ins stay in the browser profile and require signing in again on a different machine.
 
 ## Restore carefully
 
@@ -39,9 +41,13 @@ Older formats may not include newer media or working-code/layout collections. Re
 
 After a restore, review the result and any warnings. A desktop-layout restore can require restarting the app.
 
+Restore a device recovery file after the workspace ZIP, then reopen the relevant editors. Device recovery replaces matching view preferences and preserves existing drafts. Note and drawing drafts recovered into an editor still need to be reviewed and saved.
+
 ## Recover a draft or resolve a conflict
 
 If an editor reports an unsaved local draft, choose recovery only after reviewing which version it represents. A restored draft still needs to be saved.
+
+PDF annotation edits are queued for local recovery as soon as they reach the viewer's autosave queue. Reopening the PDF or reconnecting retries them. Deletions of marks embedded in the original upload are saved with the rest of the PDF's annotations.
 
 A conflict means the saved document changed while another editor or version was working on it. Resolve the conflict instead of repeatedly navigating away or overwriting without checking.
 

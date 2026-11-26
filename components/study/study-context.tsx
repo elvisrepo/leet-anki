@@ -12,12 +12,13 @@ import { cn } from '@/lib/cn';
 const Graph = dynamic(() => import('../knowledge-graph'), { ssr: false });
 const tabs = ['contents', 'highlights', 'connections', 'graph'] as const;
 function subscribe(callback: () => void) { const query = matchMedia('(min-width: 1800px)'); query.addEventListener('change', callback); return () => query.removeEventListener('change', callback); }
-export function StudyContext({ open, onClose, unit, sourceUnitId, blocks, annotations, onJump, onQuote, onDelete, beforeContentsJump }: { open: boolean; onClose: () => void; unit: StudyUnit; sourceUnitId?: string; blocks: JournalBlock[]; annotations: StudyAnnotation[]; onJump: (item: StudyAnnotation) => void; onQuote: (item: StudyAnnotation) => void; onDelete: (item: StudyAnnotation) => void; beforeContentsJump: () => void }) {
+export function StudyContext({ open, onClose, unit, sourceUnitId, blocks, annotations: savedAnnotations, onJump, onQuote, onDelete, beforeContentsJump }: { open: boolean; onClose: () => void; unit: StudyUnit; sourceUnitId?: string; blocks: JournalBlock[]; annotations: StudyAnnotation[]; onJump: (item: StudyAnnotation) => void; onQuote: (item: StudyAnnotation) => void; onDelete: (item: StudyAnnotation) => void; beforeContentsJump: () => void }) {
   const desktop = useSyncExternalStore(subscribe, () => matchMedia('(min-width: 1800px)').matches, () => false);
   const [tab, setTab] = useState<(typeof tabs)[number]>('contents'), [all, setAll] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const { documents } = useKnowledge(), focus = `study:${unit.id}`;
   const annotationUnitId = sourceUnitId ?? unit.id;
+  const annotations = savedAnnotations.filter(item => item.data.deleted !== true);
   const titles = useMemo(() => new Map(documents.filter((doc) => doc.kind === 'problem').map((doc) => [Number(doc.id.slice(8)), doc.title])), [documents]);
   const graph = useMemo(() => { const current = documents.find((doc) => doc.id === focus); return current ? localDocuments([...documents.filter((doc) => doc.id !== focus), { ...current, ...documentLinks(blocks, documents) }], focus) : []; }, [documents, focus, blocks]);
   useEffect(() => { if (!open || desktop || !dialog.current) return; const element = dialog.current, previous = document.activeElement as HTMLElement, overflow = document.body.style.overflow; document.body.style.overflow = 'hidden'; element.showModal(); return () => { element.close(); document.body.style.overflow = overflow; if (previous?.isConnected) previous.focus(); }; }, [open, desktop]);

@@ -5,7 +5,22 @@ import { restoreWorkspace } from '../desktop/workspace-state.mjs';
 
 export interface BackupRecording { target: 'coding' | 'behavioral'; attempt: number | string; mimeType: string; durationSeconds: number; byteSize: number }
 export interface WorkingCode { problemSlug: string; code: string; updatedAt: string }
-export interface WorkspaceBackup { recordings: Record<string, BackupRecording>; workingCode: WorkingCode[]; desktop?: ReturnType<typeof restoreWorkspace> | null }
+export interface BrowserBookmarks { bookmarks: { id: string; title: string; url: string; folder: string }[] }
+export interface WorkspaceBackup { recordings: Record<string, BackupRecording>; workingCode: WorkingCode[]; desktop?: ReturnType<typeof restoreWorkspace> | null; browser?: BrowserBookmarks }
+export function validateBrowserBookmarks(value: unknown): BrowserBookmarks {
+  const input = value as BrowserBookmarks;
+  if (!Array.isArray(input?.bookmarks) || input.bookmarks.length > 500 || JSON.stringify(input.bookmarks).length > 1_000_000) throw new Error('Invalid bookmarks in backup.');
+  const ids = new Set<string>();
+  return { bookmarks: input.bookmarks.map(item => {
+    if (!item || typeof item.id !== 'string' || !item.id || item.id.length > 80 || ids.has(item.id) ||
+      typeof item.title !== 'string' || !item.title.trim() || item.title.length > 200 ||
+      typeof item.folder !== 'string' || item.folder.length > 80 || typeof item.url !== 'string') throw new Error('Invalid bookmark in backup.');
+    const url = new URL(item.url);
+    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) throw new Error('Invalid bookmark address in backup.');
+    ids.add(item.id);
+    return { id: item.id, title: item.title, folder: item.folder, url: url.href };
+  }) };
+}
 export const archiveRecordingPath = (id: string) => `recordings/${id}.bin`;
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 export function validateWorkspaceBackup(value: unknown, payload: ExportPayload): WorkspaceBackup {
@@ -31,5 +46,6 @@ export function validateWorkspaceBackup(value: unknown, payload: ExportPayload):
     slugs.add(row.problemSlug);
   }
   if (input.desktop !== undefined && input.desktop !== null && (typeof input.desktop !== 'object' || Array.isArray(input.desktop))) throw new Error('Invalid desktop preferences in backup.');
-  return { recordings: input.recordings, workingCode: input.workingCode, desktop: input.desktop ? restoreWorkspace(input.desktop) : null };
+  return { recordings: input.recordings, workingCode: input.workingCode, desktop: input.desktop ? restoreWorkspace(input.desktop) : null,
+    ...(input.browser !== undefined ? { browser: validateBrowserBookmarks(input.browser) } : {}) };
 }

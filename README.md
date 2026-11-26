@@ -1,30 +1,41 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# LeetAnki
 
-## Getting Started
+LeetAnki is a local study workspace for coding practice, system design, notes, PDF annotation, and spaced recall.
 
-First, run the development server:
+## Install LeetAnki
+
+The GitHub repository is private. Ask the maintainer for access to [elvisrepo/leet-anki](https://github.com/elvisrepo/leet-anki) before cloning it. Each person can run their own copy with a separate database.
+
+### Linux desktop
+
+Install **Git, Node.js 24+, pnpm 10, and Docker** with its daemon running. Docker is optional if you already have a PostgreSQL database configured in `.env`.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+git clone https://github.com/elvisrepo/leet-anki.git
+cd leet-anki
+./scripts/setup-linux.sh
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Setup initializes PostgreSQL, installs dependencies, applies migrations, seeds the practice catalog, builds LeetAnki, and adds it to your application menu. Open **LeetAnki** from that menu. Run `./scripts/setup-linux.sh --web` to prepare the browser version instead.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Browser setup from source
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Create a dedicated PostgreSQL 16 database for LeetAnki. Copy `.env.example` to `.env` and set `DATABASE_URL` to that database. With Node.js 24+ and pnpm 10 installed, run these commands from the repository:
+
+```bash
+pnpm install --frozen-lockfile
+pnpm db:migrate
+pnpm seed
+pnpm dev --hostname 127.0.0.1
+```
+
+Open [localhost:3000](http://localhost:3000). A Linux desktop launcher and a browser install use the same application data when they point to the same database. See [installation, storage, and packaging](docs/system-design/desktop-daily-use.md) for details.
 
 ## Optional desktop app and browser pane
 
-Run `npm run desktop` to open the existing app beside a built-in Chromium browser pane (Google by default). It reuses your running local app, or starts the normal development server and its workers if needed. The web version remains available. For production, run `npm run build` followed by `npm run desktop:start`.
+Run `npm run desktop` to open the existing app beside a built-in Chromium browser pane (Google by default). It reuses your running local app, or starts the normal development server and its workers if needed. The web version remains available. For a production desktop launch, run `pnpm desktop:build` followed by `pnpm desktop:start`.
 
-The pane supports tabs, address entry, back/forward, reload, resizing, hide/show, and open-in-default-browser. Stopped Solve recordings have a Preview button that opens a full-size player with native controls; closing it preserves the local recording until the attempt is logged or the recording is discarded. Website logins persist in a separate Electron profile; Chrome's sign-ins, preferences and unsaved drafts are not copied. Saved study data still uses the same database and files. Microphone and screen recording have native permission/source dialogs; actual device quality and ChatGPT sign-in still require a desktop check. This is a source-based prototype, not a packaged installer.
+The pane supports tabs, address entry, back/forward, reload, resizing, hide/show, and open-in-default-browser. Stopped Solve recordings have a Preview button that opens a full-size player with native controls; closing it preserves the local recording until the attempt is logged or the recording is discarded. Website logins persist in a separate Electron profile; Chrome's sign-ins, preferences and unsaved drafts are not copied. Saved study data still uses the same database and files. Microphone and screen recording have native permission/source dialogs; actual device quality and ChatGPT sign-in still require a desktop check.
 
 See [desktop implementation and compatibility](docs/system-design/desktop-browser.md) for startup, profiles, security boundaries, recording behavior and verification.
 
@@ -209,7 +220,7 @@ Coding problems have a **Solve** button (problem page → *Solve*) that opens a 
 - Both dividers are draggable and remembered; the description can be collapsed and the code pane hidden (both toggles persist). *Log attempt* opens the outcome buttons in the workspace (keyboard shortcuts `1`–`4` work too).
 - Logging an attempt snapshots the current board and the current Python solution into that attempt — attempt history on the problem page gets *Sketch* and *Code* buttons that open the frozen copies read-only, and shows the time spent when a timer was running. The workspace itself keeps one working board (same sketch across attempts) with a *Clear board* button for a fresh start; cleared boards don't touch already-saved snapshots.
 - **Load a previous attempt:** the code header's *Load* menu offers *Starter code* and every attempt with a saved solution; the board header's *History* menu offers every attempt with a saved sketch. Menus open on hover or click, work on mobile, and close with Escape or an outside click. Hovering or focusing an attempt shows a read-only side preview of its saved code or sketch before you commit to loading it; the preview has its own *Load* button and never changes the workspace. Previews are shown from tablet width up and fit themselves beside the menu. Loading replaces the working draft immediately and re-saves it; loading a board asks before overwriting the current sketch, then saves the restored board. Attempt snapshots stay read-only, and the code menu is disabled while the debugger is running or paused.
-- **Behavioral preparation:** Practice → Behavioral provides a story bank, 24 original question prompts plus custom/company questions, many-to-many story links, and recorded spoken practice. Stories are normal block notes with existing autosave, wiki links, tags, draft recovery, and Trash. Choose STAR + Reflection, introduction, or motivation templates, or register an existing note. The practice workspace includes question/guide/rubric tabs, target level, company context, and a ten-minute audio recorder with the existing microphone tests, gain, and keyboard filters. Save an attempt to replay/download it, inspect the story snapshot used, and write a manual review across eight focus areas. No AI requests or automatic hiring scores are generated. Migration `0029_behavioral` and constraint alignment `0030_behavioral_constraints` are required (`npm run db:migrate`). Portable backups include behavioral metadata, snapshots and images, but recording files still require a separate copy of `media/attempt-recordings`. See [the design note](docs/system-design/behavioral-preparation.md).
+- **Behavioral preparation:** Practice → Behavioral provides a story bank, 24 original question prompts plus custom/company questions, many-to-many story links, and recorded spoken practice. Stories are normal block notes with existing autosave, wiki links, tags, draft recovery, and Trash. Choose STAR + Reflection, introduction, or motivation templates, or register an existing note. The practice workspace includes question/guide/rubric tabs, target level, company context, and a ten-minute audio recorder with the existing microphone tests, gain, and keyboard filters. Save an attempt to replay/download it, inspect the story snapshot used, and write a manual review across eight focus areas. No AI requests or automatic hiring scores are generated. Migration `0029_behavioral` and constraint alignment `0030_behavioral_constraints` are required (`npm run db:migrate`). The workspace ZIP includes saved behavioral recordings along with their metadata, snapshots, and images. See [the design note](docs/system-design/behavioral-preparation.md).
 - **Video replay:** press *Record* in the workspace header, choose the tab/window to share and allow the microphone, then *Stop* and preview before logging. The video uploads when you log the attempt and stays attached to that attempt; history gets a *Replay* button with playback, seeking and download, plus the recording length when the attempt was logged without a timer. Starting a recording also starts the solve timer if it is idle, so logged attempts carry their elapsed time. Files live outside Postgres under `media/attempt-recordings` by default (`ATTEMPT_RECORDING_DIR` overrides), capped at 2 hours / 500MB each, and are deleted with their attempt. Screen capture keeps the browser-provided resolution, requests detail-priority encoding, and budgets 3–10 Mbps based on resolution/frame rate (6 Mbps at 3440×1440/12 fps), with 96 kbps audio and a nominal two-second keyframe interval where supported. Codec fallbacks retain the quality budget. Mic settings select a physical input and include a local 15-second test with a post-processing peak meter, clipping warning, −12 to +12 dB gain, and playback. An echo-cancellation toggle allows headphones-only comparisons, retaining separate on/off samples. A second toggle disables browser noise suppression and automatic gain together to compare processing artifacts, while keeping our keyboard filters unchanged. Samples are labeled with both requested modes and the browser-reported settings when available, and up to four combinations can be compared. Both selected settings also apply to new solve recordings. Gain changes apply live during a test and to subsequent solve recordings in the current workspace; test clips stay in browser memory and are discarded when the Mic menu closes or the selected input changes. Tests stop automatically, release all capture resources, and never upload audio. Capture and test reuse the same processing graph; capture requests mono speech with echo cancellation, noise suppression and automatic gain control. Only the microphone is recorded, with no system audio or local monitoring. A mono fourth-order 140 Hz high-pass filter plus a focused 12 dB cut around 80 Hz reduces low-frequency desk/keyboard thumps before encoding; it can slightly thin very low voices and does not remove all keyboard clicks. Browser/device support and room acoustics still affect echo reduction. Sharper video is larger: recording stops near 480 MB, reserving space below the 500 MB hard cap for the final chunk; log the attempt to save it. WebM duration metadata uses the existing duration writer on a bounded header, then reattaches encoded clusters as Blob slices, avoiding whole-file reads for ordinary large streaming recordings. The wider replay dialog keeps fullscreen controls available. These changes affect new recordings; previously encoded blur cannot be recovered, and originals are not rewritten. The replay captures whatever is on screen, so clear the board/code first if you want a from-scratch replay.
 - On narrow screens the panes become Description / Board / Code tabs.
 
@@ -248,27 +259,12 @@ worker startup failures.
 
 ## Backup & reset
 
-- **Full database backup:** `pnpm backup` dumps the Postgres database (custom format) to `backups/leet_anki-YYYY-MM-DD-HHMMSS.dump` and keeps the newest 14 (`BACKUP_DIR`, `BACKUP_KEEP`, `DB_CONTAINER`, `DB_USER`, `DB_NAME` env vars override the defaults). Replay videos are files outside Postgres, so copy `media/attempt-recordings` (or `ATTEMPT_RECORDING_DIR`) alongside the dump. Copy both off-machine for real safety — they live on the same disk as the database.
-- **Restore:** `pnpm restore backups/leet_anki-….dump --yes` replaces the current database contents from a dump (`pg_restore --clean --if-exists --single-transaction`, so a failed restore rolls back). The dev server can stay running; stop it if a restore fails with lock errors.
-- **In-app backup/restore:** Settings → *Database backup* lists the dumps in `backups/`, creates new ones, downloads them, and restores after a confirmation dialog — same format, retention and atomic restore as the CLI, but it needs Docker with the database container running.
-- **Export:** Settings → *Download backup* (or `GET /api/export`) streams a ZIP archive with `manifest.json` and original binary PDFs under `study/`. Limits: 10 GB total, 500 MB metadata, 100 MB per PDF. The metadata includes settings, progress, attempts (with their per-attempt code and board snapshots), system-design whiteboards (`designBoards`, one entry per board, keyed by problem slug like everything else) and journal entries (`journalEntries` + `journalAssets` with image bytes as base64; asset references are remapped on import). Legacy pre-video narration audio is still embedded as base64 under the 60MB per-recording limit; screen videos are local files and are **not** in the portable export. Board scenes are capped at 4MB each, matching the whiteboard autosave limit; attempt code is capped at 200k characters. Python drafts in `problem_code` are only in the full database dump, not the portable export; replay videos are only in the recording directory.
-- **Import:** Settings → *Restore from a backup* accepts ZIP archives and older JSON files (up to 500 MB), previews metadata locally, and streams the upload. PDFs are staged and checked before committing database changes; a failed transaction preserves existing files. Import replaces progress, attempts and settings, and **deletes existing local replay videos** because videos are not in the JSON payload. `designBoards` and `journalEntries` are replaced too **when the backup contains those fields**; backups exported before they existed leave your current boards/journal untouched.
-- **Reset:** `pnpm reset` clears attempts, attempt recordings (including unattached drafts and their video files), progress and the reminder log (for cleaning up simulated data) and **preserves design boards, journal entries and Python drafts** (`problem_code`), problems, topics and settings. Attempt sketch/code snapshots and replays live with their attempts, so reset clears those with them; the working boards they came from stay.
+- **Workspace backup ZIP** under **Settings → Backups & data** includes saved app data, original PDFs and their annotation records, saved recording files, working code, desktop layout, and browser bookmarks when available. Restore previews the archive and replaces the included data after confirmation.
+- **Device recovery JSON** in the same panel includes pane layouts, exact PDF and drawing view positions, and editor drafts with images. Restore the workspace ZIP before the device file on a new computer. Sign into websites again there.
+- **PostgreSQL snapshots** use `pnpm backup` and `pnpm restore backups/leet_anki-….dump --yes` with the configured Docker database container. The snapshot covers PostgreSQL, including notebook image bytes. Keep the PDF and recording directories separately when relying on a raw dump. Defaults are `media/study` and `media/attempt-recordings`.
+- **Reset:** `pnpm reset` clears practice attempts, progress, and their recordings. It preserves working boards, code drafts, journal entries, problems, topics, and settings.
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+See [workspace backups](docs/system-design/workspace-backups.md) for formats, limits, and restore behavior.
 
 ## Problem lists
 
@@ -339,18 +335,6 @@ development compilation during normal use. PostgreSQL must already be running.
 After code changes, use **Settings → Desktop app → Open desktop updates → Build update**, or run `npm run desktop:build`, then close LeetAnki and reopen it. The update window also lets you select the previous web app build; `npm run desktop:rollback` is the terminal fallback.
 See [desktop daily-use setup](docs/system-design/desktop-daily-use.md) for logs,
 updates, and the distinction between saved data and browser-local drafts.
-
-## Portable workspace backups
-
-Use **Settings → Backups & data → Workspace backup** for saved application data,
-PDFs, coding/behavioral recordings, working code, and desktop layout in one ZIP.
-**Check contents & size** inventories the current workspace. Choosing a backup
-previews its contents before replacing data; desktop layout restoration is optional
-and applies after reopening Electron. Older ZIP/JSON backups remain readable.
-Save your work and log active recordings before export. Browser sign-ins, connection
-secrets and unsaved drafts are excluded. See [workspace backups](docs/system-design/workspace-backups.md)
-for limits, consistency, and recovery details. Raw database snapshots remain a
-separate advanced option.
 
 System Design’s **Framework** pane now includes a nine-phase runbook, detailed output checklists, spoken prompts, pitfalls, an inline Playbook, and a Scale gate calculator. Its timer remains connected to the workspace and attempt logging. Older seven-phase reviews remain readable. See [Design runbook](docs/system-design/design-runbook.md).
 

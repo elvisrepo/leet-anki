@@ -1,5 +1,5 @@
 import { hasPendingRichTextUploads, waitForRichTextUploads } from './pending-rich-text-uploads';
-import { createStore, get, set, update } from 'idb-keyval';
+import { createStore, get, promisifyRequest, set, update } from 'idb-keyval';
 import type { KnowledgeNote } from './knowledge-queries';
 import type { JournalBlock } from './journal';
 
@@ -14,7 +14,24 @@ export interface NoteSaveState {
   conflict?: boolean;
 }
 let store: ReturnType<typeof createStore> | undefined;
-const drafts = () => store ??= createStore('leetanki-note-drafts', 'notes');
+export const noteDraftStore = () => store ??= createStore('leetanki-note-drafts', 'notes');
+const drafts = noteDraftStore;
+export async function claimImportedDraft<T>(key: string, document: string, storeProvider: ReturnType<typeof createStore>): Promise<T | undefined> {
+  const prefix = `imported:${document}:`;
+  return storeProvider('readwrite', async store => {
+    const completed = promisifyRequest(store.transaction);
+    try {
+      const current = await promisifyRequest(store.get(key)) as T | undefined;
+      if (current) return current;
+      const imported = await promisifyRequest(store.openCursor(IDBKeyRange.bound(prefix, prefix + '\uffff')));
+      if (!imported) return;
+      const draft = imported.value as T;
+      store.put(draft, key);
+      imported.delete();
+      return draft;
+    } finally { await completed; }
+  });
+}
 const localWrites = new Map<string, Promise<void>>();
 const serverWrites = new Map<string, Promise<NoteSaveResult>>();
 
@@ -92,7 +109,8 @@ export class DocumentAutosave<T extends DraftDocument> {
   async readDraft(): Promise<DocumentDraft<T> | undefined> {
     try {
       await localWrites.get(this.key);
-      const draft = await get<DocumentDraft<T>>(this.key, drafts());
+      const draft = await get<DocumentDraft<T>>(this.key, drafts()) ??
+        await claimImportedDraft<DocumentDraft<T>>(this.key, this.key.slice(0, this.key.lastIndexOf(':')), drafts());
       this.canStore = true;
       if (!draft) return;
       if (draft.note?.id !== this.id || typeof draft.token !== 'string' || typeof draft.note.title !== 'string' || ('folder' in draft.note && typeof draft.note.folder !== 'string') || !Array.isArray(draft.note.blocks) || !Array.isArray(draft.note.tags)) throw new Error();

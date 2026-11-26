@@ -32,7 +32,7 @@ Deleting an attempt removes its recording while keeping the live story. Trashing
 
 Migrations `0029_behavioral` and `0030_behavioral_constraints` add the four tables and align generated constraint names. Drizzle's `0030_snapshot.json` captures the schema for future migrations.
 
-Portable exports include registrations, custom questions, question links, attempt metadata, self-reviews, snapshots, and their image assets. Restore remaps image IDs in snapshots. Recording files are deliberately not embedded in portable metadata exports, matching current coding-video backup behavior; restored attempts clearly show when audio is unavailable. Database dumps retain all table data, but recording files still require a separate copy of the recording directory.
+The workspace ZIP includes registrations, custom questions, question links, attempt metadata, self-reviews, snapshots, image assets, and saved audio files. Restore remaps image IDs in snapshots and gives audio files fresh local filenames. Raw PostgreSQL dumps contain the behavioral data and recording references. To restore media from a raw dump, also keep a copy of the recording directory.
 
 ## Sources and future work
 

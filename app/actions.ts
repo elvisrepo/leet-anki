@@ -731,7 +731,7 @@ export async function previewImport(raw: string): Promise<PreviewImportResult> {
 }
 
 export type ApplyImportResult =
-  | { ok: true; progress: number; attempts: number; boards?: number; journalEntries?: number; solutionNotes?: number; knowledgeNotes?: number; studyResources?: number; skippedSlugs: string[]; recordings?: number; desktopRestored?: boolean; warnings?: string[] }
+  | { ok: true; progress: number; attempts: number; boards?: number; journalEntries?: number; solutionNotes?: number; knowledgeNotes?: number; studyResources?: number; skippedSlugs: string[]; recordings?: number; desktopRestored?: boolean; bookmarksRestored?: boolean; warnings?: string[] }
   | { ok: false; errors: string[] };
 
 export async function applyImport(raw: string): Promise<ApplyImportResult> {

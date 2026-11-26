@@ -11,16 +11,17 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('workspace restore in a disp
     await mkdir(recordings); await mkdir(pdfs);
     vi.stubEnv('ATTEMPT_RECORDING_DIR', recordings); vi.stubEnv('STUDY_PDF_DIR', pdfs); vi.stubEnv('LEETANKI_DESKTOP_PROFILE', profile);
     const { db, closeDb } = await import('../lib/db/client');
-    const { topics, problems, progress, attempts, attemptRecordings, behavioralAttempts, problemCode, studyResources, studyUnits, journalAssets, recallCards } = await import('../lib/db/schema');
+    const { topics, problems, progress, attempts, attemptRecordings, behavioralAttempts, problemCode, studyResources, studyUnits, studyAnnotations, journalAssets, recallCards } = await import('../lib/db/schema');
     const { newRecallSchedule } = await import('../lib/recall-scheduler');
     const { eq } = await import('drizzle-orm');
     const { EMPTY_REVIEW } = await import('../lib/behavioral/catalog');
     const { newRecordingFileName, saveRecordingStream, recordingFilePath } = await import('../lib/recording-storage');
     const { saveStudyPdf, studyFilePath } = await import('../lib/study-storage');
-    const { prepareWorkspaceBackup, stageDesktopPreferences } = await import('../lib/workspace-backup-storage');
+    const { prepareWorkspaceBackup, stageBrowserBookmarks, stageDesktopPreferences } = await import('../lib/workspace-backup-storage');
     const { createBackupArchive, stageBackupArchive } = await import('../lib/backup-archive-storage');
     const { applyImportPayload, deleteOrphanJournalAssets } = await import('../lib/queries');
     const { workspaceStore } = await import('../desktop/workspace-store.mjs');
+    const { browserToolsStore, saveBookmark } = await import('../desktop/browser-tools-store.mjs');
     const stream = (bytes: Buffer) => new Blob([new Uint8Array(bytes)]).stream();
     let staged: Awaited<ReturnType<typeof stageBackupArchive>> | undefined;
     try {
@@ -45,8 +46,16 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('workspace restore in a disp
       const stored = await saveStudyPdf(stream(pdf));
       const bookId = randomUUID();
       await db.insert(studyResources).values({ id: bookId, title: 'Book', topic: 'Systems', kind: 'pdf', ...stored });
-      await db.insert(studyUnits).values({ id: randomUUID(), resourceId: bookId, title: 'Notes' });
+      const chapterId = randomUUID();
+      await db.insert(studyUnits).values({ id: chapterId, resourceId: bookId, title: 'Notes' });
+      await db.insert(studyAnnotations).values({
+        id: randomUUID(), resourceId: bookId, unitId: chapterId, page: 1, kind: 'annotation',
+        data: { embeddedId: 'original-text', deleted: true, annotation: { id: 'original-text', type: 3, pageIndex: 0, rect: { origin: { x: 1, y: 2 }, size: { width: 3, height: 4 } } } },
+      });
       const prefs = workspaceStore(join(profile, 'workspace.json')); await prefs.save({ appPath: '/cards', tabs: ['https://example.com'] });
+      const browserFile = join(profile, 'browser-tools.json');
+      const browser = await browserToolsStore(browserFile);
+      await browser.change(value => saveBookmark(value, { title: 'Original bookmark', folder: 'Study', url: 'https://example.com/book' }));
       const plan = await prepareWorkspaceBackup();
       expect(Object.keys(plan.options.workspace.recordings)).toHaveLength(2);
       const blob = await new Response(await createBackupArchive(plan.payload, plan.options)).blob();
@@ -70,9 +79,15 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('workspace restore in a disp
       const restoredImage = Number(/\/api\/assets\/(\d+)/.exec(card.question)![1]);
       expect((await db.select().from(journalAssets).where(eq(journalAssets.id, restoredImage)))[0].bytes).toEqual(Buffer.from('recall-image'));
       const [book] = await db.select().from(studyResources); expect(await readFile(studyFilePath(book.fileName!))).toEqual(pdf);
+      expect((await db.select().from(studyAnnotations))[0].data).toMatchObject({ embeddedId: 'original-text', deleted: true });
       expect(await readdir(recordings)).toHaveLength(2); expect(await readdir(pdfs)).toHaveLength(1);
       await stageDesktopPreferences(staged.workspace!.desktop!); await prefs.save({ appPath: '/study' });
       expect((await prefs.read()).appPath).toBe('/cards');
+      expect(staged.workspace!.browser?.bookmarks[0].title).toBe('Original bookmark');
+      await stageBrowserBookmarks(staged.workspace!.browser!);
+      await browser.change(value => ({ ...value, bookmarks: [], siteZoom: { 'https://example.com': 1.25 } }));
+      const restoredBrowser = await browserToolsStore(browserFile);
+      expect(restoredBrowser.state()).toMatchObject({ bookmarks: [{ title: 'Original bookmark' }], siteZoom: { 'https://example.com': 1.25 } });
     } finally { await staged?.close(); await closeDb(); vi.unstubAllEnvs(); await rm(root, { recursive: true, force: true }); }
   }, 30000);
 });
