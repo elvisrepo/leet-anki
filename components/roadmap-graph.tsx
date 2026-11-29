@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useMemo, useState, type FocusEvent } from 'react';
 import Link from 'next/link';
 import {
   Background,
@@ -16,29 +16,37 @@ import {
 import '@xyflow/react/dist/style.css';
 import { cn } from '@/lib/cn';
 import type { ProblemListSlug } from '@/lib/problem-lists';
-import { TOPIC_STATE_LABELS, type RoadmapData, type RoadmapNode, type TopicState } from '@/lib/roadmap';
+import { getPrerequisitePath, TOPIC_STATE_LABELS, type RoadmapData, type RoadmapNode, type TopicState } from '@/lib/roadmap';
 
 const NODE_WIDTH = 208;
 const NODE_HEIGHT = 56;
 
 const STATE_STYLES: Record<TopicState, { border: string; text: string }> = {
   not_started: {
-    border: 'border-[#6160a4]/50 hover:border-[#8b8ad0]',
+    border: 'border-[#6160a4]/50',
     text: 'text-slate-400',
   },
   in_progress: {
-    border: 'border-sky-400/90 hover:border-sky-300',
+    border: 'border-sky-400/90',
     text: 'text-sky-300',
   },
   complete: {
-    border: 'border-emerald-400/90 hover:border-emerald-300',
+    border: 'border-emerald-400/90',
     text: 'text-emerald-300',
   },
 };
 
 type TopicFlowNode = Node<RoadmapNode, 'topic'>;
 
+const PrerequisiteHighlight = createContext<{
+  activeId: string;
+  topicIds: ReadonlySet<string>;
+} | null>(null);
+
 function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
+  const highlight = useContext(PrerequisiteHighlight);
+  const active = highlight?.activeId === data.id;
+  const prerequisite = highlight?.topicIds.has(data.id);
   const style = STATE_STYLES[data.state];
   const solvedPct = data.total > 0 ? (data.solvedWithoutMastery / data.total) * 100 : 0;
   const masteredPct = data.total > 0 ? (data.mastered / data.total) * 100 : 0;
@@ -47,10 +55,13 @@ function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
   return (
     <div
       className={cn(
-        'relative flex h-14 w-52 items-center justify-center rounded-[10px] border bg-[#4b4a86] px-3 pb-3 text-center shadow-lg shadow-black/40 transition-all hover:brightness-110',
+        'relative flex h-14 w-52 items-center justify-center rounded-[10px] border bg-[#4b4a86] px-3 pb-3 text-center shadow-lg shadow-black/40 motion-safe:transition-all',
         style.border,
         data.total === 0 && 'opacity-40',
         selected && 'ring-2 ring-accent',
+        highlight && !prerequisite && data.total > 0 && 'opacity-70',
+        prerequisite && !active && 'border-cyan-400/75 bg-[#504f8b] opacity-100',
+        active && 'motion-safe:-translate-y-0.5 border-cyan-200 bg-[#565598] opacity-100 ring-2 ring-cyan-300/70',
       )}
     >
       <Handle
@@ -165,13 +176,20 @@ function TopicPanel({ node, list, onClose }: { node: RoadmapNode; list: ProblemL
 
 export function RoadmapGraph({ roadmap, list }: { roadmap: RoadmapData; list: ProblemListSlug }) {
   const [selectedId, setSelected] = useState<string | null>(null);
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [focusedId, setFocusedId] = useState<string | null>(null);
+  const activeId = hoveredId ?? focusedId;
   const selected = roadmap.nodes.find((node) => node.id === selectedId);
+  const path = useMemo(
+    () => activeId ? { activeId, ...getPrerequisitePath(roadmap.edges, activeId) } : null,
+    [activeId, roadmap.edges],
+  );
 
   const nodes = useMemo<TopicFlowNode[]>(
     () =>
       roadmap.nodes.map((n) => ({
         id: n.id,
-        type: 'topic' as const,
+        type: 'topic',
         position: { x: n.x - NODE_WIDTH / 2, y: n.y - NODE_HEIGHT / 2 },
         data: n,
       })),
@@ -180,14 +198,21 @@ export function RoadmapGraph({ roadmap, list }: { roadmap: RoadmapData; list: Pr
 
   const edges = useMemo<Edge[]>(
     () =>
-      roadmap.edges.map((e, i) => ({
-        id: `e${i}`,
-        source: e.from,
-        target: e.to,
-        type: 'default',
-        style: { stroke: '#4d5470', strokeWidth: 2 },
-      })),
-    [roadmap.edges],
+      roadmap.edges.map((e, i) => {
+        const highlighted = path?.edgeIndexes.has(i);
+        return {
+          id: `e${i}`,
+          source: e.from,
+          target: e.to,
+          type: 'default',
+          style: {
+            stroke: highlighted ? '#67e8f9' : '#4d5470',
+            strokeWidth: highlighted ? 3 : 2,
+            opacity: path && !highlighted ? 0.55 : 1,
+          },
+        };
+      }),
+    [path, roadmap.edges],
   );
 
   const onNodeClick = useCallback((_: React.MouseEvent, node: TopicFlowNode) => {
@@ -196,26 +221,42 @@ export function RoadmapGraph({ roadmap, list }: { roadmap: RoadmapData; list: Pr
 
   const onPaneClick = useCallback(() => setSelected(null), []);
 
+  function onFocusCapture(event: FocusEvent<HTMLDivElement>) {
+    // React Flow owns the focusable wrapper and uses its own focus handler to pan.
+    if (event.target.matches('.react-flow__node-topic:focus-visible')) {
+      setHoveredId(null);
+      setFocusedId(event.target.dataset.id ?? null);
+    }
+  }
+
   return (
-    <div className="relative h-[560px] overflow-hidden rounded-lg border border-panel-border bg-[#0d1017] md:h-[760px]">
-      <ReactFlow
-        nodes={nodes}
-        edges={edges}
-        nodeTypes={nodeTypes}
-        colorMode="dark"
-        nodesDraggable={false}
-        nodesConnectable={false}
-        edgesFocusable={false}
-        fitView
-        fitViewOptions={{ padding: 0.08, maxZoom: 1 }}
-        minZoom={0.25}
-        maxZoom={1.5}
-        onNodeClick={onNodeClick}
-        onPaneClick={onPaneClick}
-      >
-        <Background color="#232c40" gap={26} size={1.6} />
-        <Controls showInteractive={false} />
-      </ReactFlow>
+    <div
+      className="relative h-[560px] overflow-hidden rounded-lg border border-panel-border bg-[#0d1017] md:h-[760px]"
+      onFocusCapture={onFocusCapture}
+      onBlurCapture={() => setFocusedId(null)}
+    >
+      <PrerequisiteHighlight.Provider value={path}>
+        <ReactFlow
+          nodes={nodes}
+          edges={edges}
+          nodeTypes={nodeTypes}
+          colorMode="dark"
+          nodesDraggable={false}
+          nodesConnectable={false}
+          edgesFocusable={false}
+          fitView
+          fitViewOptions={{ padding: 0.08, maxZoom: 1 }}
+          minZoom={0.25}
+          maxZoom={1.5}
+          onNodeClick={onNodeClick}
+          onNodeMouseEnter={(_, node) => setHoveredId(node.id)}
+          onNodeMouseLeave={() => setHoveredId(null)}
+          onPaneClick={onPaneClick}
+        >
+          <Background color="#232c40" gap={26} size={1.6} />
+          <Controls showInteractive={false} />
+        </ReactFlow>
+      </PrerequisiteHighlight.Provider>
       {selected && <TopicPanel node={selected} list={list} onClose={() => setSelected(null)} />}
     </div>
   );

@@ -48,3 +48,20 @@ export interface RoadmapData {
   nodes: RoadmapNode[];
   edges: { from: string; to: string }[];
 }
+
+export function getPrerequisitePath(edges: RoadmapData['edges'], topicId: string) {
+  const topicIds = new Set([topicId]);
+  const edgeIndexes = new Set<number>();
+
+  // Adding an upstream topic to the set also queues it for traversal.
+  for (const id of topicIds) {
+    edges.forEach((edge, index) => {
+      if (edge.to === id) {
+        edgeIndexes.add(index);
+        topicIds.add(edge.from);
+      }
+    });
+  }
+
+  return { topicIds, edgeIndexes };
+}

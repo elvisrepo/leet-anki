@@ -64,11 +64,104 @@ const leetAnkiPdfTextInputStyle = {
 };
 `;
 
-function fixTextAnnotationEditors(bundle) {
+const annotationPanel = `
+const leetAnkiAnnotationWidthKey = "leetanki:view:pdf-annotation-width";
+const leetAnkiAnnotationDefaultWidth = 160;
+const leetAnkiAnnotationMinWidth = 144;
+const leetAnkiAnnotationMaxWidth = 360;
+
+function readLeetAnkiAnnotationWidth() {
+  try {
+    const width = Number(localStorage.getItem(leetAnkiAnnotationWidthKey));
+    if (Number.isInteger(width) && width >= leetAnkiAnnotationMinWidth && width <= leetAnkiAnnotationMaxWidth) return width;
+  } catch {}
+  return leetAnkiAnnotationDefaultWidth;
+}
+
+function saveLeetAnkiAnnotationWidth(width) {
+  try { localStorage.setItem(leetAnkiAnnotationWidthKey, String(width)); } catch {}
+}
+
+function LeetAnkiAnnotationPanel({ style, children, ...props }) {
+  const [width, setWidth] = Se(readLeetAnkiAnnotationWidth);
+  const drag = De(null);
+  const clampWidth = next => Math.min(leetAnkiAnnotationMaxWidth, Math.max(leetAnkiAnnotationMinWidth, next));
+  const saveWidth = next => {
+    setWidth(next);
+    saveLeetAnkiAnnotationWidth(next);
+  };
+  const finishDrag = event => {
+    if (drag.current?.pointerId !== event.pointerId) return;
+    saveLeetAnkiAnnotationWidth(drag.current.width);
+    drag.current = null;
+  };
+  return j("div", {
+    ...props,
+    style: {
+      ...style, position: "relative", width,
+      "--leetanki-pdf-color-columns": "repeat(auto-fill, minmax(24px, 1fr))",
+    },
+  }, children, j("div", {
+    role: "separator",
+    tabIndex: 0,
+    title: "Drag to resize. Double-click to reset.",
+    "aria-label": "Resize annotation styles panel",
+    "aria-orientation": "vertical",
+    "aria-valuemin": leetAnkiAnnotationMinWidth,
+    "aria-valuemax": leetAnkiAnnotationMaxWidth,
+    "aria-valuenow": width,
+    "aria-valuetext": width + " pixels",
+    style: {
+      position: "absolute", insetBlock: 0, right: 0, width: "12px",
+      outlineOffset: "-2px",
+      cursor: "col-resize", touchAction: "none", display: "grid", placeItems: "center",
+    },
+    onPointerDown: event => {
+      if (event.button !== 0 || drag.current) return;
+      event.preventDefault();
+      event.currentTarget.focus({ preventScroll: true });
+      event.currentTarget.setPointerCapture(event.pointerId);
+      drag.current = { pointerId: event.pointerId, startX: event.clientX, startWidth: width, width };
+    },
+    onPointerMove: event => {
+      const current = drag.current;
+      if (current?.pointerId !== event.pointerId) return;
+      current.width = clampWidth(current.startWidth + Math.round(event.clientX - current.startX));
+      setWidth(current.width);
+    },
+    onLostPointerCapture: finishDrag,
+    onDoubleClick: () => saveWidth(leetAnkiAnnotationDefaultWidth),
+    onKeyDown: event => {
+      const widths = {
+        ArrowLeft: clampWidth(width - 10), ArrowRight: clampWidth(width + 10),
+        Home: leetAnkiAnnotationMinWidth, End: leetAnkiAnnotationMaxWidth,
+      };
+      if (!Object.hasOwn(widths, event.key)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      saveWidth(widths[event.key]);
+    },
+  }, j("span", {
+    "aria-hidden": "true",
+    style: { width: "2px", height: "28px", borderRadius: "2px", background: "var(--color-fg-muted)" },
+  })));
+}
+`;
+
+function customizePdfViewer(bundle) {
   function replace(needle, replacement, count = 1) {
-    if (bundle.split(needle).length !== count + 1) throw new Error('Review the text annotation editor fix for this EmbedPDF bundle.');
+    if (bundle.split(needle).length !== count + 1) throw new Error(`Could not apply the EmbedPDF viewer customization for: ${needle}`);
     bundle = bundle.replaceAll(needle, replacement);
   }
+
+  // The desktop sidebar and compact bottom sheet share the annotation controls.
+  replace('function vx(e){var t=e.schema', annotationPanel + 'function vx(e){var t=e.schema');
+  const sidebarClasses = '{className:"".concat(f," border-border-default bg-bg-surface flex flex-col shadow-lg")';
+  replace(`return j("div",${sidebarClasses}`, `return j("annotation-panel"===t.id?LeetAnkiAnnotationPanel:"div",${sidebarClasses}`);
+  // Keep each color swatch and its focus ring within the narrower panel.
+  const paletteGrid = 'class:"grid grid-cols-6 gap-x-1 gap-y-4"';
+  replace(paletteGrid, paletteGrid + ',style:{gridTemplateColumns:"var(--leetanki-pdf-color-columns, repeat(6, minmax(0, 1fr)))"}', 2);
+
   replace('function ip({documentId:e,isSelected:t,isEditing:n,annotation:o,', textEditor + 'function ip({documentId:e,isSelected:t,isEditing:n,annotation:o,');
   replace('const l=De(null),c=De(!1),{provides:d}=jm()', 'const {provides:d}=jm()', 2);
   // Free Text and Callout use separate components with the same edit lifecycle.
@@ -93,7 +186,7 @@ const changed = await prepareAssets({
   prepare: async () => {
     const bundlePath = files.find((file) => /^embedpdf-[^/]+\.js$/.test(file.slice(source.length + 1)));
     if (!bundlePath) throw new Error('Could not find the EmbedPDF viewer bundle.');
-    const bundle = fixTextAnnotationEditors(await readFile(bundlePath, 'utf8'));
+    const bundle = customizePdfViewer(await readFile(bundlePath, 'utf8'));
     await mkdir(destination, { recursive: true });
     // Keep the viewer's worker, WASM and module chunks together so all assets are self-hosted.
     await cp(source, destination, { recursive: true });

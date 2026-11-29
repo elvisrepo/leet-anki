@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { classifyTopic, TOPIC_STATE_LABELS } from '../lib/roadmap';
+import { classifyTopic, getPrerequisitePath, TOPIC_STATE_LABELS } from '../lib/roadmap';
+import roadmap from '../seed/roadmap.json';
 
 describe('classifyTopic', () => {
   it('is not_started when nothing has been attempted', () => {
@@ -29,5 +30,26 @@ describe('classifyTopic', () => {
       'in_progress',
       'not_started',
     ]);
+  });
+});
+
+describe('getPrerequisitePath', () => {
+  it('follows the entire route into Graphs and excludes siblings and downstream topics', () => {
+    const path = getPrerequisitePath(roadmap.edges, 'graphs');
+
+    expect(path.topicIds).toEqual(new Set([
+      'arrays-hashing', 'two-pointers', 'linked-list', 'trees', 'backtracking', 'graphs',
+    ]));
+    expect(path.edgeIndexes).toEqual(new Set([0, 4, 5, 8, 12]));
+  });
+
+  it('keeps both branches and their shared upstream route into Math & Geometry', () => {
+    const path = getPrerequisitePath(roadmap.edges, 'math-geometry');
+
+    expect(path.topicIds).toEqual(new Set([
+      'arrays-hashing', 'two-pointers', 'linked-list', 'trees', '1d-dynamic-programming',
+      '2d-dynamic-programming', 'bit-manipulation', 'math-geometry',
+    ]));
+    expect(path.edgeIndexes).toEqual(new Set([0, 4, 5, 9, 14, 15, 16, 17]));
   });
 });
