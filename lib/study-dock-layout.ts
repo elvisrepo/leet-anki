@@ -3,7 +3,7 @@ import { validProjectPath } from './project-file-path.mjs';
 import type { SerializedDockview } from 'dockview-react';
 export const projectDiffModes = ['working', 'staged', 'untracked', 'conflict'] as const;
 export type ProjectDiffMode = typeof projectDiffModes[number];
-export type StudyPane = { kind: 'terminal'; sessionId: string } | { kind: 'herdr'; sessionId: string } | { kind: 'browser' } | { kind: 'source' } | { kind: 'notebook' } | { kind: 'cards' } | { kind: 'block'; blockId: string } | { kind: 'material'; resourceId: string } | { kind: 'files' } | { kind: 'file'; folderId: string; relativePath: string } | { kind: 'diff'; folderId: string; relativePath: string; mode: ProjectDiffMode };
+export type StudyPane = { kind: 'terminal'; sessionId: string } | { kind: 'herdr'; sessionId: string } | { kind: 'browser' } | { kind: 'source' } | { kind: 'notebook' } | { kind: 'cards' } | { kind: 'block'; blockId: string } | { kind: 'material'; resourceId: string } | { kind: 'files' } | { kind: 'file'; folderId: string; relativePath: string; line?: number; focusRequest?: number } | { kind: 'diff'; folderId: string; relativePath: string; mode: ProjectDiffMode };
 export type StudyPaneDirection = 'left' | 'right' | 'below' | 'within';
 export type StudyLayout = { version: 1; ownerId: string; layout: SerializedDockview };
 export function paneId(pane: StudyPane) {
@@ -31,6 +31,7 @@ export function readStudyLayout(value: unknown, ownerId: string): StudyLayout | 
     if (pane.kind === 'material' && (typeof pane.resourceId !== 'string' || !pane.resourceId)) return null;
     if ((pane.kind === 'terminal' || pane.kind === 'herdr') && !terminalPaneKind(`${pane.kind}:${pane.sessionId}`)) return null;
     if ((pane.kind === 'file' || pane.kind === 'diff') && (typeof pane.folderId !== 'string' || !/^[a-f0-9-]{36}$/.test(pane.folderId) || !validProjectPath(pane.relativePath))) return null;
+    if (pane.kind === 'file' && pane.line !== undefined && (!Number.isSafeInteger(pane.line) || pane.line < 1)) return null;
     if (pane.kind === 'diff' && !projectDiffModes.includes(pane.mode)) return null;
     if (id !== paneId(pane)) return null;
   }

@@ -43,4 +43,9 @@ contextBridge.exposeInMainWorld('workspaceTerminal', {
 });
 contextBridge.exposeInMainWorld('workspaceProjectFiles', {
   request: request => ipcRenderer.invoke('workspace:project-files', request),
+  onShortcut: callback => {
+    const listener = (_event, mode) => callback(mode);
+    ipcRenderer.on('workspace:project-shortcut', listener);
+    return () => ipcRenderer.removeListener('workspace:project-shortcut', listener);
+  },
 });

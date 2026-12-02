@@ -164,6 +164,10 @@ ipcMain.handle('workspace:project-files', async (event, request) => {
     else if (request?.action === 'read') value = await files.read(scope, request.folderId, request.relativePath);
     else if (request?.action === 'changes') value = await files.changes(scope, request.folderId);
     else if (request?.action === 'diff') value = await files.diff(scope, request.folderId, request.relativePath, request.mode);
+    else if (request?.action === 'paths') value = await files.paths(scope, request.folderId);
+    else if (request?.action === 'search') value = await files.search(scope, request.folderId, request.query);
+    else if (request?.action === 'history') value = await files.history(scope, request.folderId);
+    else if (request?.action === 'commit-files') value = await files.commitFiles(scope, request.folderId, request.hash);
     else throw new Error('Invalid project file action.');
     return { ok: true, value };
   } catch (error) {
@@ -172,6 +176,18 @@ ipcMain.handle('workspace:project-files', async (event, request) => {
   }
 });
 function browserAction(action) { appView?.webContents.send('workspace:browser-action', action); }
+function projectShortcut(event, input) {
+  if (input.type !== 'keyDown' || input.isAutoRepeat || input.alt || !(input.control || input.meta)) return false;
+  const key = input.key.toLowerCase();
+  const mode = key === 'p' && !input.shift ? 'open' : key === 'f' && input.shift ? 'search' : null;
+  const contents = appView?.webContents;
+  const url = contents && !contents.isDestroyed() ? contents.getURL() : '';
+  if (!mode || !isApp(url) || !studyProjectScope(new URL(url).pathname)) return false;
+  event.preventDefault();
+  contents.focus();
+  contents.send('workspace:project-shortcut', mode);
+  return true;
+}
 function ensureBrowserControls() {
   if (dockControls) return;
   dockControls = new WebContentsView({ webPreferences: { ...securePreferences, preload: path.join(here, 'preload.cjs') } });
@@ -180,6 +196,7 @@ function ensureBrowserControls() {
   dockControls.webContents.on('will-navigate', event => event.preventDefault());
   dockControls.webContents.on('did-finish-load', () => publish());
   dockControls.webContents.on('before-input-event', (event, input) => {
+    if (projectShortcut(event, input)) return;
     const tab = tabs.get(active);
     if (tab) zoomKey(event, input, action => changeZoom(tab, action));
   });
@@ -348,6 +365,7 @@ function newTab(url = DEFAULT_BROWSER_URL, pinned = false) {
   tab.find = browserFind(view.webContents, layout);
   view.webContents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown') return;
+    if (projectShortcut(event, input)) return;
     if (zoomKey(event, input, action => changeZoom(tab, action))) return;
     if ((input.control || input.meta) && !input.alt && input.key.toLowerCase() === 'f') { event.preventDefault(); openFind(tab); }
     else if (input.key === 'Escape' && tab.find.state().open) { event.preventDefault(); tab.find.close(); }
@@ -675,6 +693,7 @@ async function createWindow() {
   trackPaneDrag(win.webContents, () => 0);
   appView.webContents.on('did-fail-load', (_event, code, _desc, _url, mainFrame) => { if (mainFrame && code !== -3) { notice = 'Workspace unavailable. Check that the local app server is running.'; publish(); } });
   appView.webContents.on('before-input-event', (event, input) => {
+    if (projectShortcut(event, input)) return;
     if (zoomKey(event, input, stepAppZoom)) return;
     if (input.type === 'keyDown' && input.key === 'Escape' && appFind.state().open) {
       event.preventDefault();
@@ -738,6 +757,7 @@ async function createWindow() {
     if (fresh || !tab) newTab(url); else { tab.url = url; void tab.view.webContents.loadURL(url).catch(() => {}); layout(); remember(); }
   } });
   win.webContents.on('before-input-event', (event, input) => {
+    if (projectShortcut(event, input)) return;
     const tab = visible && tabs.get(active);
     zoomKey(event, input, tab ? action => changeZoom(tab, action) : stepAppZoom);
   });

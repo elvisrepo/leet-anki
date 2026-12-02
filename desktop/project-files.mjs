@@ -3,11 +3,15 @@ import { constants } from 'node:fs';
 import { mkdir, open, opendir, readFile, realpath, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { validProjectPath } from '../lib/project-file-path.mjs';
-import { projectGitChanges, projectGitDiff, projectGitUntracked } from './project-git.mjs';
+import { projectGitChanges, projectGitCommitFiles, projectGitDiff, projectGitHistory, projectGitPaths, projectGitUntracked } from './project-git.mjs';
 
 const MAX_FILE_BYTES = 512 * 1024;
 const MAX_ENTRIES = 2000;
 const MAX_STORE_BYTES = 2 * 1024 * 1024;
+const SEARCH_FILES = 6000;
+const SEARCH_RESULTS = 100;
+const SEARCH_BYTES = 32 * 1024 * 1024;
+const generatedDirectories = new Set(['.git', 'node_modules', '.next', '.venv', 'dist', 'coverage', '__pycache__']);
 const studyId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
 export function studyProjectScope(pathname) {
@@ -76,6 +80,56 @@ export function projectFiles(file) {
     },
     async changes(scope, folderId) {
       return projectGitChanges(await resolveEntry(scope, folderId, ''));
+    },
+    async history(scope, folderId) {
+      return projectGitHistory(await resolveEntry(scope, folderId, ''));
+    },
+    async commitFiles(scope, folderId, hash) {
+      return projectGitCommitFiles(await resolveEntry(scope, folderId, ''), hash);
+    },
+    async paths(scope, folderId) {
+      const root = await resolveEntry(scope, folderId, '');
+      const candidates = await projectGitPaths(root);
+      if (candidates) return { paths: candidates.slice(0, SEARCH_FILES), limited: candidates.length > SEARCH_FILES };
+      const paths = [], directories = [''];
+      let visited = 0;
+      while (directories.length) {
+        const relative = directories.pop();
+        const entry = await resolveEntry(scope, folderId, relative).catch(() => null);
+        const directory = entry && await opendir(entry).catch(() => null);
+        if (!directory) continue;
+        for await (const child of directory) {
+          if (++visited > 24000 || paths.length === SEARCH_FILES) return { paths, limited: true };
+          const name = relative ? `${relative}/${child.name}` : child.name;
+          if (!validProjectPath(name)) continue;
+          if (child.isDirectory() && !generatedDirectories.has(child.name)) directories.push(name);
+          else if (child.isFile()) paths.push(name);
+        }
+      }
+      return { paths, limited: false };
+    },
+    async search(scope, folderId, query) {
+      if (typeof query !== 'string' || !query.trim() || query.length > 200 || /[\r\n\0]/.test(query)) throw new Error('Enter a single line of text to search.');
+      const needle = query.toLowerCase();
+      const { paths, limited } = await this.paths(scope, folderId);
+      const results = [];
+      const deadline = Date.now() + 4500;
+      let bytes = 0;
+      for (const relativePath of paths) {
+        if (bytes >= SEARCH_BYTES || Date.now() > deadline) return { results, limited: true };
+        const file = await this.read(scope, folderId, relativePath).catch(() => null);
+        if (!file) continue;
+        bytes += Buffer.byteLength(file.text);
+        const lines = file.text.split(/\r?\n/);
+        for (const [index, text] of lines.entries()) {
+          const column = text.toLowerCase().indexOf(needle);
+          if (column < 0) continue;
+          if (results.length === SEARCH_RESULTS) return { results, limited: true };
+          const start = Math.max(0, column - 60);
+          results.push({ relativePath, line: index + 1, text: `${start ? '…' : ''}${text.slice(start, start + 230)}` });
+        }
+      }
+      return { results, limited };
     },
     async diff(scope, folderId, relativePath, mode) {
       const folder = await resolveEntry(scope, folderId, '');

@@ -21,7 +21,7 @@ async function git(folder, args, config = []) {
     });
     return stdout;
   } catch (error) {
-    if (error.code === 'ENOENT') throw new Error('Git is required to view project changes.');
+    if (error.code === 'ENOENT') throw Object.assign(new Error('Git is required to view project history and changes.'), { code: 'GIT_MISSING' });
     if (error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') throw new Error('Git output exceeds the 512 KB preview limit.');
     if (error.killed) throw new Error('Git took too long. Refresh to try again.');
     if (error.stderr?.includes('not a git repository')) return null;
@@ -79,4 +79,37 @@ export async function projectGitUntracked(folder, relativePath) {
   const files = await git(folder, ['ls-files', '--others', '--exclude-standard', '-z', '--', relativePath]);
   if (files === null) throw new Error('This folder is outside a Git repository.');
   return files.split('\0').includes(relativePath);
+}
+
+export async function projectGitPaths(folder) {
+  try {
+    const listed = await git(folder, ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--deduplicate', '--', '.']);
+    return listed === null ? null : listed.split('\0').filter(validProjectPath);
+  } catch (error) {
+    if (error.code === 'GIT_MISSING' || /output exceeds/.test(error.message)) return null;
+    throw error;
+  }
+}
+
+export async function projectGitHistory(folder) {
+  if (await git(folder, ['rev-parse', '--show-prefix']) === null) return null;
+  const history = await git(folder, ['log', '--all', '--graph', '--date-order', '--no-color', '--no-show-signature',
+    '--decorate=short', '--max-count=80', '--format=%x00%H%x1f%an%x1f%aI%x1f%D%x1f%s%x00']);
+  return (history ?? '').trimEnd().split('\n').filter(Boolean).map(line => {
+    const [graph, data] = line.split('\0');
+    if (!data) return { graph };
+    const [hash, author, date, refs, ...subject] = data.split('\x1f');
+    return { graph, commit: { hash, author, date, refs, subject: subject.join(' ') } };
+  });
+}
+
+export async function projectGitCommitFiles(folder, hash) {
+  if (typeof hash !== 'string' || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(hash)) throw new Error('Invalid commit ID.');
+  const patch = await git(folder, ['show', '--first-parent', '--format=', '--name-status', '-z', '--no-renames', '--relative', '--no-ext-diff', '--no-textconv', hash, '--', '.']);
+  const fields = patch?.split('\0') ?? [];
+  const entries = [];
+  for (let i = 0; i + 1 < fields.length && entries.length < 200; i += 2) {
+    if (validProjectPath(fields[i + 1])) entries.push({ status: fields[i].trim(), relativePath: fields[i + 1] });
+  }
+  return entries;
 }

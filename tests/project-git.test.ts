@@ -24,12 +24,21 @@ it('shows staged, working, deleted, and untracked files scoped to the selected f
     await writeFile(join(directory, 'outside.txt'), 'outside');
     git('add', 'project', 'outside.txt');
     git('-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgSign=false', '-c', `core.hooksPath=${directory}/missing`, 'commit', '-qm', 'Initial files');
+    const base = git('rev-parse', 'HEAD').toString().trim();
+    git('branch', 'review-branch');
     await writeFile(tracked, '# Staged\n');
     git('add', '--', 'project/[draft].md');
     await writeFile(tracked, '# Working\n');
     await unlink(deleted);
     await writeFile(join(project, 'new file.ts'), 'const value = 1;\n');
     await writeFile(join(directory, 'outside.txt'), 'outside changes');
+
+    const history = await files.history(scope, folder.id);
+    expect(history?.[0]).toMatchObject({ graph: '* ', commit: { hash: base, subject: 'Initial files', author: 'Test' } });
+    expect(history?.[0]?.commit?.refs).toContain('review-branch');
+    expect(await files.commitFiles(scope, folder.id, base)).toEqual([{ status: 'A', relativePath: '[draft].md' }, { status: 'A', relativePath: 'old.txt' }]);
+    expect((await files.paths(scope, folder.id)).paths).toContain('new file.ts');
+    expect((await files.search(scope, folder.id, 'WORKING')).results).toEqual([{ relativePath: '[draft].md', line: 1, text: '# Working' }]);
 
     expect((await files.changes(scope, folder.id))?.entries).toEqual([
       { relativePath: '[draft].md', status: 'M', mode: 'staged' },

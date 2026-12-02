@@ -52,7 +52,12 @@ export function StudyDockProvider(props: StudyDockProps) {
   const open = (pane: StudyPane, direction: StudyPaneDirection = 'right', referenceId?: string) => {
     if (pane.kind === 'source' && props.resource.kind === 'topic') return;
     const dock = api.current; if (!dock) return;
-    const existing = dock.getPanel(paneId(pane)); if (existing) { existing.api.setActive(); return; }
+    const existing = dock.getPanel(paneId(pane));
+    if (existing) {
+      if (pane.kind === 'file' && pane.line) existing.api.updateParameters(pane);
+      existing.api.setActive();
+      return;
+    }
     const reference = (referenceId && dock.getPanel(referenceId)) || dock.activePanel;
     const position = pane.kind === 'files' && direction === 'left' ? { direction } : reference ? { referencePanel: reference.id, direction } : undefined;
     dock.addPanel({ id: paneId(pane), component: 'study', params: pane, title: title(pane), renderer: 'always', position, initialWidth: pane.kind === 'files' ? 280 : undefined });

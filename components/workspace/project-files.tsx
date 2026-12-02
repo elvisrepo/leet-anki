@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
@@ -114,13 +114,14 @@ function ProjectItem({ entry, ...props }: DirectoryProps & { entry: ProjectEntry
   </li>;
 }
 
-export function ProjectFileViewer({ folderId, relativePath }: { folderId: string; relativePath: string }) {
+export function ProjectFileViewer({ folderId, relativePath, line }: { folderId: string; relativePath: string; line?: number }) {
   const desktop = useDesktopProjectFiles();
   const name = projectFileName(relativePath);
   const markdown = /\.(md|markdown|mdx)$/i.test(name);
-  const [preview, setPreview] = useState(markdown);
+  const [preview, setPreview] = useState(markdown && !line);
   const [revision, setRevision] = useState(0);
   const [file, setFile] = useState<Result<{ text: string }>>();
+  const source = useRef<HTMLPreElement>(null);
   useEffect(() => {
     if (!desktop) return;
     let active = true;
@@ -131,6 +132,16 @@ export function ProjectFileViewer({ folderId, relativePath }: { folderId: string
     return () => { active = false; };
   }, [desktop, folderId, relativePath, revision]);
   const text = file?.value?.text;
+  const target = line && text !== undefined ? Math.min(line, text.split('\n').length) : undefined;
+  useEffect(() => {
+    const node = source.current;
+    if (!node || !target || preview) return;
+    const frame = requestAnimationFrame(() => {
+      const lineHeight = Number.parseFloat(getComputedStyle(node).lineHeight);
+      node.scrollTop = Math.max(0, (target - 3) * lineHeight);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [target, preview, text]);
   const highlighted = useMemo(() => {
     const extension = name.split('.').at(-1)?.toLowerCase();
     const language = /^Dockerfile(?:\.|$)/i.test(name) ? 'dockerfile' : extension;
@@ -143,6 +154,7 @@ export function ProjectFileViewer({ folderId, relativePath }: { folderId: string
   return <div className="flex h-full min-h-0 flex-col" data-project-file={relativePath}>
     <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-panel-border px-3 py-2">
       <p className="min-w-0 flex-1 truncate font-mono text-xs text-muted" title={relativePath}>{relativePath}</p>
+      {target && <span data-project-line={target} className="text-xs text-accent">Line {target}</span>}
       {markdown && <button type="button" className={button} onClick={() => setPreview(before => !before)}>{preview ? 'View source' : 'Preview Markdown'}</button>}
       <button type="button" className={button} onClick={() => setRevision(before => before + 1)}>Reload file</button>
     </header>
@@ -150,8 +162,10 @@ export function ProjectFileViewer({ folderId, relativePath }: { folderId: string
       : text === undefined ? <p className={message}>Loading file…</p>
       : preview ? <article className="journal-prose min-w-0 flex-1 overflow-auto break-words p-4 text-sm">
         <Markdown skipHtml remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]} components={{ img: ({ alt }) => alt ? <span>{alt}</span> : null, a: ({ children }) => <span className="text-accent">{children}</span> }}>{text}</Markdown>
-      </article> : <pre className="min-w-0 flex-1 overflow-auto p-4 font-mono text-xs leading-6 text-slate-200">
-        {highlighted === null ? <code>{text}</code> : <code dangerouslySetInnerHTML={{ __html: highlighted }} />}
+      </article> : <pre ref={source} className="min-w-0 flex-1 overflow-auto p-4 font-mono text-xs leading-6 text-slate-200">
+        <span className="block min-w-max" style={target ? { backgroundImage: `linear-gradient(transparent ${target - 1}lh, #8b7cf733 ${target - 1}lh ${target}lh, transparent ${target}lh)` } : undefined}>
+          {highlighted === null ? <code>{text}</code> : <code dangerouslySetInnerHTML={{ __html: highlighted }} />}
+        </span>
       </pre>}
   </div>;
 }

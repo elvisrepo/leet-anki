@@ -30,6 +30,8 @@ it('remembers per-topic folders and bounds listings and file reads to a selected
     expect(await restored.current(otherScope)).toBeNull();
     expect((await restored.list(scope, folder.id, '')).entries.map(entry => entry.name)).toEqual(['src', 'image.bin', 'large.txt', 'notes.md']);
     expect(await restored.read(scope, folder.id, 'src/main.ts')).toEqual({ text: 'export const ready = true;' });
+    expect((await restored.paths(scope, folder.id)).paths).toContain('src/main.ts');
+    expect((await restored.search(scope, folder.id, 'const ready')).results).toEqual([{ relativePath: 'src/main.ts', line: 1, text: 'export const ready = true;' }]);
     await expect(restored.read(otherScope, folder.id, 'notes.md')).rejects.toThrow();
     await expect(restored.read(scope, folder.id, '../outside.txt')).rejects.toThrow('Invalid');
     if (process.platform !== 'win32') await expect(restored.read(scope, folder.id, 'outside/outside.txt')).rejects.toThrow('Symbolic links');

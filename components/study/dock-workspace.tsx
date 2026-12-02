@@ -16,8 +16,15 @@ import { useDesktopTerminal } from '../workspace/terminal-bridge';
 import { terminalPaneKind } from '@/lib/terminal-panes';
 import { useDockPersistence } from '../workspace/use-dock-persistence';
 import { ProjectFilesPane, ProjectFileViewer } from '../workspace/project-files';
-import { useDesktopProjectFiles } from '../workspace/project-files-bridge';
+import { useDesktopProjectFiles, type ProjectSearchMode } from '../workspace/project-files-bridge';
 import { ProjectDiffViewer } from '../workspace/project-changes';
+import { ProjectSearchDialog } from '../workspace/project-search';
+
+function openProjectTab(dock: NonNullable<ReturnType<typeof useStudyDock>>, pane: Extract<StudyPane, { kind: 'file' | 'diff' }>, reference?: string) {
+  const viewer = dock.api.current?.panels.find(panel => ['file', 'diff'].includes((panel.params as StudyPane).kind));
+  const files = dock.api.current?.getPanel('files');
+  dock.open(pane, viewer || matchMedia('(max-width: 767px)').matches ? 'within' : 'right', viewer?.id ?? reference ?? files?.id);
+}
 
 function Pane({ api, params }: IDockviewPanelProps<StudyPane>) {
   const dock = useStudyDock()!, host = useRef<HTMLDivElement>(null);
@@ -31,15 +38,11 @@ function Pane({ api, params }: IDockviewPanelProps<StudyPane>) {
   }, [id, api, registerSlot, registerGuard]);
   const materialRef = useCallback((handle: { flush(): Promise<boolean> } | null) => registerGuard(id, handle ? () => handle.flush() : null), [id, registerGuard]);
   const unavailable = params.kind === 'block' && !dock.blocks.some(block => block.id === params.blockId);
-  const openProjectTab = (pane: Extract<StudyPane, { kind: 'file' | 'diff' }>) => {
-    const viewer = dock.api.current?.panels.find(panel => ['file', 'diff'].includes((panel.params as StudyPane).kind));
-    dock.open(pane, viewer || matchMedia('(max-width: 767px)').matches ? 'within' : 'right', viewer?.id ?? id);
-  };
   return <section ref={host} aria-label={params.kind === 'source' ? 'Study source' : params.kind === 'notebook' ? 'Study block notes' : `Pane: ${dock.title(params)}`} data-study-pane={id} className={s.pane}>
     {params.kind === 'browser' && <BrowserPane />}{(params.kind === 'terminal' || params.kind === 'herdr') && <TerminalPane id={id} />}
-    {params.kind === 'files' && <ProjectFilesPane onOpen={(folderId, relativePath) => openProjectTab({ kind: 'file', folderId, relativePath })}
-      onDiff={(folderId, { relativePath, mode }) => openProjectTab({ kind: 'diff', folderId, relativePath, mode })} />}
-    {params.kind === 'file' && <ProjectFileViewer key={id} folderId={params.folderId} relativePath={params.relativePath} />}
+    {params.kind === 'files' && <ProjectFilesPane onOpen={(folderId, relativePath) => openProjectTab(dock, { kind: 'file', folderId, relativePath }, id)}
+      onDiff={(folderId, { relativePath, mode }) => openProjectTab(dock, { kind: 'diff', folderId, relativePath, mode }, id)} />}
+    {params.kind === 'file' && <ProjectFileViewer key={`${id}:${params.focusRequest ?? ''}`} folderId={params.folderId} relativePath={params.relativePath} line={params.line} />}
     {params.kind === 'diff' && <ProjectDiffViewer key={id} folderId={params.folderId} relativePath={params.relativePath} mode={params.mode} />}
     {unavailable && <p className="p-4 text-sm text-muted">This block was removed. You can close this pane.</p>}
     {params.kind === 'material' && dock.renderMaterial(params.resourceId, materialRef)}
@@ -62,6 +65,13 @@ function defaultLayout(api: DockviewApi, sourceTitle: string | null, compact: bo
 export function StudyDockWorkspace() {
   const dock = useStudyDock()!, latest = useRef(dock), desktopBrowser = useDesktopBrowser(), desktopTerminal = useDesktopTerminal();
   const desktopFiles = useDesktopProjectFiles();
+  const [projectSearch, setProjectSearch] = useState<ProjectSearchMode>();
+  useEffect(() => {
+    if (!desktopFiles) return;
+    return window.workspaceProjectFiles?.onShortcut?.(mode => {
+      if (!document.querySelector('dialog[open]:not([aria-label="Quick Open"]):not([aria-label="Find in Files"])')) setProjectSearch(mode);
+    });
+  }, [desktopFiles]);
   useEffect(() => { latest.current = dock; }, [dock]);
   const [focusApi, setFocusApi] = useState<DockviewApi | null>(null);
   const [choice, setChoice] = useState('notebook'), [direction, setDirection] = useState<StudyPaneDirection | null>(null);
@@ -135,6 +145,7 @@ export function StudyDockWorkspace() {
         <optgroup label="Existing notebook blocks">{dock.blocks.map(block => <option key={block.id} value={`block:${block.id}`}>{dock.title({ kind: 'block', blockId: block.id })}</option>)}</optgroup>
         {materials.length > 0 && <optgroup label="Other materials in this topic">{materials.map(resource => <option key={resource.id} value={`material:${resource.id}`}>{resource.title}</option>)}</optgroup>}
       </select><select aria-label="New pane placement" value={placement} onChange={event => setDirection(event.target.value as StudyPaneDirection)}><option value="left">Split left</option><option value="right">Split right</option><option value="below">Split below</option><option value="within">As a tab</option></select><button onClick={add}>＋ Add pane</button><PaneFocusControls api={focusApi} /><TerminalSessions onOpen={id => { const kind = terminalPaneKind(id); if (kind) dock.open({ kind, sessionId: id.slice(kind.length + 1) }, persistence.compact ? 'within' : 'right'); }} />
+      {desktopFiles && <><button type="button" title="Ctrl / ⌘ + P" onClick={() => setProjectSearch('open')}>Quick Open</button><button type="button" title="Ctrl / ⌘ + Shift + F" onClick={() => setProjectSearch('search')}>Find in Files</button></>}
       <span className={s.spacer} /><select aria-label="Saved study layouts" value={selected} onChange={event => { setSelected(event.target.value); setLayoutName(event.target.value); if (event.target.value) try { void restore(JSON.parse(localStorage.getItem(namedKey) || '{}')[event.target.value]); } catch { setMessage('Could not read saved layouts.'); } }}><option value="">Saved layouts</option>{names.map(name => <option key={name}>{name}</option>)}</select><input aria-label="Layout name" placeholder="Layout name…" maxLength={80} value={layoutName} onChange={event => setLayoutName(event.target.value)} /><button disabled={!layoutName.trim() && !selected} onClick={save}>Save layout</button>
       {selected && <button onClick={() => { try { const presets = JSON.parse(localStorage.getItem(namedKey) || '{}'); delete presets[selected]; localStorage.setItem(namedKey, JSON.stringify(presets)); setNames(Object.keys(presets)); setSelected(''); setLayoutName(''); } catch { setMessage('Could not remove the saved layout.'); } }}>Delete layout</button>}
       <button onClick={() => { void dock.guard().then(ok => { if (ok && dock.api.current) { persistence.prepare(); defaultLayout(dock.api.current, sourceTitle, persistence.compact); setSelected(''); } }); }}>Reset panes</button>
@@ -142,6 +153,8 @@ export function StudyDockWorkspace() {
     {(message || dock.error) && <p role="status" className="px-3 py-1 text-xs text-amber-200">{dock.error || message}</p>}
     <BrowserDockController api={focusApi} scope={`study:${owner}`} onOpen={() => dock.open({ kind: 'browser' }, persistence.compact ? 'within' : 'right')} onClose={() => { void dock.close('browser'); }} />
     <div className={s.canvas}><DockviewReact components={components} defaultTabComponent={Tab} onReady={onReady} theme={themeDark} dndStrategy="pointer" disableFloatingGroups defaultRenderer="always" watermarkComponent={Empty} getTabContextMenuItems={() => []} /></div>
+    {projectSearch && <ProjectSearchDialog key={projectSearch} mode={projectSearch} onClose={() => setProjectSearch(undefined)} onFiles={() => dock.open({ kind: 'files' }, persistence.compact ? 'within' : 'left')}
+      onOpen={(folderId, relativePath, line) => openProjectTab(dock, { kind: 'file', folderId, relativePath, line, focusRequest: line ? performance.now() : undefined })} />}
     <p className={s.hint}>Drag a tab to split or stack. Double-click a tab to maximize or restore. Closing a pane keeps its content. Layouts are saved on this device.</p>
   </div>;
 }
