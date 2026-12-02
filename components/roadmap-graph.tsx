@@ -55,13 +55,14 @@ function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
   return (
     <div
       className={cn(
-        'relative flex h-14 w-52 items-center justify-center rounded-[10px] border bg-[#4b4a86] px-3 pb-3 text-center shadow-lg shadow-black/40 motion-safe:transition-all',
+        'relative flex h-14 w-52 items-center justify-center rounded-[10px] border bg-[#4b4a86] px-3 pb-3 text-center motion-safe:transition-[background-color,border-color,box-shadow,filter,opacity,translate] motion-safe:duration-200',
         style.border,
-        data.total === 0 && 'opacity-40',
+        !prerequisite && 'shadow-lg shadow-black/40',
+        !highlight && data.total === 0 && 'opacity-40',
         selected && 'ring-2 ring-accent',
-        highlight && !prerequisite && data.total > 0 && 'opacity-70',
-        prerequisite && !active && 'border-cyan-400/75 bg-[#504f8b] opacity-100',
-        active && 'motion-safe:-translate-y-0.5 border-cyan-200 bg-[#565598] opacity-100 ring-2 ring-cyan-300/70',
+        highlight && !prerequisite && (data.total === 0 ? 'brightness-60' : 'brightness-75'),
+        prerequisite && !active && 'border-cyan-300/75 bg-[#4f548f] shadow-[0_4px_12px_#0006,0_0_10px_#22d3ee32,inset_0_1px_0_#a5f3fc40]',
+        active && 'motion-safe:-translate-y-0.5 border-cyan-100 bg-[#565598] bg-[linear-gradient(145deg,#5e72af,#484880_78%)] shadow-[0_7px_16px_#0008,0_0_18px_#22d3ee65,inset_0_1px_0_#cffafe80] ring-2 ring-cyan-300/70',
       )}
     >
       <Handle
@@ -205,10 +206,12 @@ export function RoadmapGraph({ roadmap, list }: { roadmap: RoadmapData; list: Pr
           source: e.from,
           target: e.to,
           type: 'default',
+          className: 'motion-safe:[&_path]:transition-[stroke,stroke-width,opacity,filter] motion-safe:[&_path]:duration-200',
           style: {
             stroke: highlighted ? '#67e8f9' : '#4d5470',
             strokeWidth: highlighted ? 3 : 2,
-            opacity: path && !highlighted ? 0.55 : 1,
+            opacity: path && !highlighted ? 0.45 : 1,
+            filter: highlighted ? 'drop-shadow(0 0 4px #22d3eead)' : 'none',
           },
         };
       }),
