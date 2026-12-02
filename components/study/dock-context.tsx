@@ -4,7 +4,8 @@ import type { DockviewApi } from 'dockview-react';
 import type { JournalBlock } from '@/lib/journal';
 import type { StudyResource } from '@/lib/study';
 import { parkStudyPanes } from '@/lib/study-dock-host';
-import { paneId, type StudyPane } from '@/lib/study-dock-layout';
+import { paneId, type StudyPane, type StudyPaneDirection } from '@/lib/study-dock-layout';
+import { projectFileName } from '@/lib/project-file-path.mjs';
 import { terminalPaneTitle } from '@/lib/terminal-panes';
 import { blockLabel } from '@/lib/study-notebook';
 
@@ -15,7 +16,7 @@ export type StudyDockProps = {
   renderMaterial: (resourceId: string, ref: (handle: { flush(): Promise<boolean> } | null) => void) => ReactNode;
   renderCards: () => ReactNode;
 };
-type DockContext = StudyDockProps & { error: string; slots: ReadonlyMap<string, HTMLElement>; registerSlot(id: string, node: HTMLElement | null): void; setApi(api: DockviewApi | null): void; api: React.RefObject<DockviewApi | null>; open(pane: StudyPane, direction?: 'right' | 'below' | 'within'): void; close(id: string): Promise<void>; guard(): Promise<boolean>; registerGuard(id: string, callback: (() => Promise<boolean>) | null): void; title(pane: StudyPane): string };
+type DockContext = StudyDockProps & { error: string; slots: ReadonlyMap<string, HTMLElement>; registerSlot(id: string, node: HTMLElement | null): void; setApi(api: DockviewApi | null): void; api: React.RefObject<DockviewApi | null>; open(pane: StudyPane, direction?: StudyPaneDirection, referenceId?: string): void; close(id: string): Promise<void>; guard(): Promise<boolean>; registerGuard(id: string, callback: (() => Promise<boolean>) | null): void; title(pane: StudyPane): string };
 const Context = createContext<DockContext | null>(null);
 export const useStudyDock = () => useContext(Context);
 export function StudyDockProvider(props: StudyDockProps) {
@@ -34,12 +35,27 @@ export function StudyDockProvider(props: StudyDockProps) {
       setError(''); return true;
     } catch { setError('Could not save pending work. The current panes have been kept open.'); return false; }
   };
-  const title = (pane: StudyPane) => pane.kind === 'terminal' || pane.kind === 'herdr' ? terminalPaneTitle(paneId(pane)) : pane.kind === 'browser' ? 'Browser' : pane.kind === 'source' ? props.resource.title : pane.kind === 'notebook' ? 'Notebook' : pane.kind === 'cards' ? 'Recall cards' : pane.kind === 'block' ? blockLabel(props.blocks.find(block => block.id === pane.blockId) ?? { id: '', type: 'text', text: 'Unavailable block' }) : props.resources.find(resource => resource.id === pane.resourceId)?.title ?? 'Unavailable material';
-  const open = (pane: StudyPane, direction: 'right' | 'below' | 'within' = 'right') => {
+  const title = (pane: StudyPane) => {
+    switch (pane.kind) {
+      case 'terminal': case 'herdr': return terminalPaneTitle(paneId(pane));
+      case 'browser': return 'Browser';
+      case 'source': return props.resource.title;
+      case 'notebook': return 'Notebook';
+      case 'cards': return 'Recall cards';
+      case 'files': return 'Files';
+      case 'file': return projectFileName(pane.relativePath);
+      case 'diff': return `${projectFileName(pane.relativePath)} · Diff`;
+      case 'block': return blockLabel(props.blocks.find(block => block.id === pane.blockId) ?? { id: '', type: 'text', text: 'Unavailable block' });
+      case 'material': return props.resources.find(resource => resource.id === pane.resourceId)?.title ?? 'Unavailable material';
+    }
+  };
+  const open = (pane: StudyPane, direction: StudyPaneDirection = 'right', referenceId?: string) => {
     if (pane.kind === 'source' && props.resource.kind === 'topic') return;
     const dock = api.current; if (!dock) return;
     const existing = dock.getPanel(paneId(pane)); if (existing) { existing.api.setActive(); return; }
-    dock.addPanel({ id: paneId(pane), component: 'study', params: pane, title: title(pane), renderer: 'always', position: dock.activePanel ? { referencePanel: dock.activePanel.id, direction } : undefined });
+    const reference = (referenceId && dock.getPanel(referenceId)) || dock.activePanel;
+    const position = pane.kind === 'files' && direction === 'left' ? { direction } : reference ? { referencePanel: reference.id, direction } : undefined;
+    dock.addPanel({ id: paneId(pane), component: 'study', params: pane, title: title(pane), renderer: 'always', position, initialWidth: pane.kind === 'files' ? 280 : undefined });
   };
   useEffect(() => {
     const reveal = (event: Event) => {

@@ -110,7 +110,7 @@ async function stageWorkspace() {
 async function stageApp() {
   await cp('desktop', path.join(app, 'desktop'), { recursive: true });
   await mkdir(path.join(app, 'lib'));
-  for (const name of ['capture-selection', 'selection-code', 'study-selection']) await cp(`lib/${name}.mjs`, path.join(app, 'lib', `${name}.mjs`));
+  for (const name of ['capture-selection', 'selection-code', 'study-selection', 'project-file-path']) await cp(`lib/${name}.mjs`, path.join(app, 'lib', `${name}.mjs`));
   await writeFile(path.join(app, 'package.json'), JSON.stringify({
     name: pkg.name, version, description: 'Local study workspace for coding practice and spaced recall',
     author: 'LeetAnki', main: 'desktop/main.mjs', private: true,

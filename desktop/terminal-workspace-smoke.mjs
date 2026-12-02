@@ -48,6 +48,31 @@ export async function terminalWorkspaceSmoke({ win, appView, origin, terminals, 
     await js('window.__topicDockReload = true'); appView.webContents.reload();
     await wait(async () => await js('!window.__topicDockReload') && await threePanes(), 'empty topic restores all three panes');
     await wait(() => js("!!document.querySelector('[data-study-pane=notebook] [data-testid=study-notes]') && !document.body.textContent.includes('Checking browser drafts')"), 'restored topic notebook is ready');
+
+    await select('Pane content', 'files'); await click('＋ Add pane');
+    await wait(() => js("!!document.querySelector('[data-project-files] button[title=\"PROJECT-STATUS.md\"]')"), 'file tree opens the remembered folder');
+    assert(await js(`document.querySelector('[data-study-pane=files]').getBoundingClientRect().left < document.querySelector('[data-study-pane=notebook]').getBoundingClientRect().left`), 'Files opens at the left edge of the workspace');
+    await js("document.querySelector('[data-project-files] button[title=\"PROJECT-STATUS.md\"]').click()");
+    await wait(() => js("document.querySelector('[data-project-file=\"PROJECT-STATUS.md\"] h1')?.textContent === 'Project status'"), 'Markdown renders in a docked viewer');
+    await writeFile('/tmp/leetanki-project-files.png', (await appView.webContents.capturePage()).toPNG());
+    await click('View source');
+    await wait(() => js("document.querySelector('[data-project-file=\"PROJECT-STATUS.md\"] pre')?.textContent.startsWith('# Project status')"), 'Markdown source is available');
+    await js("document.querySelector('[data-project-files] button[title=\"src\"]').click()");
+    await wait(() => js("!!document.querySelector('[data-project-files] button[title=\"src/main.ts\"]')"), 'directories expand in the file tree');
+    await js("document.querySelector('[data-project-files] button[title=\"src/main.ts\"]').click()");
+    await wait(() => js("!!document.querySelector('[data-project-file=\"src/main.ts\"] .hljs-keyword')"), 'code opens with syntax highlighting');
+    assert(await js("[...document.querySelectorAll('.dv-tab')].filter(tab => /^(PROJECT-STATUS\\.md|main\\.ts)$/.test(tab.textContent.trim())).map(tab => tab.closest('.dv-groupview')).reduce((groups, group) => groups.add(group), new Set()).size === 1"), 'open files share a tab group');
+    await js('window.__filesReload = true'); appView.webContents.reload();
+    await wait(() => js("!window.__filesReload && !!document.querySelector('[data-project-files] button[title=\"PROJECT-STATUS.md\"]') && !!document.querySelector('[data-project-file=\"src/main.ts\"] .hljs-keyword') && !!document.querySelector('[data-project-file=\"PROJECT-STATUS.md\"] h1')"), 'file tree and viewer tabs restore after reload');
+    await click('Changes');
+    await wait(() => js("!!document.querySelector('[aria-label=Unstaged] [title=\"PROJECT-STATUS.md\"]') && !!document.querySelector('[aria-label=Untracked] [title=\"src/main.ts\"]')"), 'Git lists modified and untracked files');
+    await js("document.querySelector('[aria-label=Unstaged] [title=\"PROJECT-STATUS.md\"]').click()");
+    const diffVisible = () => js("document.querySelector('[data-project-diff=\"PROJECT-STATUS.md\"] [data-diff-line=add] code')?.textContent.includes('Read **local files**') && document.querySelector('[data-project-diff=\"PROJECT-STATUS.md\"] [data-diff-line=remove] code')?.textContent.includes('Old project text')");
+    await wait(diffVisible, 'diff shows added and removed lines separately');
+    await writeFile('/tmp/leetanki-project-changes.png', (await appView.webContents.capturePage()).toPNG());
+    await js('window.__diffReload = true'); appView.webContents.reload();
+    await wait(async () => await js('!window.__diffReload') && await diffVisible(), 'diff restores after reload');
+    await wait(() => js("!!document.querySelector('[data-project-changes]') && !!document.querySelector('[data-study-pane=notebook] [data-testid=study-notes]') && !document.body.textContent.includes('Checking browser drafts')"), 'Changes view and notebook are ready after reload');
     await click('Reset panes');
     await wait(() => js("document.querySelectorAll('[data-study-pane]').length === 1 && !!document.querySelector('[data-study-pane=notebook]')"), 'reset restores the notebook-only layout');
 
@@ -112,6 +137,6 @@ export async function terminalWorkspaceSmoke({ win, appView, origin, terminals, 
     await wait(() => js("![...document.querySelectorAll('button')].find(node => node.textContent.trim() === 'Stop Herdr session')?.disabled"), 'Herdr start action finished');
     await click('Stop Herdr session'); await wait(async () => !(await terminals.herdrSessions()).some(session => session.name === fixture.herdrSession && session.running), 'explicit Herdr stop');
     const remote = [...tabs.values()][0]?.view.webContents;
-    assert(await remote.executeJavaScript("typeof window.workspaceTerminal === 'undefined'"), 'remote browser has no terminal bridge');
+    assert(await remote.executeJavaScript("typeof window.workspaceTerminal === 'undefined' && typeof window.workspaceProjectFiles === 'undefined'"), 'remote browser has no terminal or project file bridge');
   } finally { if (herdrId) try { await terminals.stopHerdr(herdrId); } catch {} }
 }

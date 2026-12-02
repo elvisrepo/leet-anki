@@ -1,7 +1,8 @@
-import { spawn } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { expect, it } from 'vitest';
+import { projectFiles } from '../desktop/project-files.mjs';
 it.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB || !process.env.LEETANKI_TERMINAL_NATIVE)('runs terminals and persistent Herdr clients inside movable desktop panes', async () => {
   const { db, closeDb } = await import('../lib/db/client');
   const { topics, problems } = await import('../lib/db/schema');
@@ -10,6 +11,16 @@ it.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB || !process.env.LEETANKI_TERMINAL_N
   try {
     const topic = await createStudyResource({ kind: 'topic', title: 'Terminal fixture' });
     const emptyTopic = await createStudyResource({ kind: 'topic', title: 'Notebook, terminal and browser' });
+    const project = `${profile}/project`;
+    await mkdir(`${project}/src`, { recursive: true });
+    const git = (...args: string[]) => execFileSync('git', ['-C', project, ...args], { stdio: 'pipe' });
+    git('init', '-q');
+    await writeFile(`${project}/PROJECT-STATUS.md`, '# Project status\n\nOld project text.\n');
+    git('add', 'PROJECT-STATUS.md');
+    git('-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgSign=false', '-c', 'core.hooksPath=' + profile, 'commit', '-qm', 'Initial status');
+    await writeFile(`${project}/PROJECT-STATUS.md`, '# Project status\n\nRead **local files** while studying.\n');
+    await writeFile(`${project}/src/main.ts`, 'const ready: boolean = true;\n');
+    await projectFiles(`${profile}/project-folders.json`).select(emptyTopic.id, project);
     const source = await createStudyResource({ kind: 'external', title: 'Terminal material', topicId: topic.id, sourceUrl: 'https://example.com/' });
     const [practiceTopic] = await db.insert(topics).values({ slug: 'terminal-ui', name: 'Terminal UI', sortOrder: 999 }).returning();
     const [problem] = await db.insert(problems).values({ slug: 'terminal-ui-problem', title: 'Terminal UI problem', difficulty: 'easy', topicId: practiceTopic.id, orderInTopic: 1, leetcodeUrl: 'https://leetcode.com/problems/two-sum/' }).returning();

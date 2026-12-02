@@ -41,3 +41,6 @@ contextBridge.exposeInMainWorld('workspaceTerminal', {
     return () => ipcRenderer.removeListener('workspace:terminal-event', listener);
   },
 });
+contextBridge.exposeInMainWorld('workspaceProjectFiles', {
+  request: request => ipcRenderer.invoke('workspace:project-files', request),
+});

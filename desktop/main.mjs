@@ -19,6 +19,7 @@ import { randomUUID } from 'node:crypto';
 import { browserDockLayout } from './browser-dock.mjs';
 import { googleEditorReference, findGoogleEditorTab } from './google-editor.mjs';
 import { TerminalManager, terminalId } from './terminals.mjs';
+import { projectFiles, studyProjectScope } from './project-files.mjs';
 import { selectedStudyContent } from './study-selection.mjs';
 import { nextZoom, ZOOM_FACTORS } from './site-zoom.mjs';
 
@@ -57,6 +58,7 @@ const tabs = new Map();
 const recentlyClosed = closedTabs();
 const preferencesFile = path.join(app.getPath('userData'), 'workspace.json');
 const preferences = workspaceStore(preferencesFile);
+const files = projectFiles(path.join(app.getPath('userData'), 'project-folders.json'));
 let updatesWindow, captures, browserControls, terminals, healthRequested = false;
 const runtime = packagedWindows ? windowsRuntime() : null;
 let passcode, installRequested = false;
@@ -141,6 +143,33 @@ ipcMain.handle('workspace:terminal', async (event, request) => {
     else value = terminals.control(request);
     return { ok: true, value };
   } catch (error) { return { ok: false, error: error.message || 'Terminal request failed.' }; }
+});
+ipcMain.handle('workspace:project-files', async (event, request) => {
+  if (!trustedApp(event)) throw new Error('Untrusted project file request.');
+  const scope = studyProjectScope(new URL(event.senderFrame.url).pathname);
+  if (!scope) throw new Error('Open a Study topic or material to browse project files.');
+  try {
+    let value;
+    if (request?.action === 'current') value = await files.current(scope);
+    else if (request?.action === 'choose') {
+      const session = terminalId(request.terminalId) ? terminals?.sessions.get(request.terminalId) : null;
+      const current = await files.current(scope);
+      const result = await dialog.showOpenDialog(win, {
+        title: 'Choose project folder',
+        defaultPath: session?.cwd ?? current?.path ?? terminals?.defaultCwd,
+        properties: ['openDirectory'],
+      });
+      value = result.canceled ? null : await files.select(scope, result.filePaths[0]);
+    } else if (request?.action === 'list') value = await files.list(scope, request.folderId, request.relativePath);
+    else if (request?.action === 'read') value = await files.read(scope, request.folderId, request.relativePath);
+    else if (request?.action === 'changes') value = await files.changes(scope, request.folderId);
+    else if (request?.action === 'diff') value = await files.diff(scope, request.folderId, request.relativePath, request.mode);
+    else throw new Error('Invalid project file action.');
+    return { ok: true, value };
+  } catch (error) {
+    const message = error.code === 'ENOENT' || error.code === 'ENOTDIR' ? 'This file or folder has moved or been removed.' : error.code === 'EACCES' || error.code === 'EPERM' ? 'This file or folder could not be accessed.' : error.message;
+    return { ok: false, error: message || 'Could not open project files.' };
+  }
 });
 function browserAction(action) { appView?.webContents.send('workspace:browser-action', action); }
 function ensureBrowserControls() {

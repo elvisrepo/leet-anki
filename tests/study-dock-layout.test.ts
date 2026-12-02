@@ -13,3 +13,11 @@ it('rejects other notebooks, unknown renderers, mismatched IDs and popout window
   expect(readStudyLayout({ ...valid, layout: { ...valid.layout, panels: { fake: { contentComponent: 'study', params: { kind: 'source' } } } } }, 'notebook')).toBeNull();
   expect(readStudyLayout({ ...valid, layout: { ...valid.layout, popoutGroups: [{}] } }, 'notebook')).toBeNull();
 });
+it('restores file viewer references scoped to a chosen folder', () => {
+  const params = { kind: 'file' as const, folderId: '2d543a14-a489-42e2-8c81-5f2473299d57', relativePath: 'src/main.ts' };
+  const id = paneId(params);
+  const layout = { ...valid, layout: { ...valid.layout, panels: { [id]: { id, contentComponent: 'study', params } } } };
+  expect(readStudyLayout(layout, 'notebook')).toEqual(layout);
+  const invalid = { ...params, relativePath: '../main.ts' };
+  expect(readStudyLayout({ ...layout, layout: { ...layout.layout, panels: { [paneId(invalid)]: { contentComponent: 'study', params: invalid } } } }, 'notebook')).toBeNull();
+});
