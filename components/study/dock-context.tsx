@@ -36,6 +36,7 @@ export function StudyDockProvider(props: StudyDockProps) {
   };
   const title = (pane: StudyPane) => pane.kind === 'terminal' || pane.kind === 'herdr' ? terminalPaneTitle(paneId(pane)) : pane.kind === 'browser' ? 'Browser' : pane.kind === 'source' ? props.resource.title : pane.kind === 'notebook' ? 'Notebook' : pane.kind === 'cards' ? 'Recall cards' : pane.kind === 'block' ? blockLabel(props.blocks.find(block => block.id === pane.blockId) ?? { id: '', type: 'text', text: 'Unavailable block' }) : props.resources.find(resource => resource.id === pane.resourceId)?.title ?? 'Unavailable material';
   const open = (pane: StudyPane, direction: 'right' | 'below' | 'within' = 'right') => {
+    if (pane.kind === 'source' && props.resource.kind === 'topic') return;
     const dock = api.current; if (!dock) return;
     const existing = dock.getPanel(paneId(pane)); if (existing) { existing.api.setActive(); return; }
     dock.addPanel({ id: paneId(pane), component: 'study', params: pane, title: title(pane), renderer: 'always', position: dock.activePanel ? { referencePanel: dock.activePanel.id, direction } : undefined });

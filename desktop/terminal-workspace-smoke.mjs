@@ -21,6 +21,36 @@ export async function terminalWorkspaceSmoke({ win, appView, origin, terminals, 
   const idOf = () => js("[...document.querySelectorAll('[data-terminal-pane]')].at(-1)?.getAttribute('data-terminal-pane')");
   let herdrId;
   try {
+    await appView.webContents.loadURL(`${origin}/study/${fixture.emptyTopic}`);
+    await wait(() => js("!!document.querySelector('[data-study-pane=notebook] [data-testid=study-notes]') && !document.body.textContent.includes('Checking browser drafts') && !!document.querySelector('option[value=browser]') && !!document.querySelector('option[value=\"new:terminal\"]')"), 'empty topic notebook is ready');
+    if (await js("!!document.querySelector('[data-native-browser-slot]')")) {
+      await win.webContents.executeJavaScript("window.desktop.command({type:'toggle'})");
+    }
+    await wait(() => js("document.querySelectorAll('[data-study-pane]').length === 1 && !!document.querySelector('[data-study-pane=notebook]')"), 'empty topic defaults to just Notebook');
+    assert(!await js("document.querySelector('option[value=source]') !== null"), 'empty topic has no current source option');
+    await select('New pane placement', 'right');
+    await select('Pane content', 'new:terminal'); await click('＋ Add pane');
+    await wait(() => js("!!document.querySelector('[data-terminal-pane]')"), 'terminal pane opens without a material').catch(async error => {
+      const state = await js("({ selected: document.querySelector('[aria-label=\"Pane content\"]').value, panes: [...document.querySelectorAll('[data-study-pane]')].map(pane => pane.dataset.studyPane), terminalBridge: Boolean(window.workspaceTerminal), notice: document.querySelector('[data-study-docking] [role=status]')?.textContent })");
+      throw new Error(`${error.message}; ${JSON.stringify(state)}`);
+    });
+    await wait(() => js("!!document.querySelector('[data-terminal-pane] .xterm-helper-textarea')"), 'terminal opens without a material');
+    await select('Pane content', 'browser'); await click('＋ Add pane');
+    const threePanes = () => js(`(() => {
+      const panes = [...document.querySelectorAll('[data-study-pane]')];
+      return panes.length === 3 && panes.every(pane => pane.checkVisibility())
+        && panes.some(pane => pane.dataset.studyPane === 'notebook')
+        && panes.some(pane => pane.dataset.studyPane.startsWith('terminal:'))
+        && panes.some(pane => pane.dataset.studyPane === 'browser');
+    })()`);
+    await wait(threePanes, 'notebook, terminal and browser are visible together');
+    await wait(() => [...tabs.values()].some(tab => tab.view.getVisible()), 'native browser docks without a material');
+    await js('window.__topicDockReload = true'); appView.webContents.reload();
+    await wait(async () => await js('!window.__topicDockReload') && await threePanes(), 'empty topic restores all three panes');
+    await wait(() => js("!!document.querySelector('[data-study-pane=notebook] [data-testid=study-notes]') && !document.body.textContent.includes('Checking browser drafts')"), 'restored topic notebook is ready');
+    await click('Reset panes');
+    await wait(() => js("document.querySelectorAll('[data-study-pane]').length === 1 && !!document.querySelector('[data-study-pane=notebook]')"), 'reset restores the notebook-only layout');
+
     for (const route of ['/notes', `/study/${fixture.source}`, `/problems/${fixture.slug}/solve`]) {
       await appView.webContents.loadURL(`${origin}${route}`);
       await wait(() => js("!!document.querySelector('option[value=\"new:terminal\"]')"), 'desktop terminal menu');

@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BlockBody } from '../journal-reader';
 import { RecallLibrary } from '../recall/library';
 import { RECALL_EVENT } from '../recall/events';
@@ -14,11 +14,12 @@ import s from './pdf-workspace.module.css';
 export type NotebookTab = 'notes' | 'cards' | 'blocks';
 export function PdfNotebook({ resource, topic, noteDocument, sourceUnit, page, resources, blocks, cards, tab, onTab, editor, notes, scrollRef, navigate, options, moment, getMoment }: {
   resource: StudyResource; topic?: StudyResource; noteDocument: StudyUnit; sourceUnit: StudyUnit; page: number; resources: StudyResource[]; blocks: JournalBlock[]; cards: ProblemCard[];
-  tab: NotebookTab; onTab: (tab: NotebookTab) => void; editor: ReactNode; notes: React.RefObject<StudyNotesHandle | null>; scrollRef: RefObject<HTMLElement | null>; navigate: (href: string) => Promise<void>; options: ReactNode; moment?: StudyVideoMoment; getMoment?: () => StudyVideoMoment | null;
+  tab: NotebookTab; onTab: (tab: NotebookTab) => void; editor: ReactNode; notes: React.RefObject<StudyNotesHandle | null>; scrollRef: (node: HTMLElement | null) => void; navigate: (href: string) => Promise<void>; options: ReactNode; moment?: StudyVideoMoment; getMoment?: () => StudyVideoMoment | null;
 }) {
   const [filter, setFilter] = useState('all'), [count, setCount] = useState<number | null>(null), [draft, setDraft] = useState(''), [attach, setAttach] = useState(true), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [queued, setQueued] = useState<string | null>(null);
-  const list = scrollRef;
+  const list = useRef<HTMLElement>(null);
+  const setList = useCallback((node: HTMLElement | null) => { list.current = node; scrollRef(node); }, [scrollRef]);
   const draftKey = `study-quick-note:${noteDocument.id}:${resource.id}`;
   const [draftReady, setDraftReady] = useState(false);
   const draftLoadedRef = useRef(false);
@@ -76,7 +77,7 @@ export function PdfNotebook({ resource, topic, noteDocument, sourceUnit, page, r
       const next = event.key === 'ArrowRight' ? tabs[(index + 1) % tabs.length] : event.key === 'ArrowLeft' ? tabs[(index + 2) % tabs.length] : event.key === 'Home' ? tabs[0] : event.key === 'End' ? tabs[2] : null;
       if (!next) return; event.preventDefault(); onTab(next); document.getElementById(`pdf-notebook-${next}-tab`)?.focus();
     }}>{value[0].toUpperCase() + value.slice(1)}<b>{value === 'notes' ? textNotes.length : value === 'blocks' ? blocks.length : count ?? ''}</b></button>)}</div>
-    <section ref={scrollRef} className={s.notebookBody} aria-label="Notebook content">
+    <section ref={setList} className={s.notebookBody} aria-label="Notebook content">
       <div id="pdf-notebook-notes-panel" role="tabpanel" aria-labelledby="pdf-notebook-notes-tab" hidden={tab !== 'notes'}>
         <div className={s.chips}><button className={s.chip} aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>All {textNotes.length}</button>{resources.filter(item => textNotes.some(note => note.sources.some(source => source.resourceId === item.id))).map(item => <button type="button" key={item.id} title={item.title} className={s.chip} aria-pressed={filter === item.id} onClick={() => setFilter(item.id)}><StudyKindIcon kind={item.kind} /><span>{item.title}</span><b>{textNotes.filter(note => note.sources.some(source => source.resourceId === item.id)).length}</b></button>)}</div>
         {current.length > 0 && <><h3 className={s.groupTitle}>{resource.kind === 'youtube' ? 'At this moment' : 'On this page'} · {current.length}</h3>{current.map(note => renderNote(note, true))}</>}

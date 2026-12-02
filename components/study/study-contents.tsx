@@ -21,7 +21,7 @@ export function StudyContents({ resources, topic, resource, units, currentUnitId
   const clearDrag = () => { dragged.current = null; setDragId(''); setDrop(null); };
   return <>
     <Link href="/study" onClick={(event) => follow(event, '/study')} className="text-xs text-accent">← All study topics</Link>
-    <div><h2 className="mt-2 text-sm font-semibold text-white">{topic?.title ?? 'Unfiled materials'}</h2><p className="mt-1 text-[11px] text-muted">{materials.filter((item) => item.completed).length}/{materials.length} materials completed</p></div>
+    <div><h2 className="mt-2 text-sm font-semibold text-white">{topic?.title ?? 'Unfiled materials'}</h2>{topic?.description && <p className="mt-1 text-xs text-muted">{topic.description}</p>}<p className="mt-1 text-[11px] text-muted">{materials.filter((item) => item.completed).length}/{materials.length} materials completed</p></div>
     {topic && <Link href={`/study/${topic.id}`} onClick={(event) => follow(event, `/study/${topic.id}`)} aria-current={resource?.id === topic.id ? 'page' : undefined} className={`block rounded-lg px-2 py-2 text-xs ${resource?.id === topic.id ? 'bg-accent/15 text-accent' : 'text-slate-200 hover:bg-white/5'}`}>Topic notes</Link>}
     <input aria-label="Search topic contents" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a material or chapter…" className="w-full rounded-lg border border-panel-border bg-transparent p-2 text-xs" />
     <p role="status" className="text-[10px] text-muted">{pending ? 'Saving…' : query.trim() ? 'Clear search to reorder materials.' : announcement || 'Drag ⠿ to reorder · or use the ↑ ↓ controls.'}</p>

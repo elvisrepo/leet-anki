@@ -5,6 +5,8 @@ import 'dockview-react/dist/styles/dockview.css';
 import { parkStudyPanes, pausePaneMedia, setPaneVisibility } from '@/lib/study-dock-host';
 import { useStudyDock } from './dock-context';
 import { paneId, readStudyLayout, type StudyLayout, type StudyPane } from '@/lib/study-dock-layout';
+import { studyTopicId } from '@/lib/study';
+import { studyMaterials } from '@/lib/study-sequence';
 import s from './dock-workspace.module.css';
 import { FocusablePaneTab, PaneFocusControls } from '../workspace/pane-focus';
 import { BrowserPane, BrowserDockController, useDesktopBrowser } from '../workspace/browser-pane';
@@ -39,11 +41,11 @@ function Tab(props: IDockviewPanelHeaderProps) {
 }
 const components = { study: Pane };
 const Empty = () => <div className="flex h-full items-center justify-center p-5 text-sm text-muted">No panes open. Choose content above and click Add pane.</div>;
-function defaultLayout(api: DockviewApi, title: string, compact: boolean) {
+function defaultLayout(api: DockviewApi, sourceTitle: string | null, compact: boolean) {
   parkStudyPanes();
   api.clear();
-  api.addPanel({ id: 'source', component: 'study', title, params: { kind: 'source' }, renderer: 'always' });
-  api.addPanel({ id: 'notebook', component: 'study', title: 'Notebook', params: { kind: 'notebook' }, renderer: 'always', position: { referencePanel: 'source', direction: compact ? 'within' : 'right' } });
+  if (sourceTitle !== null) api.addPanel({ id: 'source', component: 'study', title: sourceTitle, params: { kind: 'source' }, renderer: 'always' });
+  api.addPanel({ id: 'notebook', component: 'study', title: 'Notebook', params: { kind: 'notebook' }, renderer: 'always', position: sourceTitle !== null ? { referencePanel: 'source', direction: compact ? 'within' : 'right' } : undefined });
   if (compact) api.getPanel('source')?.api.setActive();
 }
 export function StudyDockWorkspace() {
@@ -53,23 +55,31 @@ export function StudyDockWorkspace() {
   const [choice, setChoice] = useState('notebook'), [direction, setDirection] = useState<'right' | 'below' | 'within' | null>(null);
   const [names, setNames] = useState<string[]>([]), [selected, setSelected] = useState(''), [layoutName, setLayoutName] = useState(''), [message, setMessage] = useState('');
   const owner = `${dock.ownerId}:${dock.resource.id}`;
+  const isTopic = dock.resource.kind === 'topic';
+  const sourceTitle = isTopic ? null : dock.resource.title;
+  const materials = studyMaterials(dock.resources, studyTopicId(dock.resource)).filter(resource => resource.id !== dock.resource.id);
   const key = `study-dock-layout:${owner}`, namedKey = `study-dock-presets:${owner}`;
   const persistence = useDockPersistence({ key,
     read: value => readStudyLayout(value, owner)?.layout ?? null,
     serialize: layout => ({ version: 1, ownerId: owner, layout }), park: () => parkStudyPanes(), beforeChange: dock.guard, onError: setMessage,
     defaults: (api, compact) => {
-      defaultLayout(api, dock.resource.title, compact);
+      defaultLayout(api, sourceTitle, compact);
+      if (isTopic) return;
       // Import old companion/block references once when no movable arrangement exists.
       try {
         const companion = localStorage.getItem(`study-companion:${dock.resource.id}`);
-        if (dock.resources.some(resource => resource.id === companion && resource.id !== dock.resource.id && resource.kind !== 'topic' && (resource.topicId ?? null) === (dock.resource.topicId ?? null))) api.addPanel({ id: `material:${companion}`, component: 'study', title: dock.resources.find(resource => resource.id === companion)!.title, params: { kind: 'material', resourceId: companion }, renderer: 'always', position: { referencePanel: 'source', direction: compact ? 'within' : 'below' } });
+        const material = materials.find(resource => resource.id === companion);
+        if (material) api.addPanel({ id: `material:${material.id}`, component: 'study', title: material.title, params: { kind: 'material', resourceId: material.id }, renderer: 'always', position: { referencePanel: 'source', direction: compact ? 'within' : 'below' } });
         const legacy = JSON.parse(localStorage.getItem(`study-block-layout:${dock.ownerId}`) || 'null');
         if (legacy?.blockId && dock.blocks.some(block => block.id === legacy.blockId)) api.addPanel({ id: `block:${legacy.blockId}`, component: 'study', title: dock.title({ kind: 'block', blockId: legacy.blockId }), params: { kind: 'block', blockId: legacy.blockId }, renderer: 'always', position: { referencePanel: 'notebook', direction: compact ? 'within' : 'right' } });
       } catch {}
       if (compact) api.getPanel('source')?.api.setActive();
     },
   });
-  useEffect(() => () => { latest.current.setApi(null); }, []);
+  useEffect(() => {
+    if (focusApi) latest.current.setApi(focusApi);
+    return () => { latest.current.setApi(null); };
+  }, [focusApi]);
   const onReady = ({ api }: DockviewReadyEvent) => {
     dock.setApi(api); setFocusApi(api); persistence.initialize(api);
     try { const names = JSON.parse(localStorage.getItem(namedKey) || '{}'); if (names && typeof names === 'object' && !Array.isArray(names)) setNames(Object.keys(names)); } catch {}
@@ -107,14 +117,14 @@ export function StudyDockWorkspace() {
   return <div className={s.workspace} data-study-docking>
     <div className={s.toolbar}>
       <label className="sr-only" htmlFor="study-add-pane">Pane content</label><select id="study-add-pane" aria-label="Pane content" value={choice} onChange={event => setChoice(event.target.value)}>
-        <optgroup label="Workspace"><option value="source">Current source</option><option value="notebook">Notebook</option><option value="cards">Recall cards</option>{desktopBrowser && <option value="browser">Browser</option>}{desktopTerminal && <><option value="new:terminal">New terminal</option><option value="new:herdr">Herdr session</option></>}</optgroup>
+        <optgroup label="Workspace">{!isTopic && <option value="source">Current source</option>}<option value="notebook">Notebook</option><option value="cards">Recall cards</option>{desktopBrowser && <option value="browser">Browser</option>}{desktopTerminal && <><option value="new:terminal">New terminal</option><option value="new:herdr">Herdr session</option></>}</optgroup>
         <optgroup label="New notebook block"><option value="new:text">New text block</option><option value="new:board">New drawing block</option><option value="new:code">New code block</option></optgroup>
         <optgroup label="Existing notebook blocks">{dock.blocks.map(block => <option key={block.id} value={`block:${block.id}`}>{dock.title({ kind: 'block', blockId: block.id })}</option>)}</optgroup>
-        <optgroup label="Other materials in this topic">{dock.resources.filter(resource => resource.id !== dock.resource.id && resource.kind !== 'topic' && (resource.topicId ?? null) === (dock.resource.topicId ?? null)).map(resource => <option key={resource.id} value={`material:${resource.id}`}>{resource.title}</option>)}</optgroup>
+        {materials.length > 0 && <optgroup label="Other materials in this topic">{materials.map(resource => <option key={resource.id} value={`material:${resource.id}`}>{resource.title}</option>)}</optgroup>}
       </select><select aria-label="New pane placement" value={direction ?? (persistence.compact ? 'within' : 'right')} onChange={event => setDirection(event.target.value as typeof direction)}><option value="right">Split right</option><option value="below">Split below</option><option value="within">As a tab</option></select><button onClick={add}>＋ Add pane</button><PaneFocusControls api={focusApi} /><TerminalSessions onOpen={id => { const kind = terminalPaneKind(id); if (kind) dock.open({ kind, sessionId: id.slice(kind.length + 1) }, persistence.compact ? 'within' : 'right'); }} />
       <span className={s.spacer} /><select aria-label="Saved study layouts" value={selected} onChange={event => { setSelected(event.target.value); setLayoutName(event.target.value); if (event.target.value) try { void restore(JSON.parse(localStorage.getItem(namedKey) || '{}')[event.target.value]); } catch { setMessage('Could not read saved layouts.'); } }}><option value="">Saved layouts</option>{names.map(name => <option key={name}>{name}</option>)}</select><input aria-label="Layout name" placeholder="Layout name…" maxLength={80} value={layoutName} onChange={event => setLayoutName(event.target.value)} /><button disabled={!layoutName.trim() && !selected} onClick={save}>Save layout</button>
       {selected && <button onClick={() => { try { const presets = JSON.parse(localStorage.getItem(namedKey) || '{}'); delete presets[selected]; localStorage.setItem(namedKey, JSON.stringify(presets)); setNames(Object.keys(presets)); setSelected(''); setLayoutName(''); } catch { setMessage('Could not remove the saved layout.'); } }}>Delete layout</button>}
-      <button onClick={() => { void dock.guard().then(ok => { if (ok && dock.api.current) { persistence.prepare(); defaultLayout(dock.api.current, dock.resource.title, persistence.compact); setSelected(''); } }); }}>Reset panes</button>
+      <button onClick={() => { void dock.guard().then(ok => { if (ok && dock.api.current) { persistence.prepare(); defaultLayout(dock.api.current, sourceTitle, persistence.compact); setSelected(''); } }); }}>Reset panes</button>
     </div>
     {(message || dock.error) && <p role="status" className="px-3 py-1 text-xs text-amber-200">{dock.error || message}</p>}
     <BrowserDockController api={focusApi} scope={`study:${owner}`} onOpen={() => dock.open({ kind: 'browser' }, persistence.compact ? 'within' : 'right')} onClose={() => { void dock.close('browser'); }} />
