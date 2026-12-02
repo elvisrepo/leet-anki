@@ -44,7 +44,31 @@ export async function terminalWorkspaceSmoke({ win, appView, origin, terminals, 
         && panes.some(pane => pane.dataset.studyPane === 'browser');
     })()`);
     await wait(threePanes, 'notebook, terminal and browser are visible together');
-    await wait(() => [...tabs.values()].some(tab => tab.view.getVisible()), 'native browser docks without a material');
+    appView.webContents.focus();
+    appView.webContents.sendInputEvent({ type: 'mouseMove', x: 20, y: 12 });
+    const shortcutsPoint = await js(`(() => {
+      const button = [...document.querySelectorAll('button')].find(node => node.textContent === 'Shortcuts');
+      const box = button.getBoundingClientRect();
+      return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) };
+    })()`);
+    appView.webContents.sendInputEvent({ type: 'mouseMove', ...shortcutsPoint });
+    const tooltip = 'document.querySelector("[data-study-shortcut-tip]")';
+    await wait(() => js(`${tooltip}?.checkVisibility() && ${tooltip}.textContent.includes('characters.ts:120')`), 'hover shows Study shortcut tips');
+    const overlapsBrowser = await js(`(() => {
+      const tip = ${tooltip}.getBoundingClientRect(), slot = document.querySelector('[data-native-browser-slot]').getBoundingClientRect();
+      return tip.left < slot.right && tip.right > slot.left && tip.top < slot.bottom && tip.bottom > slot.top;
+    })()`);
+    if (overlapsBrowser) await wait(() => ![...tabs.values()].some(tab => tab.view.getVisible()), 'native browser yields to an overlapping shortcut tip');
+    appView.webContents.sendInputEvent({ type: 'mouseMove', x: 20, y: 12 });
+    await wait(() => js(`!${tooltip}`), 'moving away hides the tip');
+    await js("[...document.querySelectorAll('button')].find(node => node.textContent === 'Shortcuts').focus()");
+    await wait(() => js(`${tooltip}?.checkVisibility()`), 'keyboard focus shows shortcut tips');
+    await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))");
+    await wait(() => js(`!${tooltip}`), 'Escape dismisses shortcut tips');
+    await wait(() => [...tabs.values()].some(tab => tab.view.getVisible()), 'native browser docks without a material').catch(async error => {
+      const state = await js(`({ hidden: document.hidden, tip: Boolean(${tooltip}), slot: document.querySelector('[data-native-browser-slot]')?.getBoundingClientRect().toJSON() })`);
+      throw new Error(`${error.message}; ${JSON.stringify({ ...state, tabErrors: [...tabs.values()].map(tab => tab.error) })}`);
+    });
     await js('window.__topicDockReload = true'); appView.webContents.reload();
     await wait(async () => await js('!window.__topicDockReload') && await threePanes(), 'empty topic restores all three panes');
     await wait(() => js("!!document.querySelector('[data-study-pane=notebook] [data-testid=study-notes]') && !document.body.textContent.includes('Checking browser drafts')"), 'restored topic notebook is ready');
