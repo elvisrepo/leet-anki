@@ -14,6 +14,7 @@ export type StudyDockProps = {
   flushRef: RefObject<{ flush(): Promise<boolean> } | null>;
   beforeChange: () => Promise<boolean>; createBlock: (kind: 'text' | 'board' | 'code') => JournalBlock | null;
   renderMaterial: (resourceId: string, ref: (handle: { flush(): Promise<boolean> } | null) => void) => ReactNode;
+  addMaterial: (onAdded: (id: string) => void) => void;
   renderCards: () => ReactNode;
 };
 type DockContext = StudyDockProps & { error: string; slots: ReadonlyMap<string, HTMLElement>; registerSlot(id: string, node: HTMLElement | null): void; setApi(api: DockviewApi | null): void; api: React.RefObject<DockviewApi | null>; open(pane: StudyPane, direction?: StudyPaneDirection, referenceId?: string): void; close(id: string): Promise<void>; guard(): Promise<boolean>; registerGuard(id: string, callback: (() => Promise<boolean>) | null): void; title(pane: StudyPane): string };

@@ -100,6 +100,41 @@ export async function terminalWorkspaceSmoke({ win, appView, origin, terminals, 
     await click('Reset panes');
     await wait(() => js("document.querySelectorAll('[data-study-pane]').length === 1 && !!document.querySelector('[data-study-pane=notebook]')"), 'reset restores the notebook-only layout');
 
+    const addMaterial = async placement => {
+      await select('Pane content', 'new:material'); await select('New pane placement', placement); await click('＋ Add pane');
+      await wait(() => js("!!document.querySelector('dialog[open][aria-labelledby=add-material-title]')"), 'Add pane opens the material dialog');
+      assert(await js(`(() => { const topic = document.querySelector('[aria-label="Study topic for material"]'); return topic.disabled && topic.value === ${JSON.stringify(fixture.emptyTopic)}; })()`), 'pane creation uses the current Study topic');
+    };
+    await addMaterial('below');
+    await js("document.querySelector('[aria-label=\"Close add material\"]').click()");
+    await wait(() => js("!document.querySelector('dialog[open][aria-labelledby=add-material-title]') && document.querySelectorAll('[data-study-pane]').length === 1"), 'cancelling leaves the pane layout intact');
+    await addMaterial('below');
+    await click('Web link');
+    await fill('Material title', 'Docked course');
+    await fill('Material URL', 'https://example.com/course');
+    await click('Add material');
+    await wait(() => js("!!document.querySelector('[aria-label=\"Pane: Docked course\"] [data-study-companion-source]')"), 'new link opens in its own pane');
+    assert(await js(`location.pathname.endsWith(${JSON.stringify(fixture.emptyTopic)}) && document.querySelector('[aria-label="Pane: Docked course"]').getBoundingClientRect().top > document.querySelector('[data-study-pane=notebook]').getBoundingClientRect().top`), 'new link opens below the Notebook on the same topic');
+    await addMaterial('within');
+    await js(`(() => {
+      const field = document.querySelector('[aria-label="Upload book PDF"]'), transfer = new DataTransfer();
+      transfer.items.add(new File([Uint8Array.from(atob(${JSON.stringify(fixture.pdf)}), char => char.charCodeAt(0))], 'Docked book.pdf', { type: 'application/pdf' }));
+      field.files = transfer.files; field.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await wait(() => js("document.querySelector('[aria-label=\"Material title\"]')?.value === 'Docked book'"), 'PDF title derives from the selected file');
+    await click('Add material');
+    await wait(() => js(`(() => {
+      const rendered = root => !!root && Array.from(root.querySelectorAll('*')).some(node =>
+        node.tagName === 'IMG' && node.naturalWidth > 100 || rendered(node.shadowRoot));
+      return rendered(document.querySelector('[aria-label="Pane: Docked book"]'));
+    })()`), 'uploaded PDF renders in its reader');
+    assert(await js(`(() => {
+      const tabs = [...document.querySelectorAll('.dv-tab')];
+      return ['Docked course', 'Docked book'].map(title => tabs.find(tab => tab.textContent.trim() === title)?.closest('.dv-groupview')).every((group, index, groups) => group && group === groups[0]);
+    })()`), 'PDF opens as a tab in the active material group');
+    await click('Reset panes');
+    await wait(() => js("document.querySelectorAll('[data-study-pane]').length === 1"), 'finish the material check with the Notebook visible');
+
     for (const route of ['/notes', `/study/${fixture.source}`, `/problems/${fixture.slug}/solve`]) {
       await appView.webContents.loadURL(`${origin}${route}`);
       await wait(() => js("!!document.querySelector('option[value=\"new:terminal\"]')"), 'desktop terminal menu');

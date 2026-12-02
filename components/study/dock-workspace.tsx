@@ -74,6 +74,7 @@ export function StudyDockWorkspace() {
   }, [desktopFiles]);
   useEffect(() => { latest.current = dock; }, [dock]);
   const [focusApi, setFocusApi] = useState<DockviewApi | null>(null);
+  const pendingMaterials = useRef(new Map<string, { placement: StudyPaneDirection; referenceId?: string }>());
   const [choice, setChoice] = useState('notebook'), [direction, setDirection] = useState<StudyPaneDirection | null>(null);
   const [names, setNames] = useState<string[]>([]), [selected, setSelected] = useState(''), [layoutName, setLayoutName] = useState(''), [message, setMessage] = useState('');
   const owner = `${dock.ownerId}:${dock.resource.id}`;
@@ -107,7 +108,22 @@ export function StudyDockWorkspace() {
     try { const names = JSON.parse(localStorage.getItem(namedKey) || '{}'); if (names && typeof names === 'object' && !Array.isArray(names)) setNames(Object.keys(names)); } catch {}
   };
   useEffect(() => { for (const panel of dock.api.current?.panels ?? []) { const pane = panel.params as StudyPane; const title = dock.title(pane); if (panel.title !== title) panel.api.setTitle(title); } }, [dock]);
+  useEffect(() => {
+    if (!dock.api.current || !pendingMaterials.current.size) return;
+    for (const material of dock.resources) {
+      const pending = pendingMaterials.current.get(material.id);
+      if (!pending) continue;
+      pendingMaterials.current.delete(material.id);
+      dock.open({ kind: 'material', resourceId: material.id }, pending.placement, pending.referenceId);
+    }
+  }, [dock]);
+  const placement = direction ?? (persistence.compact ? 'within' : choice === 'files' ? 'left' : 'right');
   const add = () => {
+    if (choice === 'new:material') {
+      const referenceId = dock.api.current?.activePanel?.id;
+      dock.addMaterial(id => { pendingMaterials.current.set(id, { placement, referenceId }); });
+      return;
+    }
     let pane: StudyPane;
     if (choice === 'new:terminal' || choice === 'new:herdr') pane = { kind: choice.slice(4) as 'terminal' | 'herdr', sessionId: crypto.randomUUID() };
     else if (choice.startsWith('new:')) {
@@ -119,7 +135,6 @@ export function StudyDockWorkspace() {
     else pane = { kind: choice as 'source' | 'notebook' | 'cards' | 'browser' | 'files' };
     dock.open(pane, placement);
   };
-  const placement = direction ?? (persistence.compact ? 'within' : choice === 'files' ? 'left' : 'right');
   const restore = async (value: unknown) => {
     const saved = readStudyLayout(value, owner);
     if (!saved) { setMessage('That layout is invalid or belongs to a different notebook.'); return; }
@@ -143,7 +158,7 @@ export function StudyDockWorkspace() {
         <optgroup label="Workspace">{!isTopic && <option value="source">Current source</option>}<option value="notebook">Notebook</option><option value="cards">Recall cards</option>{desktopFiles && <option value="files">Files</option>}{desktopBrowser && <option value="browser">Browser</option>}{desktopTerminal && <><option value="new:terminal">New terminal</option><option value="new:herdr">Herdr session</option></>}</optgroup>
         <optgroup label="New notebook block"><option value="new:text">New text block</option><option value="new:board">New drawing block</option><option value="new:code">New code block</option></optgroup>
         <optgroup label="Existing notebook blocks">{dock.blocks.map(block => <option key={block.id} value={`block:${block.id}`}>{dock.title({ kind: 'block', blockId: block.id })}</option>)}</optgroup>
-        {materials.length > 0 && <optgroup label="Other materials in this topic">{materials.map(resource => <option key={resource.id} value={`material:${resource.id}`}>{resource.title}</option>)}</optgroup>}
+        <optgroup label="Study materials"><option value="new:material">Add new material…</option>{materials.map(resource => <option key={resource.id} value={`material:${resource.id}`}>{resource.title}</option>)}</optgroup>
       </select><select aria-label="New pane placement" value={placement} onChange={event => setDirection(event.target.value as StudyPaneDirection)}><option value="left">Split left</option><option value="right">Split right</option><option value="below">Split below</option><option value="within">As a tab</option></select><button onClick={add}>＋ Add pane</button><PaneFocusControls api={focusApi} /><TerminalSessions onOpen={id => { const kind = terminalPaneKind(id); if (kind) dock.open({ kind, sessionId: id.slice(kind.length + 1) }, persistence.compact ? 'within' : 'right'); }} />
       {desktopFiles && <><button type="button" title="Ctrl / ⌘ + P" onClick={() => setProjectSearch('open')}>Quick Open</button><button type="button" title="Ctrl / ⌘ + Shift + F" onClick={() => setProjectSearch('search')}>Find in Files</button></>}
       <span className={s.spacer} /><select aria-label="Saved study layouts" value={selected} onChange={event => { setSelected(event.target.value); setLayoutName(event.target.value); if (event.target.value) try { void restore(JSON.parse(localStorage.getItem(namedKey) || '{}')[event.target.value]); } catch { setMessage('Could not read saved layouts.'); } }}><option value="">Saved layouts</option>{names.map(name => <option key={name}>{name}</option>)}</select><input aria-label="Layout name" placeholder="Layout name…" maxLength={80} value={layoutName} onChange={event => setLayoutName(event.target.value)} /><button disabled={!layoutName.trim() && !selected} onClick={save}>Save layout</button>
