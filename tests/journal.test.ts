@@ -4,6 +4,7 @@ import {
   computeJournalMonth,
   entryPreview,
   MAX_BLOCKS,
+  MAX_ENTRY_BYTES,
   monthKeyOf,
   newBoardBlock,
   newCodeBlock,
@@ -12,6 +13,7 @@ import {
   newProblemBlock,
   newTextBlock,
   parseEmbed,
+  serializedBlocksSize,
   shiftMonthKey,
   validateBlocks,
   type JournalBlock,
@@ -136,6 +138,24 @@ describe('validateBlocks', () => {
     expect(
       validateBlocks([{ id: 'a', type: 'code', language: 'x'.repeat(24), code: '' }]).ok,
     ).toBe(true);
+  });
+
+  it('counts embedded drawing images toward the combined save limit', () => {
+    const drawing = (id: string, data: string) => ({
+      id,
+      type: 'board' as const,
+      scene: { elements: [], files: { image: { dataURL: `data:image/png;base64,${data}` } } },
+    });
+    const first = drawing('first', 'a'.repeat(3_500_000));
+    const second = drawing('second', 'b'.repeat(3_500_000));
+    const remaining = MAX_ENTRY_BYTES - JSON.stringify([first, second, drawing('third', '')]).length;
+    const atLimit = [first, second, drawing('third', 'c'.repeat(remaining))];
+    expect(serializedBlocksSize(atLimit)).toBe(MAX_ENTRY_BYTES);
+    expect(validateBlocks(atLimit).ok).toBe(true);
+
+    const overLimit = [first, second, drawing('third', 'c'.repeat(remaining + 1))];
+    expect(serializedBlocksSize(overLimit)).toBe(MAX_ENTRY_BYTES + 1);
+    expect(validateBlocks(overLimit)).toMatchObject({ ok: false, error: expect.stringContaining('10 MB save limit') });
   });
 });
 

@@ -12,7 +12,7 @@ import { blockLabel } from '@/lib/study-notebook';
 export type StudyDockProps = {
   ownerId: string; resource: StudyResource; resources: StudyResource[]; blocks: JournalBlock[]; children: ReactNode;
   flushRef: RefObject<{ flush(): Promise<boolean> } | null>;
-  beforeChange: () => Promise<boolean>; createBlock: (kind: 'text' | 'board' | 'code') => JournalBlock | null;
+  beforeChange: () => Promise<boolean>; flushSource: () => Promise<boolean>; createBlock: (kind: 'text' | 'board' | 'code') => JournalBlock | null;
   renderMaterial: (resourceId: string, ref: (handle: { flush(): Promise<boolean> } | null) => void) => ReactNode;
   addMaterial: (onAdded: (id: string) => void) => void;
   renderCards: () => ReactNode;
@@ -35,6 +35,25 @@ export function StudyDockProvider(props: StudyDockProps) {
       if (!await flushExtras()) { setError('A material has unsaved changes. Retry saving before closing or replacing its pane.'); return false; }
       setError(''); return true;
     } catch { setError('Could not save pending work. The current panes have been kept open.'); return false; }
+  };
+  const close = async (id: string) => {
+    const panel = api.current?.getPanel(id);
+    if (!panel) return;
+    // Notebook and block editors stay mounted when parked. Only flush the source or material being closed.
+    const flush = id === 'source' ? current.current.flushSource : guards.current.get(id);
+    try {
+      if (await flush?.() === false) {
+        setError('This pane has unsaved changes. Retry saving before closing it.');
+        return;
+      }
+    } catch {
+      setError('Could not save this pane. Retry saving before closing it.');
+      return;
+    }
+    if (api.current?.getPanel(id) !== panel) return;
+    parkStudyPanes(id, true);
+    panel.api.close();
+    setError('');
   };
   const title = (pane: StudyPane) => {
     switch (pane.kind) {
@@ -74,8 +93,5 @@ export function StudyDockProvider(props: StudyDockProps) {
     window.addEventListener('study-open-notebook-pane', reveal);
     return () => { window.removeEventListener('study-open-notebook-pane', reveal); window.removeEventListener('study-open-source-pane', source); };
   });
-  return <Context value={{ ...props, error, slots, registerSlot, registerGuard, api, setApi: value => { api.current = value; }, title, open,
-
-    close: async id => { if (await guard()) { parkStudyPanes(id, true); api.current?.getPanel(id)?.api.close(); } }, guard,
-  }}>{props.children}</Context>;
+  return <Context value={{ ...props, error, slots, registerSlot, registerGuard, api, setApi: value => { api.current = value; }, title, open, close, guard }}>{props.children}</Context>;
 }

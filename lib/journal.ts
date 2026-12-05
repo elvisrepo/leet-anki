@@ -160,11 +160,16 @@ export function parseEmbed(rawUrl: string): EmbedInfo | null {
 
 export type BlocksValidation = { ok: true; blocks: JournalBlock[] } | { ok: false; error: string };
 
+/** Keep the displayed size aligned with the existing save limit, measured in JSON code units. */
+export function serializedBlocksSize(blocks: readonly unknown[]): number {
+  return JSON.stringify(blocks).length;
+}
+
 export function validateBlocks(input: unknown): BlocksValidation {
   if (!Array.isArray(input)) return { ok: false, error: 'Blocks must be an array' };
   if (input.length > MAX_BLOCKS) return { ok: false, error: `Too many blocks (max ${MAX_BLOCKS})` };
-  if (JSON.stringify(input).length > MAX_ENTRY_BYTES) {
-    return { ok: false, error: 'Entry is too large to save' };
+  if (serializedBlocksSize(input) > MAX_ENTRY_BYTES) {
+    return { ok: false, error: `The combined blocks exceed the ${MAX_ENTRY_BYTES / 1_000_000} MB save limit. Drawings and their embedded images count toward this limit.` };
   }
 
   const blocks: JournalBlock[] = [];

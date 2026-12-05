@@ -2,7 +2,7 @@
 
 import { insertNotebookBlock } from '@/lib/notebook-blocks';
 import { useRouter } from 'next/navigation';
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useCallback, useDeferredValue, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { saveStudyNote, loadLatestStudyNote } from '@/app/study/actions';
 import { loadNoteDraftCards, copyNoteDraft } from '@/app/notes/actions';
 import { DocumentAutosave, claimDocumentDraftKey, type DocumentDraft, type DraftDocument, type NoteSaveState } from '@/lib/note-autosave';
@@ -11,10 +11,34 @@ import { RecallSelection, RecallSourceFocus } from '../recall/create';
 import { RecallLibrary } from '../recall/library';
 import { JournalEditor } from '../journal-editor';
 import { notifyKnowledgeChanged, useKnowledge } from '../knowledge-context';
-import type { JournalBlock } from '@/lib/journal';
+import { MAX_ENTRY_BYTES, serializedBlocksSize, type JournalBlock } from '@/lib/journal';
 import type { ProblemCard } from '@/lib/queries';
 import type { StudyUnit } from '@/lib/study';
 export interface StudyNotesHandle { append: (block: JournalBlock) => boolean; flush: () => Promise<boolean>; deleted: () => Promise<void> }
+
+function NotebookSize({ blocks, isDraft }: { blocks: JournalBlock[]; isDraft: boolean }) {
+  const deferredBlocks = useDeferredValue(blocks);
+  const size = useMemo(() => serializedBlocksSize(deferredBlocks), [deferredBlocks]);
+  const fraction = size / MAX_ENTRY_BYTES;
+  const overLimit = fraction > 1;
+  const nearLimit = fraction >= 0.8;
+  const warning = overLimit ? 'Over limit' : fraction === 1 ? 'At limit' : nearLimit ? 'Near limit' : '';
+  const tone = overLimit ? 'text-rose-300' : nearLimit ? 'text-amber-300' : 'text-muted';
+  const fill = overLimit ? 'bg-rose-400' : nearLimit ? 'bg-amber-400' : 'bg-accent';
+  const used = size < 1_000 ? `${size} B` : size < 1_000_000 ? `${(size / 1_000).toFixed(1)} KB` : `${(size / 1_000_000).toFixed(2)} MB`;
+  const label = isDraft ? 'Draft size' : 'Notebook size';
+  const usage = `${used} / ${MAX_ENTRY_BYTES / 1_000_000} MB`;
+
+  return <div role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={MAX_ENTRY_BYTES}
+    aria-valuenow={Math.min(size, MAX_ENTRY_BYTES)} aria-valuetext={`${usage}${warning ? `, ${warning.toLowerCase()}` : ''}`}
+    className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-xs ${tone}`}>
+    <span>{label}</span>
+    <span className="whitespace-nowrap tabular-nums">{usage}</span>
+    <span className="h-1 w-10 overflow-hidden rounded-full bg-panel-border"><span className={`block h-full rounded-full ${fill}`} style={{ width: `${Math.min(fraction, 1) * 100}%` }} /></span>
+    {warning && <span className="font-medium">{warning}</span>}
+  </div>;
+}
+
 export const StudyNotes = forwardRef<StudyNotesHandle, { unit: StudyUnit; initialCards: ProblemCard[]; onBlocks: (id: string, blocks: JournalBlock[]) => void; embedded?: boolean }>(function StudyNotes({ unit, initialCards, onBlocks, embedded = false }, ref) {
   const router = useRouter();
   const [resolving, setResolving] = useState(false), [editorEpoch, setEditorEpoch] = useState(0);
@@ -117,7 +141,10 @@ export const StudyNotes = forwardRef<StudyNotesHandle, { unit: StudyUnit; initia
   const knownTags = [...new Set(documents.flatMap((document) => document.tags))].sort(), prefix = tags.includes(',') ? tags.slice(0, tags.lastIndexOf(',') + 1) + ' ' : '';
   const status = !ready ? 'Checking browser drafts…' : recovery ? 'Unsaved browser draft found' : state.conflict ? 'Conflicting changes · draft kept' : restored ? 'Draft restored · not saved' : ({ idle: 'Autosaves', dirty: 'Unsaved changes…', saving: 'Saving…', saved: 'Saved ✓', error: 'Save failed' })[state.status];
   return <div data-testid="study-notes" className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
-    <div className="flex flex-wrap items-center justify-between gap-2">{!embedded && <h2 className="text-sm font-semibold text-white">Notes · {unit.title}</h2>}<span role="status" className="text-[10px] text-muted">{status}</span></div>
+    <div className="space-y-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">{!embedded && <h2 className="text-sm font-semibold text-white">Notes · {unit.title}</h2>}<span role="status" className="text-[10px] text-muted">{status}</span></div>
+      <NotebookSize blocks={recovery?.note.blocks ?? blocks} isDraft={Boolean(recovery)} />
+    </div>
     {state.error && <p role="alert" className="text-xs text-rose-300">{state.error} {!state.conflict && <button type="button" onClick={() => void flush(true)} className="underline">Retry save</button>}</p>}
     {state.conflict && <section role="alert" aria-label="Study note save conflict" className="space-y-3 rounded-xl border border-amber-400/40 bg-amber-400/10 p-4"><h3 className="text-sm font-semibold text-amber-100">These notes changed elsewhere</h3><p className="text-xs leading-relaxed text-slate-300">Saving is paused. Your draft is kept in this browser. Load the latest saved version to replace it, or keep a separate copy in Notes to compare and merge. Your book or course stays unchanged.</p><div className="flex flex-wrap gap-2"><button type="button" disabled={resolving} onClick={() => void loadLatest()} className="rounded-lg border border-panel-border px-3 py-2 text-xs text-slate-200 disabled:opacity-50">Load latest saved version</button><button type="button" disabled={resolving} onClick={() => void keepDraft()} className="rounded-lg bg-accent px-3 py-2 text-xs font-medium text-white disabled:opacity-50">Keep my draft as a copy</button></div></section>}
     {state.localError && <p role="alert" className="rounded-lg border border-amber-400/30 bg-amber-400/5 p-3 text-xs text-amber-200">{state.localError}</p>}
