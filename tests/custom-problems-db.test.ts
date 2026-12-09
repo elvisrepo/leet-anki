@@ -18,7 +18,7 @@ it.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('adds custom problems and preserve
     expect(await seedCustomProblems(db)).toEqual(first);
     await seedProblemLists(db);
     const [list] = await db.select().from(problemLists).where(eq(problemLists.slug, 'neetcode-150'));
-    expect(await db.select().from(problemListMemberships).where(eq(problemListMemberships.listId, list.id))).toHaveLength(153);
+    expect(await db.select().from(problemListMemberships).where(eq(problemListMemberships.listId, list.id))).toHaveLength(154);
     const [added] = await db.select().from(problems).where(eq(problems.slug, 'ransom-note'));
     expect(added).toMatchObject({ difficulty: 'easy', topicId: bySlug.get('arrays-hashing'), orderInTopic: 10 });
     expect(await db.select().from(problemListMemberships).where(and(eq(problemListMemberships.problemId, added.id), eq(problemListMemberships.listId, list.id)))).toHaveLength(1);

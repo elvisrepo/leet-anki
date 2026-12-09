@@ -12,6 +12,12 @@ A useful short entry can answer three questions:
 
 You can use the same block-based writing tools as other notebook documents, including rich text, code, drawings, and images where available.
 
+## Dictate an entry
+
+In LeetAnki Desktop, open a journal entry and click **Dictate**. Allow microphone access if prompted. When you finish speaking, click **Stop recording**. Edit the transcript in the preview, then select **Insert into entry** to append a text block, or **Discard** to close it. Each recording can run for up to two minutes.
+
+Dictation uses your selected Handy model on this device. It requires an installed model and a Handy version with the `--transcribe-file` command. Handy may include transcript text in its local diagnostic log, depending on its log settings. You can also use Handy’s own shortcut and paste directly into a journal text block.
+
 ## Find and organize entries
 
 Use the journal's timeline/navigation to revisit earlier entries. Tags and pins help separate ongoing themes from one-off daily notes.

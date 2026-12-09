@@ -41,6 +41,20 @@
       "lists": ["neetcode-150"],
       "description": "<p>Build a last-in-first-out stack with two queues. Implement <code>MyStack</code> with <code>push(x)</code> to add a value, <code>pop()</code> to remove and return the newest value, <code>top()</code> to read that value, and <code>empty()</code> to report whether any values remain.</p><p>Use queue operations only: enqueue at the back, inspect or dequeue at the front, check the size, and check for emptiness. A list or deque is allowed if you restrict it to those operations.</p><p><strong>Example:</strong></p><pre>Operations: [\"MyStack\", \"push\", \"push\", \"top\", \"pop\", \"empty\"]\nArguments: [[], [1], [2], [], [], []]\nResults: [null, null, null, 2, 2, false]</pre><p><strong>Constraints:</strong></p><ul><li><code>1 &lt;= x &lt;= 9</code></li><li>There are at most 100 method calls in total.</li><li>The stack is nonempty whenever <code>pop()</code> or <code>top()</code> is called.</li></ul><p><strong>Follow-up:</strong> Solve it with a single queue.</p>",
       "python3": "class MyStack:\n    def __init__(self):\n        pass\n\n    def push(self, x: int) -> None:\n        pass\n\n    def pop(self) -> int:\n        pass\n\n    def top(self) -> int:\n        pass\n\n    def empty(self) -> bool:\n        pass\n"
+    },
+    {
+      "slug": "flood-fill",
+      "title": "Flood Fill",
+      "difficulty": "easy",
+      "topic": "graphs",
+      "order": 14,
+      "leetcodeUrl": "https://leetcode.com/problems/flood-fill/",
+      "neetcodeUrl": "",
+      "isPremium": false,
+      "patternTags": ["graph", "dfs", "bfs", "matrix"],
+      "lists": ["neetcode-150"],
+      "description": "<p>Given an integer grid <code>image</code>, start at row <code>sr</code> and column <code>sc</code>. Set the starting pixel and every reachable pixel of its original color to <code>color</code>. A path may move up, down, left, or right through pixels of that original color. Return the resulting grid.</p><p><strong>Example 1:</strong></p><pre>Input: image = [[1,1,1],[1,1,0],[1,0,1]], sr = 1, sc = 1, color = 2\nOutput: [[2,2,2],[2,2,0],[2,0,1]]</pre><p>The bottom-right pixel is isolated from the starting region.</p><p><strong>Example 2:</strong></p><pre>Input: image = [[0,0,0],[0,0,0]], sr = 0, sc = 0, color = 0\nOutput: [[0,0,0],[0,0,0]]</pre><p><strong>Constraints:</strong></p><ul><li><code>image</code> has <code>m</code> rows of length <code>n</code>.</li><li><code>1 &lt;= m, n &lt;= 50</code></li><li><code>0 &lt;= image[i][j], color &lt; 2^16</code></li><li><code>0 &lt;= sr &lt; m</code> and <code>0 &lt;= sc &lt; n</code></li></ul>",
+      "python3": "class Solution:\n    def floodFill(self, image: List[List[int]], sr: int, sc: int, color: int) -> List[List[int]]:\n        pass\n"
     }
   ]
 }

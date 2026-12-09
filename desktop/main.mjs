@@ -22,6 +22,7 @@ import { TerminalManager, terminalId } from './terminals.mjs';
 import { projectFiles, studyProjectScope } from './project-files.mjs';
 import { selectedStudyContent } from './study-selection.mjs';
 import { nextZoom, ZOOM_FACTORS } from './site-zoom.mjs';
+import { transcribeJournalAudio } from './journal-dictation.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const packagedWindows = app.isPackaged && process.platform === 'win32';
@@ -124,6 +125,27 @@ function trustedApp(event) {
   const contents = appView?.webContents;
   return contents && !contents.isDestroyed() && event.sender === contents && event.senderFrame === contents.mainFrame && isApp(event.senderFrame.url);
 }
+let journalDictation;
+ipcMain.handle('workspace:journal-dictation', async (event, id, wav) => {
+  if (!trustedApp(event) || !/^\/journal\/\d+\/?$/.test(new URL(event.senderFrame.url).pathname)) {
+    return { ok: false, error: 'Open a journal entry to use dictation.' };
+  }
+  if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/.test(id)) return { ok: false, error: 'Invalid recording.' };
+  if (journalDictation) return { ok: false, error: 'A recording is already being processed. Try again in a moment.' };
+  const controller = new AbortController();
+  journalDictation = { id, controller };
+  try {
+    return { ok: true, text: await transcribeJournalAudio(wav, controller.signal) };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  } finally {
+    journalDictation = undefined;
+  }
+});
+ipcMain.on('workspace:journal-dictation-cancel', (event, id) => {
+  if (journalDictation && journalDictation.id === id && trustedApp(event)) journalDictation.controller.abort();
+});
+app.on('before-quit', () => journalDictation?.controller.abort());
 ipcMain.handle('workspace:terminal', async (event, request) => {
   if (!trustedApp(event)) throw new Error('Untrusted terminal request.');
   try {

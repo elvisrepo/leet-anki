@@ -2,6 +2,11 @@
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { contextBridge, ipcRenderer } = require('electron');
 
+contextBridge.exposeInMainWorld('journalDictation', {
+  transcribe: (id, wav) => ipcRenderer.invoke('workspace:journal-dictation', id, wav),
+  cancel: id => ipcRenderer.send('workspace:journal-dictation-cancel', id),
+});
+
 // Give focused editors first use of their own find shortcut.
 window.addEventListener('keydown', event => {
   if (event.defaultPrevented || event.repeat || event.isComposing || event.altKey || event.shiftKey

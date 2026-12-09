@@ -9,13 +9,15 @@ import { JournalContext } from './journal-context';
 import { notifyKnowledgeChanged, useKnowledge } from './knowledge-context';
 import { notifyJournalChanged } from './journal-events';
 import { JournalEditor } from './journal-editor';
+import { JournalDictation } from './journal-dictation';
 import { insertNotebookBlock, nextNotebookBlock } from '@/lib/notebook-blocks';
 import { JournalReader } from './journal-reader';
 import { MarkdownExportButton } from './markdown-export';
 import { formatDisplay } from '@/lib/dates';
 import { normalizeTags } from '@/lib/knowledge';
 import { journalEntryPreview } from '@/lib/journal-workspace';
-import { MAX_BLOCKS, type JournalBlock } from '@/lib/journal';
+import { MAX_BLOCKS, newTextBlock, validateBlocks, type JournalBlock } from '@/lib/journal';
+import { plainToMarkdown } from '@/lib/recall-presentation';
 import type { JournalEntry, ProblemCard } from '@/lib/queries';
 import { cn } from '@/lib/cn';
 interface JournalDraftDocument { id: string; entryDate: string; title: string; blocks: JournalBlock[]; tags: string[]; pinned: boolean; version?: string }
@@ -220,6 +222,12 @@ export function JournalEntryView({ entry, cards: initialCards }: { entry: Journa
 
   const tagPrefix = tagText.includes(',') ? tagText.slice(0, tagText.lastIndexOf(',') + 1) + ' ' : '';
   const knownTags = [...new Set(documents.flatMap((doc) => doc.tags))].sort();
+  const insertTranscript = (text: string) => {
+    const next = [...blocksRef.current, newTextBlock(plainToMarkdown(text))];
+    const result = validateBlocks(next);
+    if (!result.ok) return result.error;
+    return changeBlocks(next) ? null : 'This journal entry is unavailable for editing.';
+  };
   return <div className="min-w-0 space-y-4 [overflow-wrap:anywhere]" data-testid="journal-entry-view">
     <header className="flex flex-wrap items-center justify-between gap-2 border-b border-panel-border pb-3"><div className="flex items-center gap-3"><Link href="/journal?browse=1" className="text-xs text-accent lg:hidden">← Entries</Link><span className="text-xs text-muted">{formatDisplay(entryDate)}</span></div><div className="flex flex-wrap items-center gap-2"><span role="status" className="text-[11px] text-muted">{!ready ? 'Checking browser drafts…' : recovery ? 'Unsaved browser draft found' : conflict ? 'Conflicting changes · draft kept' : restored ? 'Draft restored · not saved' : ({ idle: 'Autosaves', dirty: 'Unsaved changes…', saving: 'Saving…', saved: 'Saved ✓', error: 'Save failed' })[status]}</span><MarkdownExportButton kind="journal" id={String(entry.id)} disabled={organizing || conflict} beforeExport={flush} /><button type="button" disabled={organizing} aria-pressed={pinned} onClick={() => organize({ pinned: !pinned })} className={cn('rounded-lg border border-panel-border px-2 py-1.5 text-xs disabled:opacity-50', pinned ? 'text-accent' : 'text-muted')}>{pinned ? 'Unpin entry' : 'Pin entry'}</button><button type="button" aria-expanded={contextOpen} onClick={() => setContextOpen(!contextOpen)} className="rounded-lg border border-panel-border px-2 py-1.5 text-xs text-muted">{contextOpen ? 'Hide context' : 'Context'}</button><button type="button" onClick={() => { setFocusBlockId(null); setMode(mode === 'read' ? 'edit' : 'read'); }} className="rounded-lg bg-accent/15 px-3 py-1.5 text-xs text-accent">{mode === 'read' ? 'Edit' : 'Done'}</button><button type="button" onClick={onDelete} disabled={!ready || deleting || resolving} className="rounded-lg border border-rose-400/25 px-2 py-1.5 text-xs text-rose-300 disabled:opacity-50">{deleting ? 'Moving…' : 'Move to Trash'}</button></div></header>
     <div className="flex flex-wrap items-center gap-2"><label htmlFor={`journal-tags-${entry.id}`} className="text-xs text-muted">Tags</label><input id={`journal-tags-${entry.id}`} aria-label="Journal tags" value={tagText} disabled={organizing} onChange={(event) => changeTags(event.target.value)} onBlur={saveTags} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); saveTags(); } }} list={`journal-tag-suggestions-${entry.id}`} placeholder="hash-map, reflection…" className="min-w-0 flex-1 rounded-lg border border-panel-border bg-transparent px-2.5 py-1.5 text-xs outline-none focus:border-accent" /><datalist id={`journal-tag-suggestions-${entry.id}`}>{knownTags.map((tag) => <option key={tag} value={`${tagPrefix}${tag}`} />)}</datalist><span className="text-[10px] text-muted">Separate with commas</span></div>
@@ -228,6 +236,12 @@ export function JournalEntryView({ entry, cards: initialCards }: { entry: Journa
     {localError && <p role="alert" className="rounded-lg border border-amber-400/30 bg-amber-400/5 p-3 text-xs text-amber-200">{localError}</p>}
     {recovery && <section aria-label="Recover unsaved journal entry" className="space-y-3 rounded-xl border border-accent/40 bg-accent/10 p-4"><h2 className="text-sm font-semibold text-white">Unsaved draft found</h2><p className="text-xs text-slate-300">Restore the browser draft to review it, or continue with the saved entry.</p><div className="flex flex-wrap gap-2"><button type="button" onClick={restoreDraft} className="rounded-lg bg-accent px-3 py-2 text-xs font-medium text-white">Restore draft</button><button type="button" onClick={() => void discardDraft()} className="rounded-lg border border-panel-border px-3 py-2 text-xs text-slate-200">Use saved entry</button></div></section>}
     {restored && <button type="button" onClick={() => void flush()} className="rounded-lg bg-accent px-3 py-2 text-xs font-medium text-white">Save recovered draft</button>}
-    <div inert={!ready || Boolean(recovery) || deleting || resolving} className={cn('grid min-w-0 gap-4', contextOpen && '2xl:grid-cols-[minmax(0,1fr)_280px]')}><div className="min-w-0">{mode === 'read' ? <div className="space-y-4"><h1 className="break-words text-2xl font-semibold tracking-tight text-white">{title || 'Untitled entry'}</h1><JournalReader zoomScope={`journal:${entry.id}`} key={editorEpoch} blocks={blocks} cards={cards} onMoveBlock={actions.moveBlock} onRemoveBlock={actions.removeBlock} onEditBlock={editBlock} onDuplicateBlock={actions.duplicateBlock} onMoveBlockTo={actions.moveBlockTo} onInsertBlock={insertBlock} onAdvanceBlock={(id) => void advanceBlock(id)} /></div> : <JournalEditor zoomScope={`journal:${entry.id}`} key={editorEpoch} entryDate={entryDate} title={title} blocks={blocks} cards={cards} actions={actions} focusBlockId={focusBlockId} onCommit={flush} />}</div><JournalContext id={entry.id} title={title} blocks={blocks} open={contextOpen} onClose={() => setContextOpen(false)} /></div>
+    <div inert={!ready || Boolean(recovery) || deleting || resolving} className={cn('grid min-w-0 gap-4', contextOpen && '2xl:grid-cols-[minmax(0,1fr)_280px]')}>
+      <div className="min-w-0 space-y-4">
+        <JournalDictation onInsert={insertTranscript} />
+        {mode === 'read' ? <div className="space-y-4"><h1 className="break-words text-2xl font-semibold tracking-tight text-white">{title || 'Untitled entry'}</h1><JournalReader zoomScope={`journal:${entry.id}`} key={editorEpoch} blocks={blocks} cards={cards} onMoveBlock={actions.moveBlock} onRemoveBlock={actions.removeBlock} onEditBlock={editBlock} onDuplicateBlock={actions.duplicateBlock} onMoveBlockTo={actions.moveBlockTo} onInsertBlock={insertBlock} onAdvanceBlock={(id) => void advanceBlock(id)} /></div> : <JournalEditor zoomScope={`journal:${entry.id}`} key={editorEpoch} entryDate={entryDate} title={title} blocks={blocks} cards={cards} actions={actions} focusBlockId={focusBlockId} onCommit={flush} />}
+      </div>
+      <JournalContext id={entry.id} title={title} blocks={blocks} open={contextOpen} onClose={() => setContextOpen(false)} />
+    </div>
   </div>;
 }
