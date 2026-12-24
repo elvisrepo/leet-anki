@@ -10,7 +10,7 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('Behavioral preparation in a
     const previous = process.env.ATTEMPT_RECORDING_DIR; process.env.ATTEMPT_RECORDING_DIR = directory;
     const { db, closeDb } = await import('../lib/db/client');
     const { eq, sql } = await import('drizzle-orm');
-    const { knowledgeNotes, knowledgeFolders, journalAssets, behavioralAttempts } = await import('../lib/db/schema');
+    const { knowledgeNotes, journalAssets, behavioralAttempts } = await import('../lib/db/schema');
     const { createBehavioralStory, addBehavioralQuestion, setStoryQuestionLink, prepareBehavioralStory, saveBehavioralReview } = await import('../app/behavioral/actions');
     const { getBehavioralStory, getBehavioralAttempt, listBehavioralStories } = await import('../lib/behavioral/queries');
     const { saveNote, deleteNote, permanentlyDeleteNote } = await import('../app/notes/actions');
@@ -69,6 +69,6 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('Behavioral preparation in a
       expect((await db.select().from(behavioralAttempts))).toHaveLength(1);
       expect((await POST(new Request('http://localhost/upload', { method: 'POST', headers: { origin: 'http://localhost', 'content-length': '99000000' }, body: 'x' }))).status).toBe(413);
       await db.execute(sql`select 1`); expect(await db.select().from(knowledgeNotes)).toBeDefined();
-    } finally { process.env.ATTEMPT_RECORDING_DIR = previous; await db.delete(knowledgeFolders); await closeDb(); await rm(directory, { recursive: true, force: true }); }
+    } finally { process.env.ATTEMPT_RECORDING_DIR = previous; await closeDb(); await rm(directory, { recursive: true, force: true }); }
   });
 });
