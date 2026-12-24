@@ -8,6 +8,8 @@ The browser provides tabs, address/search entry, back and forward, reload, bookm
 
 Closing the Browser pane hides it without closing its website tabs. Closing a website tab removes that tab. Reopening or moving the pane keeps loaded pages and their sign-ins intact.
 
+A browser opened inside Practice, Notes, or Study stays with those workspaces, so it does not appear on Docs, Journal, Analytics, or Settings. If you open it on one of those pages, it stays open as you move between them.
+
 The browser currently allows up to 32 website tabs. If a new page cannot open at the limit, close an unused website tab and try again.
 
 ## Save a selected explanation

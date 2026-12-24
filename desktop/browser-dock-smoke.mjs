@@ -166,8 +166,23 @@ export async function browserDockSmoke({ win, appView, origin, tabs, active, doc
   await writeFile('/tmp/leetanki-browser-docking.png', (await appView.webContents.capturePage()).toPNG());
   await writeFile('/tmp/leetanki-browser-docking-controls.png', (await controls().webContents.capturePage()).toPNG());
   await writeFile('/tmp/leetanki-browser-docking-page.png', (await browser.webContents.capturePage()).toPNG());
-  await appView.webContents.loadURL(`${origin}/study`);
-  await until(() => !dock() && browser.getVisible() && !controls().getVisible() && appView.getBounds().width < win.getContentSize()[0], 'other pages retain the existing desktop browser split');
+  const full = () => !dock() && !browser.getVisible() && !controls().getVisible() && appView.getBounds().width === win.getContentSize()[0];
+  const visit = async path => { await js(`document.querySelector('a[href="${path}"]').click()`); await until(() => js(`location.pathname === ${JSON.stringify(path)}`), `open ${path}`); await pause(400); };
+  // A Browser pane inside a workspace stays there, for client-side and full page changes.
+  for (const page of ['/docs', '/journal', '/analytics', '/settings']) {
+    await appView.webContents.loadURL(`${origin}/notes`); await until(aligned, `browser returns in Notes before ${page}`);
+    await visit(page); assert(full(), `${page} must not open the browser after Notes`);
+  }
+  await appView.webContents.loadURL(`${origin}/notes`); await until(aligned, 'browser returns in Notes');
+  await appView.webContents.loadURL(`${origin}/study`); await pause(400);
+  assert(full(), 'a full page load must not open the browser after Notes');
+  // Opened on an ordinary page, it follows between ordinary pages and survives a workspace visit.
+  await win.webContents.executeJavaScript("window.desktop.command({type:'toggle'})");
+  const split = () => !dock() && browser.getVisible() && !controls().getVisible() && appView.getBounds().width < win.getContentSize()[0];
+  await until(split, 'browser opens beside an ordinary page');
+  await visit('/journal'); assert(split(), 'browser opened by hand stays open on the next page');
+  await visit('/notes'); await until(aligned, 'browser comes along into Notes');
+  await visit('/journal'); await until(split, 'browser opened by hand is still open after Notes');
   assert(await browser.webContents.executeJavaScript("window.__browserContinuity === 'preserved'"), 'leaving a dock workspace must preserve websites');
   if (fixture.google?.length) {
     const { googleEditorSmoke } = await import('./google-editor-smoke.mjs');

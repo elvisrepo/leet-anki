@@ -17,6 +17,7 @@ import { browserFind } from './find-in-page.mjs';
 import { closedTabs } from './closed-tabs.mjs';
 import { randomUUID } from 'node:crypto';
 import { browserDockLayout } from './browser-dock.mjs';
+import { browserVisibility } from './browser-visibility.mjs';
 import { googleEditorReference, findGoogleEditorTab } from './google-editor.mjs';
 import { TerminalManager, terminalId } from './terminals.mjs';
 import { projectFiles, studyProjectScope } from './project-files.mjs';
@@ -50,8 +51,7 @@ if (!app.requestSingleInstanceLock()) app.exit(0);
 app.on('second-instance', () => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
 const securePreferences = { nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true, allowRunningInsecureContent: false };
 let win, appView, appFind, browserSession, appSession, picker = null;
-let visible = true, ratio = 0.42, active = null, sequence = 0, dragging = false, closing = false;
-let browserVisibleOutsideCards = null;
+let pane = browserVisibility(true), ratio = 0.42, active = null, sequence = 0, dragging = false, closing = false;
 let notice = '', configTimer, dragTimer, resizeTimer;
 let appPath = '/', maximized = false, restoring = true;
 let appZoom = 1;
@@ -228,19 +228,19 @@ ipcMain.handle('workspace:browser', (event, request) => {
   if (!trustedApp(event)) throw new Error('Untrusted browser pane request.');
   if (!request || typeof request.token !== 'string' || request.token.length > 160) throw new Error('Invalid browser pane request.');
   if (request.action === 'claim') {
-    const wasVisible = visible;
+    const carried = pane.dock(request.token);
     browserDock = { token: request.token, bounds: null }; ensureBrowserControls(); layout();
-    return { visible: wasVisible };
+    return { visible: carried };
   }
-  if (browserDock?.token !== request.token) return { visible };
-  if (request.action === 'release') { browserDock = null; layout(); }
+  if (browserDock?.token !== request.token) return { visible: pane.visible };
+  if (request.action === 'release') { leaveDock(); layout(); remember(); }
   else if (request.action === 'update' && typeof request.opened === 'boolean') {
-    const opening = request.opened && !visible;
-    browserDock.bounds = request.bounds; visible = request.opened;
+    const opening = request.opened && !pane.visible;
+    browserDock.bounds = request.bounds; pane.docked(request.opened);
     if (opening && !tabs.size) newTab();
     layout(); remember();
   } else throw new Error('Invalid browser pane action.');
-  return { visible };
+  return { visible: pane.visible };
 });
 ipcMain.handle('workspace:open-google-editor', (event, value) => {
   if (!trustedApp(event)) throw new Error('Untrusted Google editor request.');
@@ -248,7 +248,7 @@ ipcMain.handle('workspace:open-google-editor', (event, value) => {
   if (!reference) return { ok: false, error: 'Use the original Google Docs or Sheets edit/share link.' };
   const existing = findGoogleEditorTab(tabs.values(), reference);
   if (existing) {
-    active = existing.id; visible = true;
+    active = existing.id; pane.set(true);
     // Preserve loaded editors; a preview tab must navigate to the editing interface.
     if (!/\/edit\/?$/.test(new URL(existing.url).pathname)) void existing.view.webContents.loadURL(reference.url).catch(() => {});
     if (browserDock) browserAction('open');
@@ -276,13 +276,13 @@ ipcMain.handle('workspace:presentation', (event, action, value) => {
 function snapshot() {
   const [width, height] = win.getContentSize();
   return {
-    workspaceOnly, docked: !!browserDock, visible, ratio, active, dragging, maxTabs: MAX_TABS, notice, captureShortcut: Boolean(captures?.registered), bookmarks: browserControls?.state().bookmarks || [],
+    workspaceOnly, docked: !!browserDock, visible: pane.visible, ratio, active, dragging, maxTabs: MAX_TABS, notice, captureShortcut: Boolean(captures?.registered), bookmarks: browserControls?.state().bookmarks || [],
     updateAvailable: packagedWindows && ['available', 'downloading', 'ready'].includes(updater?.state().status),
     find: tabs.get(active)?.find?.state() || { open: false, text: '', matches: 0, active: 0, searching: false },
     appFind: appFind.state(),
     zoom: browserControls?.zoom.factor(tabs.get(active)?.url) ?? 1, appZoom,
     closedTabCount: recentlyClosed.count,
-    layout: workspaceLayout(width, height, visible && !browserDock, ratio, tabs.get(active)?.find?.state().open === true, workspaceOnly, appFind.state().open),
+    layout: workspaceLayout(width, height, pane.visible && !browserDock, ratio, tabs.get(active)?.find?.state().open === true, workspaceOnly, appFind.state().open),
     tabs: orderedBrowserTabs(tabs.values()).map((tab) => ({ id: tab.id, title: tab.title, url: tab.url, pinned: tab.pinned, error: tab.error, failures: tab.failures.length,
       back: tab.view.webContents.navigationHistory.canGoBack(), forward: tab.view.webContents.navigationHistory.canGoForward() })),
   };
@@ -295,9 +295,9 @@ function layout() {
   const state = snapshot();
   appView.setBounds(state.layout.app); appView.setVisible(true);
   const dock = browserDock && browserDockLayout(browserDock.bounds, state.layout.app, appView.webContents.getZoomFactor(), state.find.open);
-  dockControls?.setVisible(!!dock && visible);
+  dockControls?.setVisible(!!dock && pane.visible);
   if (dock) dockControls.setBounds(dock.controls);
-  for (const tab of tabs.values()) { tab.view.setBounds(dock ? dock.browser : state.layout.browser); tab.view.setVisible(visible && (!browserDock || !!dock && dock.browser.height > 0) && tab.id === active && !tab.error); }
+  for (const tab of tabs.values()) { tab.view.setBounds(dock ? dock.browser : state.layout.browser); tab.view.setVisible(pane.visible && (!browserDock || !!dock && dock.browser.height > 0) && tab.id === active && !tab.error); }
   publish();
 }
 function queueLayout() {
@@ -311,7 +311,7 @@ function armDragTimeout() {
   clearTimeout(dragTimer); dragTimer = setTimeout(finishDrag, 5000);
 }
 function beginDrag() {
-  if (!visible) return;
+  if (!pane.visible) return;
   dragging = true;
   layout(); armDragTimeout();
 }
@@ -320,25 +320,16 @@ function remember() {
   clearTimeout(configTimer);
   configTimer = setTimeout(() => { void savePreferences(); }, 250);
 }
-function syncCardsBrowser(pathname) {
-  const cards = pathname === '/cards' || pathname === '/cards/';
-  if (cards && browserVisibleOutsideCards === null) {
-    browserVisibleOutsideCards = visible;
-    browserDock = null;
-    visible = false;
-    return true;
-  }
-  if (!cards && browserVisibleOutsideCards !== null) {
-    visible = browserVisibleOutsideCards;
-    browserVisibleOutsideCards = null;
-    return true;
-  }
-  return false;
+function leaveDock() { browserDock = null; pane.undock(); }
+function syncBrowserPage(pathname) {
+  const changed = pane.page(pathname);
+  if (changed && (pathname === '/cards' || pathname === '/cards/')) browserDock = null;
+  return changed;
 }
 async function savePreferences() {
   if (!win || win.isDestroyed()) return;
   const ordered = orderedBrowserTabs(tabs.values());
-  try { await preferences.save({ visible: browserVisibleOutsideCards ?? visible, ratio, appPath, appZoom, maximized, bounds: win.getNormalBounds(),
+  try { await preferences.save({ visible: pane.remembered, ratio, appPath, appZoom, maximized, bounds: win.getNormalBounds(),
     tabs: ordered.map((tab) => tab.url), pinnedTabs: ordered.map((tab) => tab.pinned), activeTab: ordered.findIndex((tab) => tab.id === active) }); }
   catch { notice = 'Workspace could not be saved. Check available disk space and folder permissions.'; publish(); }
 }
@@ -383,7 +374,7 @@ function newTab(url = DEFAULT_BROWSER_URL, pinned = false) {
   const view = new WebContentsView({ webPreferences: { ...securePreferences, session: browserSession, zoomMode: 'isolated' } });
   const tab = { id: ++sequence, view, title: 'Loading…', url: safe, error: '', failures: [], pinned: pinned === true };
   tabs.set(tab.id, tab); active = tab.id; notice = '';
-  if (!restoring) visible = true;
+  if (!restoring) pane.set(true);
   tab.find = browserFind(view.webContents, layout);
   view.webContents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown') return;
@@ -412,7 +403,7 @@ function newTab(url = DEFAULT_BROWSER_URL, pinned = false) {
 }
 function openFind(tab = tabs.get(active)) {
   if (!tab) return;
-  visible = true; if (browserDock) browserAction('open'); tab.find.open(); layout(); (browserDock ? dockControls : win)?.webContents.focus(); publish({ focusFind: true });
+  pane.set(true); if (browserDock) browserAction('open'); tab.find.open(); layout(); (browserDock ? dockControls : win)?.webContents.focus(); publish({ focusFind: true });
 }
 function openAppFind() {
   appFind.open();
@@ -489,10 +480,7 @@ function closeTab(id) {
   tabs.delete(id); win.contentView.removeChildView(tab.view); tab.view.webContents.close();
   const remaining = orderedBrowserTabs(tabs.values());
   if (active === id) active = remaining[Math.min(index, remaining.length - 1)]?.id ?? null;
-  if (!tabs.size && !browserDock) {
-    visible = false;
-    if (browserVisibleOutsideCards !== null) browserVisibleOutsideCards = false;
-  }
+  if (!tabs.size) pane.empty();
   layout(); remember();
 }
 function reopenTab() {
@@ -655,11 +643,11 @@ ipcMain.handle('desktop:command', (event, command) => {
     case 'bookmark-context': browserControls?.context(command.id); break;
     case 'capture': captures?.open(); break;
     case 'updates': openUpdates(); break;
-    case 'toggle': if (browserDock) { browserAction('toggle'); break; } visible = !visible; if (visible && !tabs.size) newTab(); layout(); remember(); break;
+    case 'toggle': if (browserDock) { browserAction('toggle'); break; } pane.set(!pane.visible); if (pane.visible && !tabs.size) newTab(); layout(); remember(); break;
     case 'chatgpt': {
       if (browserDock) browserAction('open');
       const existing = [...tabs.values()].find((item) => { try { return new URL(item.url).hostname === 'chatgpt.com'; } catch { return false; } });
-      if (existing) { active = existing.id; visible = true; layout(); remember(); } else newTab('https://chatgpt.com/'); break;
+      if (existing) { active = existing.id; pane.set(true); layout(); remember(); } else newTab('https://chatgpt.com/'); break;
     }
     case 'new': newTab(); break;
     case 'activate': if (tabs.has(command.id)) { active = command.id; layout(); remember(); } break;
@@ -693,10 +681,10 @@ async function createWindow() {
     if (appView && !appView.webContents.isDestroyed()) appView.webContents.send('workspace:terminal-event', event);
   } }).initialize();
   const saved = await preferences.read();
-  visible = saved.visible; ratio = saved.ratio; appPath = saved.appPath; maximized = saved.maximized;
+  pane = browserVisibility(saved.visible); ratio = saved.ratio; appPath = saved.appPath; maximized = saved.maximized;
   appZoom = saved.appZoom;
-  if (smoke && !workspacePhase) visible = true;
-  else syncCardsBrowser(new URL(appPath, appOrigin).pathname);
+  if (smoke && !workspacePhase) pane.set(true);
+  else syncBrowserPage(new URL(appPath, appOrigin).pathname);
   appSession = session.fromPartition('persist:leetanki-app'); browserSession = session.fromPartition('persist:leetanki-browser');
   configureSession(appSession); configureSession(browserSession);
   if (passcode) await appSession.cookies.set({ url: appOrigin, name: 'leet_anki_pass', value: passcode, httpOnly: true, sameSite: 'strict' });
@@ -728,7 +716,7 @@ async function createWindow() {
     if (appFind.state().open) appFind.close();
     const current = appLocation(appView.webContents.getURL(), appOrigin);
     const pathname = current ? new URL(current, appOrigin).pathname : '';
-    const browserChanged = syncCardsBrowser(pathname);
+    const browserChanged = syncBrowserPage(pathname);
     if (!workspacePresentationPath(pathname)) { workspaceOnly = false; layout(); publishPresentation(); }
     else if (browserChanged) layout();
     if (current) { appPath = current; remember(); }
@@ -737,8 +725,8 @@ async function createWindow() {
   appView.webContents.on('did-navigate-in-page', (_event, _url, mainFrame) => { if (mainFrame) rememberAppPage(); });
   win.on('enter-full-screen', () => { layout(); publishPresentation(); });
   win.on('leave-full-screen', () => { layout(); publishPresentation(); });
-  appView.webContents.on('render-process-gone', () => { workspaceOnly = false; browserDock = null; terminals?.detachAll(); layout(); });
-  appView.webContents.on('did-start-navigation', (_event, _url, inPlace, mainFrame) => { if (mainFrame && !inPlace) { browserDock = null; terminals?.detachAll(); layout(); } });
+  appView.webContents.on('render-process-gone', () => { workspaceOnly = false; leaveDock(); terminals?.detachAll(); layout(); });
+  appView.webContents.on('did-start-navigation', (_event, _url, inPlace, mainFrame) => { if (mainFrame && !inPlace) { leaveDock(); terminals?.detachAll(); layout(); } });
   win.on('resize', () => { layout(); remember(); });
   win.on('move', remember);
   win.on('maximize', () => { maximized = true; remember(); });
@@ -775,12 +763,12 @@ async function createWindow() {
   });
   browserControls = await browserTools({ file: path.join(app.getPath('userData'), 'browser-tools.json'), session: browserSession, parent: win, changed: publish, views: () => [...tabs.values()].map(tab => tab.view.webContents), smoke, navigate: (url, fresh = false) => {
     const tab = tabs.get(active);
-    visible = true; if (browserDock) browserAction('open');
+    pane.set(true); if (browserDock) browserAction('open');
     if (fresh || !tab) newTab(url); else { tab.url = url; void tab.view.webContents.loadURL(url).catch(() => {}); layout(); remember(); }
   } });
   win.webContents.on('before-input-event', (event, input) => {
     if (projectShortcut(event, input)) return;
-    const tab = visible && tabs.get(active);
+    const tab = pane.visible && tabs.get(active);
     zoomKey(event, input, tab ? action => changeZoom(tab, action) : stepAppZoom);
   });
   captures = quickCapture({ origin: appOrigin, session: appSession, register: !smoke, openSaved: url => {
@@ -798,8 +786,8 @@ async function createWindow() {
       { label: 'Pin/unpin current browser tab', click: () => { const tab = tabs.get(active); if (tab) pinTab(tab.id, !tab.pinned); } },
       { label: 'Reopen closed browser tab', accelerator: 'CommandOrControl+Shift+T', click: () => reopenTab() },
       { label: 'Desktop updates & recovery', click: openUpdates },
-      { label: 'Toggle browser pane', accelerator: 'CommandOrControl+Shift+B', click: () => { if (browserDock) { browserAction('toggle'); return; } visible = !visible; if (visible && !tabs.size) newTab(); layout(); remember(); } },
-      { label: 'Website address', accelerator: 'CommandOrControl+L', click: () => { visible = true; if (browserDock) browserAction('open'); if (!tabs.size) newTab(); layout(); remember(); publish({ focusAddress: true }); (browserDock ? dockControls : win)?.webContents.focus(); } },
+      { label: 'Toggle browser pane', accelerator: 'CommandOrControl+Shift+B', click: () => { if (browserDock) { browserAction('toggle'); return; } pane.set(!pane.visible); if (pane.visible && !tabs.size) newTab(); layout(); remember(); } },
+      { label: 'Website address', accelerator: 'CommandOrControl+L', click: () => { pane.set(true); if (browserDock) browserAction('open'); if (!tabs.size) newTab(); layout(); remember(); publish({ focusAddress: true }); (browserDock ? dockControls : win)?.webContents.focus(); } },
       { label: 'Reload workspace', accelerator: 'CommandOrControl+Shift+R', click: () => appView.webContents.reload() },
       { type: 'separator' }, { role: 'quit' },
     ] }, { role: 'editMenu' }, { role: 'viewMenu' },
@@ -845,15 +833,15 @@ async function workspaceSmokeTest(saved) {
     await Promise.all([a.loaded, b.loaded]);
     await appView.webContents.executeJavaScript(`document.querySelector('a[href="/cards"]').click()`);
     await waitFor(() => appPath === '/cards');
-    assert(!visible && !b.view.getVisible() && tabs.get(b.id) === b, 'Entering Cards should hide the browser and keep its tabs open.');
+    assert(!pane.visible && !b.view.getVisible() && tabs.get(b.id) === b, 'Entering Cards should hide the browser and keep its tabs open.');
     await win.webContents.executeJavaScript(`window.desktop.command({ type: 'toggle' })`);
     await appView.webContents.executeJavaScript(`history.replaceState(history.state, '', '/cards?view=study')`);
     await waitFor(() => appPath === '/cards?view=study');
-    assert(visible && b.view.getVisible(), 'Manually opening the browser should work throughout a Cards visit.');
+    assert(pane.visible && b.view.getVisible(), 'Manually opening the browser should work throughout a Cards visit.');
     await win.webContents.executeJavaScript(`window.desktop.command({ type: 'toggle' })`);
     await appView.webContents.executeJavaScript(`document.querySelector('a[href="/study"]').click()`);
     await waitFor(() => appPath === expectedPath);
-    assert(visible && b.view.getVisible(), 'Leaving Cards should restore the previous browser visibility.');
+    assert(pane.visible && b.view.getVisible(), 'Leaving Cards should restore the previous browser visibility.');
     await appView.webContents.loadURL(`${appOrigin}/docs`);
     const zoomKeyOnApp = async (keyCode, factor) => {
       appView.webContents.focus();
@@ -893,7 +881,7 @@ async function workspaceSmokeTest(saved) {
   } else {
     win.show(); await waitFor(() => win.isMaximized());
     assert(saved.appPath === expectedPath && appView.webContents.getURL() === `${appOrigin}${expectedPath}`, `Last app page and SPA location must restore (saved=${saved.appPath}, loaded=${appView.webContents.getURL()}).`);
-    assert(!visible && ratio === 0.57, 'Hidden pane and width must restore.');
+    assert(!pane.visible && ratio === 0.57, 'Hidden pane and width must restore.');
     assert(saved.maximized && maximized && win.isMaximized(), 'Maximized window must restore.');
     assert(saved.bounds.width === 1180 && saved.bounds.height === 780, 'Normal window size must survive maximizing.');
     assert(JSON.stringify(orderedBrowserTabs(tabs.values()).map((tab) => tab.url)) === JSON.stringify([second, first]), 'Pinned-first browser tab order and closed tabs must restore.');
@@ -903,7 +891,7 @@ async function workspaceSmokeTest(saved) {
     await Promise.all([...tabs.values()].map((tab) => tab.loaded));
     assert(Math.abs(browserControls.zoom.factor(first) - 1.25) < 0.001 && [...tabs.values()].every(tab => Math.abs(tab.view.webContents.getZoomFactor() - 1.25) < 0.001), 'Saved site zoom must restore in every matching tab after restart.');
     assert(saved.appZoom === 1.1 && Math.abs(appView.webContents.getZoomFactor() - 1.1) < 0.001, 'App zoom must restore independently of browser zoom.');
-    assert(!visible && ratio === 0.57, 'Background tab loads must retain pane state.');
+    assert(!pane.visible && ratio === 0.57, 'Background tab loads must retain pane state.');
     win.unmaximize();
     await waitFor(() => !win.isMaximized() && win.getBounds().width === 1180 && win.getBounds().height === 780);
     await win.webContents.executeJavaScript(`window.desktop.command({ type: 'toggle' })`);
@@ -1075,8 +1063,8 @@ async function smokeTest() {
   const invalid = await win.webContents.executeJavaScript(`window.desktop.command({ type: 'navigate', url: 'javascript:alert(1)' })`);
   assert(!!invalid.error, 'IPC navigation must reject executable URLs.');
   const before = appView.webContents.id;
-  visible = false; layout(); const fullWidth = appView.getBounds().width;
-  visible = true; ratio = 0.5; layout();
+  pane.set(false); layout(); const fullWidth = appView.getBounds().width;
+  pane.set(true); ratio = 0.5; layout();
   assert(appView.webContents.id === before && fullWidth > appView.getBounds().width, 'Layout must resize without remounting the app.');
   const dragAppId = appView.webContents.id, dragBrowserId = tab.view.webContents.id;
   // Exercise the real renderer handlers; pressed metadata is intentionally absent.
@@ -1100,7 +1088,7 @@ async function smokeTest() {
   assert(appView.webContents.id === dragAppId && tab.view.webContents.id === dragBrowserId, 'Dragging must retain both page instances.');
   const blocked = await tab.view.webContents.executeJavaScript(`fetch('file:///etc/passwd').then(()=>false,()=>true)`);
   assert(blocked, 'Remote content must not read local files.');
-  visible = false; layout();
+  pane.set(false); layout();
   const routes = [];
   for (const route of ['/notes', '/study', '/cards', '/problems/contains-duplicate/solve']) {
     await appView.webContents.loadURL(`${appOrigin}${route}`);
