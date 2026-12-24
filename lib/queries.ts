@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { planningBoards } from './db/schema';
 import { emptyPlanningBoard } from './planning/model';
 import { focusWorkdays, focusPreferences } from './db/schema';
@@ -891,12 +892,20 @@ export async function applyImportPayload(payload: ExportPayload, studyPdfSources
       if (payload.solutionNotes !== undefined) await tx.delete(problemSolutionNotes);
       if (payload.knowledgeNotes !== undefined) await tx.delete(knowledgeNotes);
       // Keep assets belonging to documents omitted by an older backup.
-      // Imported image references are remapped to newly allocated asset IDs.
-      for (const [oldId, asset] of Object.entries(payload.journalAssets ?? {})) {
-        const [row] = await tx
-          .insert(journalAssets)
-          .values({ mimeType: asset.mimeType, bytes: Buffer.from(asset.bytes, 'base64') })
-          .returning({ id: journalAssets.id });
+      // Imported image references are remapped to an identical stored image, or a newly allocated ID.
+      const imported = Object.entries(payload.journalAssets ?? {});
+      const stored = new Map((imported.length ? await tx
+        .select({ id: journalAssets.id, mimeType: journalAssets.mimeType, hash: sql<string>`encode(sha256(${journalAssets.bytes}), 'hex')` })
+        .from(journalAssets) : []).map((row) => [`${row.mimeType}:${row.hash}`, row.id]));
+      for (const [oldId, asset] of imported) {
+        const bytes = Buffer.from(asset.bytes, 'base64');
+        const key = `${asset.mimeType}:${createHash('sha256').update(bytes).digest('hex')}`;
+        const existing = stored.get(key);
+        // Restart the upload grace period so a concurrent cleanup keeps the image until this restore commits.
+        let [row] = existing === undefined ? [] : await tx.update(journalAssets).set({ createdAt: sql`now()` })
+          .where(eq(journalAssets.id, existing)).returning({ id: journalAssets.id });
+        row ??= (await tx.insert(journalAssets).values({ mimeType: asset.mimeType, bytes }).returning({ id: journalAssets.id }))[0];
+        stored.set(key, row.id);
         assetIdMap.set(Number(oldId), row.id);
       }
       for (const entry of payload.journalEntries ?? []) {

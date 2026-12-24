@@ -40,7 +40,9 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('Rich recall persistence', (
       const [asset] = await db.insert(journalAssets).values({ mimeType: 'image/png', bytes: Buffer.from('png-test') }).returning(); assetId = asset.id;
       const image = { ...reverse, id: crypto.randomUUID(), question: 'Diagram?', answer: `![image](/api/assets/${asset.id})`, mode: 'basic' as const };
       expect(await createRecallCard(image)).toMatchObject({ ok: true });
-      const backup = JSON.parse(JSON.stringify(await getExportPayload())); await applyImportPayload(backup);
+      const backup = JSON.parse(JSON.stringify(await getExportPayload()));
+      // Without the stored image, the restore must add it and rewrite references to its new ID.
+      await db.delete(journalAssets).where(eq(journalAssets.id, asset.id)); await applyImportPayload(backup);
       const restored = (await loadRecallCards({ deck })).find((card) => card.id === image.id)!;
       expect(restored.answer).not.toBe(image.answer);
       const restoredId = Number(restored.answer.match(/\/api\/assets\/(\d+)/)![1]);

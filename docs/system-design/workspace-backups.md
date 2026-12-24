@@ -43,6 +43,10 @@ Restore the workspace ZIP first when moving to another machine. Device recovery 
 
 Archive access uses the existing app passcode protection. The streaming import endpoint retains its own access check and bypasses proxy body buffering. No raw SQL or archive-provided commands are executed.
 
+## Restored images
+
+A restore reuses a stored image with the same type and identical bytes, and adds only images that are missing. Restoring the same backup repeatedly does not grow the database.
+
 ## Recall-image retention
 
 Live preflight found that orphan-image cleanup did not consider images used only by recall cards. Cleanup now preserves attachment URLs referenced in either card side, with a numeric boundary to distinguish IDs. A disposable-database test ages a referenced image and an actual orphan, confirms only the orphan is removed, and verifies the retained image survives archive restore with its remapped ID.

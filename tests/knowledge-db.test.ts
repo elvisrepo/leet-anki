@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('knowledge integration in an isolated database', () => {
   it('shares links across documents, keeps images, and round-trips stable identities and folders', async () => {
     const { db, closeDb } = await import('../lib/db/client');
-    const { knowledgeNotes, knowledgeFolders, journalEntries, topics, problems, problemSolutionNotes } = await import('../lib/db/schema');
+    const { journalAssets, knowledgeNotes, knowledgeFolders, journalEntries, topics, problems, problemSolutionNotes } = await import('../lib/db/schema');
     const { getKnowledgeDocuments, canonicalizeDocumentBlocks, getKnowledgeNote, pinWikiReferences, getPinnedKnowledgeNoteIds, setKnowledgeNotePinned } = await import('../lib/knowledge-queries');
     const { createJournalAsset, getJournalAsset, deleteOrphanJournalAssets, getExportPayload, applyImportPayload, getJournalEntry } = await import('../lib/queries');
     const { validateExport } = await import('../lib/backup');
@@ -47,6 +47,8 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('knowledge integration in an
       expect(backup.knowledgeNotes?.find((note) => note.id === 'source')?.pinned).toBe(true);
       expect(backup.journalEntries?.[0].id).toBe(journal.id);
       expect(backup.knowledgeNotes?.find((note) => note.id === 'source')?.blocks).toEqual([{ id: 'image', type: 'image', assetId }]);
+      // Without the stored image, the restore must add it and rewrite references to its new ID.
+      await db.delete(journalAssets).where(eq(journalAssets.id, assetId));
       const result = await applyImportPayload(backup);
       expect(result.knowledgeNotes).toBe(3);
       expect(await getPinnedKnowledgeNoteIds()).toEqual(['source']);
