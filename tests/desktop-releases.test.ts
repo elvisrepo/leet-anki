@@ -61,7 +61,7 @@ describe('desktop production releases', () => {
   });
   it('identifies the build being served and refuses to guess', async () => {
     let body = JSON.stringify({ build: 'release-100-aaaaaaaa' });
-    const server = createServer((_request, response) => response.end(body));
+    const server = createServer((_request, response) => response.setHeader('connection', 'close').end(body));
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     try {
