@@ -5,10 +5,13 @@ import { applyImportPayload } from '@/lib/queries';
 import { stageBackupArchive } from '@/lib/backup-archive-storage';
 import { MAX_JSON_BACKUP_BYTES, MAX_ARCHIVE_BYTES } from '@/lib/backup-limits';
 import { hasAppAccess } from '@/lib/app-access';
+import { sameFocusOrigin } from '@/lib/focus/http';
 import { stageBrowserBookmarks, stageDesktopPreferences } from '@/lib/workspace-backup-storage';
 
 export const runtime = 'nodejs';
 export async function POST(request: NextRequest) {
+  // A text/plain POST needs no CORS preflight, so any website could otherwise replace the workspace.
+  if (!sameFocusOrigin(request)) return NextResponse.json({ ok: false, errors: ['Invalid request origin.'] }, { status: 403 });
   if (!hasAppAccess(request)) return NextResponse.json({ ok: false, errors: ['Sign in before restoring a backup.'] }, { status: 401 });
   const archive = ['application/zip', 'application/octet-stream'].includes(request.headers.get('content-type')?.split(';')[0].trim() ?? '');
   const limit = archive ? MAX_ARCHIVE_BYTES : MAX_JSON_BACKUP_BYTES;

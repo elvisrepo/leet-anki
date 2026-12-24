@@ -54,6 +54,7 @@ import { isDesignReview, sceneHasElements, type DesignReview } from '@/lib/desig
 import { schedule } from '@/lib/scheduler';
 import { sm2Schedule } from '@/lib/sm2';
 import { MAX_TIMER_SECONDS } from '@/lib/solve-timer';
+import { requireAppAccess } from '@/lib/require-app-access';
 
 const OUTCOMES: Outcome[] = ['independent', 'hints', 'solution', 'fail'];
 const MAX_PROBLEM_CODE_CHARS = 200_000;
@@ -83,6 +84,7 @@ export async function logAttempt(input: {
   recordingId?: number;
   designReview?: DesignReview;
 }): Promise<LogAttemptResult> {
+  await requireAppAccess();
   if (!Number.isInteger(input.problemId) || input.problemId <= 0) {
     return { ok: false, error: 'Invalid problem id' };
   }
@@ -275,6 +277,7 @@ export async function updateProblemNotes(input: {
   notes: string;
   notesFormat?: 'plain' | 'markdown';
 }): Promise<SaveNotesResult> {
+  await requireAppAccess();
   if (!Number.isInteger(input.problemId) || input.problemId <= 0) {
     return { ok: false, error: 'Invalid problem id' };
   }
@@ -324,6 +327,7 @@ export async function saveBoard(input: {
   scene: unknown;
   version?: string;
 }): Promise<SaveBoardResult> {
+  await requireAppAccess();
   if (!Number.isInteger(input.problemId) || input.problemId <= 0) {
     return { ok: false, error: 'Invalid problem id' };
   }
@@ -347,10 +351,12 @@ export async function saveBoard(input: {
 }
 
 export async function loadLatestBoard(problemId: number) {
+  await requireAppAccess();
   if (!Number.isSafeInteger(problemId) || problemId <= 0) throw new Error('Invalid problem');
   return getDesignBoard(problemId);
 }
 export async function copyBoardDraft(input: { id: string; problemId: number; scene: unknown }) {
+  await requireAppAccess();
   if (!Number.isSafeInteger(input.problemId) || input.problemId <= 0 || typeof input.scene !== 'object' || !input.scene || JSON.stringify(input.scene).length > 4_000_000) return { ok: false as const, error: 'Invalid or oversized drawing.' };
   const { copyNoteDraft } = await import('@/app/notes/actions');
   const { problems } = await import('@/lib/db/schema');
@@ -362,6 +368,7 @@ export type AttemptSceneResult = { ok: true; scene: unknown } | { ok: false; err
 
 /** Load the board sketch snapshot that was stored with an attempt. */
 export async function fetchAttemptScene(attemptId: number): Promise<AttemptSceneResult> {
+  await requireAppAccess();
   if (!Number.isInteger(attemptId) || attemptId <= 0) {
     return { ok: false, error: 'Invalid attempt' };
   }
@@ -379,6 +386,7 @@ export type AttemptCodeResult = { ok: true; code: string } | { ok: false; error:
 
 /** Load the Python solution snapshot that was stored with an attempt. */
 export async function fetchAttemptCode(attemptId: number): Promise<AttemptCodeResult> {
+  await requireAppAccess();
   if (!Number.isInteger(attemptId) || attemptId <= 0) {
     return { ok: false, error: 'Invalid attempt' };
   }
@@ -401,6 +409,7 @@ export async function ensureProblemDescription(input: {
   problemId: number;
   force?: boolean;
 }): Promise<EnsureDescriptionResult> {
+  await requireAppAccess();
   if (!Number.isInteger(input.problemId) || input.problemId <= 0) {
     return { ok: false, error: 'Invalid problem id' };
   }
@@ -451,6 +460,7 @@ export async function ensureProblemDescription(input: {
 }
 
 export async function saveProblemSolutionNotes(input: { problemId: number; blocks: unknown }): Promise<{ ok: true } | { ok: false; error: string }> {
+  await requireAppAccess();
   if (!Number.isInteger(input.problemId) || input.problemId <= 0) return { ok: false, error: 'Invalid problem id' };
   const validated = validateBlocks(input.blocks);
   if (!validated.ok) return validated;
@@ -470,6 +480,7 @@ export async function saveProblemCodeDraft(input: {
   problemId: number;
   code: string;
 }): Promise<SaveProblemCodeResult> {
+  await requireAppAccess();
   if (!Number.isInteger(input.problemId) || input.problemId <= 0) {
     return { ok: false, error: 'Invalid problem id' };
   }
@@ -495,6 +506,7 @@ function isValidTimeZone(timeZone: string): boolean {
 }
 
 export async function updateSettings(formData: FormData): Promise<UpdateSettingsResult> {
+  await requireAppAccess();
   const timezone = String(formData.get('timezone') ?? '').trim();
   const dailyNewTarget = Number(formData.get('dailyNewTarget'));
   const dailyReviewCap = Number(formData.get('dailyReviewCap'));
@@ -543,6 +555,7 @@ export async function createEntry(input: {
   title?: string;
   draftFromActivity?: boolean;
 }): Promise<CreateEntryResult> {
+  await requireAppAccess();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.entryDate)) {
     return { ok: false, error: 'Invalid date' };
   }
@@ -572,6 +585,7 @@ export type QuickWriteResult =
 
 /** Dashboard quick-write: append a text block to today's journal entry (creating it if needed). */
 export async function quickWriteEntry(input: { text: string }): Promise<QuickWriteResult> {
+  await requireAppAccess();
   const text = input.text?.trim();
   if (!text) return { ok: false, error: 'Write something first.' };
   if (text.length > 4000) return { ok: false, error: 'Keep it to 4000 characters or fewer.' };
@@ -601,6 +615,7 @@ export async function saveEntry(input: {
   pinned?: boolean;
   version?: string;
 }): Promise<SaveEntryResult> {
+  await requireAppAccess();
   if (!Number.isInteger(input.id) || input.id <= 0) {
     return { ok: false, error: 'Invalid entry id' };
   }
@@ -623,14 +638,17 @@ export async function saveEntry(input: {
 }
 
 export async function loadLatestJournalEntry(id: number) {
+  await requireAppAccess();
   if (!Number.isSafeInteger(id) || id <= 0) return null;
   return getJournalEntry(id);
 }
 export async function reserveJournalCopy(): Promise<CreateEntryResult> {
+  await requireAppAccess();
   try { return { ok: true, id: await reserveJournalDraftCopyId() }; }
   catch { return { ok: false, error: 'Could not prepare a draft copy. Your browser draft is retained; try again.' }; }
 }
 export async function copyEntryDraft(input: { id: number; entryDate: string; title: string; tags: string[]; pinned: boolean; blocks: unknown }): Promise<CreateEntryResult> {
+  await requireAppAccess();
   if (!Number.isSafeInteger(input.id) || input.id <= 0 || input.id > 2147483647 || typeof input.entryDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(input.entryDate) || typeof input.title !== 'string' || !Array.isArray(input.tags) || input.tags.length > 30 || input.tags.some((tag) => typeof tag !== 'string' || tag.length > 50) || typeof input.pinned !== 'boolean') return { ok: false, error: 'Invalid journal draft.' };
   const valid = validateBlocks(input.blocks);
   if (!valid.ok) return valid;
@@ -643,6 +661,7 @@ export async function copyEntryDraft(input: { id: number; entryDate: string; tit
 }
 
 export async function deleteEntry(id: number, version?: string): Promise<SaveEntryResult> {
+  await requireAppAccess();
   if (!Number.isSafeInteger(id) || id <= 0 || typeof version !== 'string' || !/^[a-f0-9]{32}$/.test(version)) return { ok: false, conflict: true, error: 'Reload the entry before moving it to Trash.' };
   try {
     if (!await trashJournalEntry(id, version)) return { ok: false, conflict: true, error: 'This entry changed elsewhere or is already in Trash. Your draft is retained.' };
@@ -650,6 +669,7 @@ export async function deleteEntry(id: number, version?: string): Promise<SaveEnt
   } catch { return { ok: false, error: 'Could not move the entry to Trash. Try again.' }; }
 }
 export async function restoreEntry(id: number): Promise<{ ok: boolean; error?: string }> {
+  await requireAppAccess();
   if (!Number.isSafeInteger(id) || id <= 0) return { ok: false, error: 'Invalid journal entry.' };
   try {
     if (!await restoreJournalEntry(id)) return { ok: false, error: 'This entry is no longer in Trash. Refresh and try again.' };
@@ -657,6 +677,7 @@ export async function restoreEntry(id: number): Promise<{ ok: boolean; error?: s
   } catch { return { ok: false, error: 'Could not restore the entry. Try again.' }; }
 }
 export async function permanentlyDeleteEntry(id: number): Promise<{ ok: boolean; error?: string }> {
+  await requireAppAccess();
   if (!Number.isSafeInteger(id) || id <= 0) return { ok: false, error: 'Invalid journal entry.' };
   try {
     if (!await permanentlyDeleteJournalEntry(id)) return { ok: false, error: 'Only entries currently in Trash can be deleted permanently.' };
@@ -667,6 +688,7 @@ export async function permanentlyDeleteEntry(id: number): Promise<{ ok: boolean;
 export type ActivityDraftResult = { ok: true; draft: string } | { ok: false; error: string };
 
 export async function pullActivityDraft(entryDate: string): Promise<ActivityDraftResult> {
+  await requireAppAccess();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(entryDate)) {
     return { ok: false, error: 'Invalid date' };
   }
@@ -683,6 +705,7 @@ export async function pullActivityDraft(entryDate: string): Promise<ActivityDraf
 }
 
 export async function searchProblemsForLink(query: string): Promise<ProblemCard[]> {
+  await requireAppAccess();
   const q = query.trim();
   if (q.length < 2) return [];
   const appSettings = await getSettings();
@@ -701,6 +724,7 @@ export type UploadAssetResult =
   | { ok: false; error: string };
 
 export async function uploadJournalAsset(formData: FormData): Promise<UploadAssetResult> {
+  await requireAppAccess();
   const file = formData.get('file');
   if (!(file instanceof File)) return { ok: false, error: 'No file provided' };
   if (!IMAGE_MIME_TYPES.includes(file.type)) {
@@ -725,6 +749,7 @@ export type PreviewImportResult =
   | { ok: false; errors: string[] };
 
 export async function previewImport(raw: string): Promise<PreviewImportResult> {
+  await requireAppAccess();
   const result = parseAndValidate(raw);
   if (!result.ok) return { ok: false, errors: result.errors };
   return { ok: true, summary: summarize(result.payload), exportedAt: result.payload.exportedAt };
@@ -735,6 +760,7 @@ export type ApplyImportResult =
   | { ok: false; errors: string[] };
 
 export async function applyImport(raw: string): Promise<ApplyImportResult> {
+  await requireAppAccess();
   const result = parseAndValidate(raw);
   if (!result.ok) return { ok: false, errors: result.errors };
 
@@ -751,6 +777,7 @@ export async function applyImport(raw: string): Promise<ApplyImportResult> {
 export type CreateBackupResult = { ok: true; name: string; bytes: number } | { ok: false; error: string };
 
 export async function createDatabaseBackup(): Promise<CreateBackupResult> {
+  await requireAppAccess();
   try {
     const file = await createBackup();
     revalidatePath('/settings');
@@ -764,6 +791,7 @@ export async function createDatabaseBackup(): Promise<CreateBackupResult> {
 export type RestoreBackupResult = { ok: true } | { ok: false; error: string };
 
 export async function restoreDatabaseBackup(name: string): Promise<RestoreBackupResult> {
+  await requireAppAccess();
   try {
     await restoreBackup(name);
     revalidatePath('/', 'layout');

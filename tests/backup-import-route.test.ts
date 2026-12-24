@@ -16,14 +16,14 @@ vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 afterEach(() => { vi.unstubAllEnvs(); vi.clearAllMocks(); });
 
 function request(body = '{}', headers: Record<string, string> = {}) {
-  return new NextRequest('http://localhost/api/import', { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body });
+  return new NextRequest('http://localhost/api/import', { method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://localhost', ...headers }, body });
 }
 const payload: ExportPayload = { version: 1, exportedAt: '2026-10-24T00:00:00Z', settings: { timezone: 'UTC', dailyNewTarget: 2, dailyReviewCap: 20, theme: 'dark' }, progress: [], attempts: [] };
 
 describe('streaming backup restore endpoint', () => {
   it('bypasses body buffering for import while preserving the proxy on other application routes', () => {
     for (const url of ['/api/import', '/api/import?format=zip', '/api/import/']) expect(doesProxyMatch({ config, nextConfig: {}, url })).toBe(false);
-    for (const url of ['/settings', '/api/export', '/api/important']) expect(doesProxyMatch({ config, nextConfig: {}, url })).toBe(true);
+    for (const url of ['/settings', '/api/export', '/api/important', '/api/import/other', '/notes/a.png', '/notes/a.svg', '/study/x.ico', '/favicon.ico/x', '/_next/imagex']) expect(doesProxyMatch({ config, nextConfig: {}, url })).toBe(true);
   });
 
   it('rejects unauthorized uploads before reading/staging and keeps the existing proxy protection', async () => {
@@ -33,6 +33,18 @@ describe('streaming backup restore endpoint', () => {
     expect(stageBackupArchive).not.toHaveBeenCalled();
     expect(applyImportPayload).not.toHaveBeenCalled();
     expect(proxy(new NextRequest('http://localhost/settings')).status).toBe(307);
+  });
+
+  it('rejects cross-site and origin-less restores before reading or applying data', async () => {
+    vi.stubEnv('APP_PASSCODE', '');
+    const body = JSON.stringify(payload);
+    for (const origin of ['https://evil.example', 'http://localhost:3001', 'https://localhost', 'null', '']) {
+      expect((await POST(request(body, { origin, 'content-type': 'text/plain' }))).status).toBe(403);
+    }
+    expect((await POST(request(body, { origin: 'http://evil.example', 'content-type': 'application/zip' }))).status).toBe(403);
+    expect(stageBackupArchive).not.toHaveBeenCalled();
+    expect(applyImportPayload).not.toHaveBeenCalled();
+    expect((await POST(request(body))).status).toBe(200);
   });
 
   it('accepts an older JSON backup with the existing passcode cookie', async () => {

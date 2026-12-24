@@ -10,15 +10,18 @@ import { knowledgeNotes, recallCards, recallDecks, recallReviews, studyAnnotatio
 import { recallContentSchema, recallRating, recallSourceSchema, type RecallSourceInput } from '@/lib/recall';
 import { listRecallCards, type RecallScope } from '@/lib/recall-storage';
 import { newRecallSchedule, scheduleRecall } from '@/lib/recall-scheduler';
+import { requireAppAccess } from '@/lib/require-app-access';
 const uuid = z.uuid();
 const scopeSchema = z.object({ cardId: z.uuid().optional(), noteId: z.string().min(1).max(80).optional(), studyResourceId: z.string().min(1).max(80).optional(), dueOnly: z.boolean().optional(), deck: recallDeckName.optional(), tag: z.string().max(50).optional(), search: z.string().max(200).optional() });
 export async function loadRecallCards(scope: RecallScope = {}) {
+  await requireAppAccess();
   const rows = await listRecallCards(scopeSchema.parse(scope));
   if (!scope.dueOnly) return rows;
   const now = new Date();
   return rows.map((card) => ({ ...card, intervals: Object.fromEntries(['again', 'hard', 'good', 'easy'].map((rating) => [rating, scheduleRecall(card.schedule, rating as 'again' | 'hard' | 'good' | 'easy', now).due])) as Record<'again' | 'hard' | 'good' | 'easy', string> }));
 }
 export async function createRecallCard(input: { id: string; question: string; answer: string; source: RecallSourceInput; deck?: string; tags?: string[]; presentation?: RecallPresentation; mode?: RecallMode }) {
+  await requireAppAccess();
   const parsed = recallContentSchema.extend({ answer: z.string().trim().max(16000), deck: recallDeckName.optional(), tags: recallMetadata.shape.tags, mode: z.enum(['basic', 'reversed', 'cloze']).default('basic'), presentation: recallPresentation.default({ format: 'plain', cloze: null }), id: uuid, source: recallSourceSchema }).safeParse(input);
   if (!parsed.success) return { ok: false as const, error: 'Enter a question (up to 4,000 characters) and answer (up to 16,000 characters).' };
   const { source, mode, ...value } = parsed.data;
@@ -68,6 +71,7 @@ export async function createRecallCard(input: { id: string; question: string; an
   } catch (error) { return { ok: false as const, error: error instanceof Error ? error.message : 'Could not save the card.' }; }
 }
 export async function editRecallCard(input: { id: string; version: number; question: string; answer: string; suspended: boolean; deck?: string; tags?: string[]; presentation?: RecallPresentation }) {
+  await requireAppAccess();
   const parsed = recallContentSchema.extend({ answer: z.string().trim().max(16000), id: uuid, version: z.number().int().nonnegative(), suspended: z.boolean(), presentation: recallPresentation.optional(), deck: recallDeckName.optional(), tags: recallMetadata.shape.tags.optional() }).safeParse(input);
   if (!parsed.success) return { ok: false as const, error: 'Invalid card. Check the question and answer.' };
   try {
@@ -82,6 +86,7 @@ export async function editRecallCard(input: { id: string; version: number; quest
   } catch { return { ok: false as const, error: 'Could not save the edit. Try again.' }; }
 }
 export async function gradeRecallCard(input: { id: string; cardId: string; version: number; rating: z.infer<typeof recallRating> }) {
+  await requireAppAccess();
   const parsed = z.object({ id: uuid, cardId: uuid, version: z.number().int().nonnegative(), rating: recallRating }).safeParse(input);
   if (!parsed.success) return { ok: false as const, error: 'Invalid review rating.' };
   const value = parsed.data;
@@ -104,12 +109,14 @@ export async function gradeRecallCard(input: { id: string; cardId: string; versi
   } catch (error) { return { ok: false as const, error: error instanceof Error ? error.message : 'Could not save the rating. Try again.' }; }
 }
 export async function deleteRecallCard(id: string) {
+  await requireAppAccess();
   if (!uuid.safeParse(id).success) return { ok: false as const, error: 'Invalid card.' };
   try { await db.delete(recallCards).where(eq(recallCards.id, id)); revalidatePath('/review'); return { ok: true as const }; }
   catch { return { ok: false as const, error: 'Could not remove the card.' }; }
 }
 
 export async function createRecallDeck(name: string) {
+  await requireAppAccess();
   const parsed = recallDeckName.safeParse(name);
   if (!parsed.success) return { ok: false as const, error: 'Use a single-line deck name of 1–120 characters.' };
   const deck = parsed.data;
@@ -127,6 +134,7 @@ export async function createRecallDeck(name: string) {
 }
 
 export async function recallDeckOptions(source?: RecallSourceInput) {
+  await requireAppAccess();
   const names = db.$with('deck_names').as(
     db.select({ name: recallDecks.name }).from(recallDecks)
       .union(db.select({ name: recallCards.deck }).from(recallCards)),
@@ -149,6 +157,7 @@ export async function recallDeckOptions(source?: RecallSourceInput) {
   return { decks, suggested };
 }
 export async function renameRecallDeck(oldName: string, newName: string) {
+  await requireAppAccess();
   const old = recallDeckName.safeParse(oldName), next = recallDeckName.safeParse(newName);
   if (!old.success || !next.success) return { ok: false as const, error: 'Use a deck name of 1–120 characters.' };
   try {
@@ -166,6 +175,7 @@ export async function renameRecallDeck(oldName: string, newName: string) {
 }
 
 export async function undoRecallRating(input: { reviewId: string; cardId: string }) {
+  await requireAppAccess();
   if (!uuid.safeParse(input.reviewId).success || !uuid.safeParse(input.cardId).success) return { ok: false as const, error: 'Invalid rating.' };
   try {
     const version = await db.transaction(async (tx) => {

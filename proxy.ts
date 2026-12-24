@@ -18,6 +18,7 @@ export function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     // This endpoint authenticates itself so Next does not clone/buffer its upload.
-    '/((?!api/import(?:/|$)|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)',
+    // Never exempt by file extension: dynamic routes such as /notes/[[...id]] match "/notes/a.png" too.
+    '/((?!api/import/?$|_next/static/|_next/image/?$|favicon\\.ico$).*)',
   ],
 };

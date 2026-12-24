@@ -1,7 +1,9 @@
 'use server';
 import { organizeJournalEntry } from '@/lib/queries';
 import { normalizeTags } from '@/lib/knowledge';
+import { requireAppAccess } from '@/lib/require-app-access';
 export async function organizeEntry(id: number, input: { tags?: string[]; pinned?: boolean }): Promise<{ ok: true; tags?: string[]; pinned?: boolean } | { ok: false; error: string }> {
+  await requireAppAccess();
   if (!Number.isSafeInteger(id) || id <= 0 || !input || typeof input !== 'object'
     || (input.tags !== undefined && (!Array.isArray(input.tags) || input.tags.some((tag) => typeof tag !== 'string')))
     || (input.pinned !== undefined && typeof input.pinned !== 'boolean')
@@ -15,6 +17,7 @@ export async function organizeEntry(id: number, input: { tags?: string[]; pinned
 
 /** Also used when Journal is opened without the supervised background worker. */
 export async function prepareDailyJournal() {
+  await requireAppAccess();
   try {
     const { ensureDailyJournal } = await import('@/lib/daily-journal');
     const { listJournalEntries } = await import('@/lib/queries');

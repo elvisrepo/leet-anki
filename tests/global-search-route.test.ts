@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 const { ids, results } = vi.hoisted(() => ({ ids: vi.fn(), results: vi.fn() }));
-vi.mock('../lib/knowledge-index', () => ({ searchKnowledge: ids, searchKnowledgeResults: results }));
+vi.mock('../lib/knowledge-index', () => ({ searchKnowledge: ids }));
+vi.mock('../lib/global-search-storage', () => ({ searchEverything: results }));
 import { GET } from '../app/api/knowledge/search/route';
 beforeEach(() => { vi.resetAllMocks(); });
 describe('knowledge search API', () => {

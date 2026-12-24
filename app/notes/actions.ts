@@ -9,13 +9,16 @@ import { normalizeFolder, normalizeTags } from '@/lib/knowledge';
 import { validateBlocks } from '@/lib/journal';
 import { revalidatePath } from 'next/cache';
 import { deleteOrphanJournalAssets, getProblemCards } from '@/lib/queries';
+import { requireAppAccess } from '@/lib/require-app-access';
 
 export async function loadNoteDraftCards(ids: number[]) {
+  await requireAppAccess();
   if (!Array.isArray(ids) || ids.length > 200 || ids.some((id) => !Number.isSafeInteger(id) || id <= 0)) return [];
   return getProblemCards(ids);
 }
 
 export async function pinNote(id: string, pinned: boolean) {
+  await requireAppAccess();
   if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(id) || typeof pinned !== 'boolean') return { ok: false as const, error: 'Invalid note pin.' };
   try {
     await setKnowledgeNotePinned(id, pinned);
@@ -25,6 +28,7 @@ export async function pinNote(id: string, pinned: boolean) {
 }
 
 export async function createNote(title = 'Untitled', folder = ''): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  await requireAppAccess();
   try {
     const path = normalizeFolder(folder);
     const id = crypto.randomUUID();
@@ -39,9 +43,10 @@ export async function createNote(title = 'Untitled', folder = ''): Promise<{ ok:
   } catch { return { ok: false, error: 'Could not create the note.' }; }
 }
 
-export async function loadLatestNote(id: string) { return getKnowledgeNote(id); }
+export async function loadLatestNote(id: string) { await requireAppAccess(); return getKnowledgeNote(id); }
 
 export async function saveNote(input: { id: string; title: string; folder: string; tags: string[]; blocks: unknown; version?: string }): Promise<import('@/lib/note-autosave').NoteSaveResult> {
+  await requireAppAccess();
   if (typeof input.title !== 'string' || typeof input.folder !== 'string' || !Array.isArray(input.tags) || input.tags.some((tag) => typeof tag !== 'string')) return { ok: false, error: 'Invalid note metadata.' };
   const valid = validateBlocks(input.blocks);
   if (!valid.ok) return valid;
@@ -66,6 +71,7 @@ export async function saveNote(input: { id: string; title: string; folder: strin
 
 /** Client-generated identity makes retrying a copy request safe after a lost response. */
 export async function copyNoteDraft(input: { id: string; title: string; folder: string; tags: string[]; blocks: unknown }) {
+  await requireAppAccess();
   if (typeof input.id !== 'string' || !/^[a-f0-9-]{36}$/i.test(input.id) || typeof input.title !== 'string' || typeof input.folder !== 'string' || !Array.isArray(input.tags) || input.tags.some((tag) => typeof tag !== 'string')) return { ok: false as const, error: 'Invalid draft.' };
   const valid = validateBlocks(input.blocks);
   if (!valid.ok) return valid;
@@ -85,6 +91,7 @@ export async function copyNoteDraft(input: { id: string; title: string; folder: 
 
 /** Move to Trash; content and image references remain authoritative until permanent deletion. */
 export async function deleteNote(id: string, version?: string): Promise<import('@/lib/note-autosave').NoteSaveResult> {
+  await requireAppAccess();
   if (typeof version !== 'string' || !/^[a-f0-9]{32}$/.test(version)) return { ok: false, conflict: true, error: 'Reload the note before moving it to Trash.' };
   try {
     const rows = await db.update(knowledgeNotes).set({ deletedAt: new Date(), updatedAt: new Date() }).where(and(eq(knowledgeNotes.id, id), isNull(knowledgeNotes.deletedAt), eq(knowledgeNoteVersion, version))).returning({ id: knowledgeNotes.id });
@@ -94,6 +101,7 @@ export async function deleteNote(id: string, version?: string): Promise<import('
   } catch { return { ok: false, error: 'Could not move the note to Trash. Try again.' }; }
 }
 export async function restoreNote(id: string): Promise<{ ok: boolean; error?: string }> {
+  await requireAppAccess();
   try {
     const restored = await db.transaction(async (tx) => {
       const [row] = await tx.update(knowledgeNotes).set({ deletedAt: null, updatedAt: new Date() }).where(and(eq(knowledgeNotes.id, id), isNotNull(knowledgeNotes.deletedAt))).returning({ folder: knowledgeNotes.folder });
@@ -106,6 +114,7 @@ export async function restoreNote(id: string): Promise<{ ok: boolean; error?: st
   } catch { return { ok: false, error: 'Could not restore the note. Try again.' }; }
 }
 export async function permanentlyDeleteNote(id: string): Promise<{ ok: boolean; error?: string }> {
+  await requireAppAccess();
   try {
     const rows = await db.delete(knowledgeNotes).where(and(eq(knowledgeNotes.id, id), isNotNull(knowledgeNotes.deletedAt))).returning({ id: knowledgeNotes.id });
     if (!rows.length) return { ok: false, error: 'Only notes currently in Trash can be deleted permanently. Refresh and try again.' };
@@ -114,6 +123,7 @@ export async function permanentlyDeleteNote(id: string): Promise<{ ok: boolean; 
 }
 
 export async function createFolder(value: string): Promise<{ ok: boolean; error?: string }> {
+  await requireAppAccess();
   try {
     const path = normalizeFolder(value);
     if (!path) return { ok: false, error: 'Enter a folder name.' };
@@ -124,6 +134,7 @@ export async function createFolder(value: string): Promise<{ ok: boolean; error?
 }
 
 export async function renameFolder(from: string, to: string): Promise<{ ok: boolean; error?: string }> {
+  await requireAppAccess();
   try {
     const oldPath = normalizeFolder(from), newPath = normalizeFolder(to);
     if (!oldPath || !newPath || oldPath === newPath) return { ok: false, error: 'Choose a different folder name.' };
@@ -147,6 +158,7 @@ export async function renameFolder(from: string, to: string): Promise<{ ok: bool
 }
 
 export async function deleteFolder(value: string): Promise<{ ok: boolean; error?: string }> {
+  await requireAppAccess();
   try {
     const path = normalizeFolder(value);
     const rows = await db.select({ id: knowledgeNotes.id }).from(knowledgeNotes).where(and(isNull(knowledgeNotes.deletedAt), or(eq(knowledgeNotes.folder, path), like(knowledgeNotes.folder, `${path.replace(/[\\%_]/g, '\\$&')}/%`)))).limit(1);
@@ -159,6 +171,7 @@ export async function deleteFolder(value: string): Promise<{ ok: boolean; error?
 
 /** Space-completion is idempotent, including requests from separate editor blocks/tabs. */
 export async function ensureWikiNote(target: string): Promise<{ ok: true; href: string } | { ok: false; error: string }> {
+  await requireAppAccess();
   const title = typeof target === 'string' ? target.trim() : '';
   if (!title || title.length > 200) return { ok: false, error: 'Choose a note title between 1 and 200 characters.' };
   try {
