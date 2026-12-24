@@ -1,7 +1,7 @@
 import { remapRecallImages } from './recall-assets';
 import { and, asc, count, eq, isNull, lte, or, sql } from 'drizzle-orm';
 import { db } from './db/client';
-import { knowledgeNotes, recallCards, recallReviews, studyAnnotations, studyResources, studyUnits } from './db/schema';
+import { knowledgeNotes, recallCards, recallDecks, recallReviews, studyAnnotations, studyResources, studyUnits } from './db/schema';
 import { studyHref } from './study';
 import { recallBackupSchema } from './recall';
 import type { RecallBackup, RecallCard } from './recall';
@@ -38,12 +38,22 @@ export async function listRecallCards(scope: RecallScope = {}, limit?: number): 
   });
 }
 export async function exportRecall(): Promise<RecallBackup> {
-  const [cards, reviews] = await Promise.all([db.select().from(recallCards), db.select().from(recallReviews)]);
-  return { cards: cards.map(storedRecall), reviews: reviews.map((r) => ({ ...r, reviewedAt: r.reviewedAt.toISOString() })) };
+  const [cards, reviews, decks] = await Promise.all([
+    db.select().from(recallCards),
+    db.select().from(recallReviews),
+    db.select().from(recallDecks).orderBy(asc(recallDecks.name)),
+  ]);
+  return {
+    cards: cards.map(storedRecall),
+    reviews: reviews.map((r) => ({ ...r, reviewedAt: r.reviewedAt.toISOString() })),
+    decks: decks.map(({ name }) => name),
+  };
 }
 export async function restoreRecall(tx: Transaction, input: RecallBackup, assetIds = new Map<number, number>()) {
   const backup = recallBackupSchema.parse(input);
   await tx.delete(recallCards);
+  await tx.delete(recallDecks);
+  for (const name of new Set(backup.decks)) await tx.insert(recallDecks).values({ name });
   const notes = new Set((await tx.select({ id: knowledgeNotes.id }).from(knowledgeNotes)).map((row) => row.id));
   const units = new Set((await tx.select({ id: studyUnits.id }).from(studyUnits)).map((row) => row.id));
   const annotations = new Map((await tx.select({ id: studyAnnotations.id, unitId: studyAnnotations.unitId }).from(studyAnnotations)).map((row) => [row.id, row.unitId]));

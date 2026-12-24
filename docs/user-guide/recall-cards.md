@@ -17,6 +17,8 @@ Keep longer context in a note, with a source link back to the problem or materia
 
 ## Organize cards
 
+Open **Cards → Decks** and click **+ Add deck** to create an empty deck. It will be available in the **Deck** field when you add or edit a card.
+
 Use decks and tags to group cards. Browse cards to inspect their questions, answers, and sources. The supported editing controls let you revise a card without throwing away its review history.
 
 Suspend a card when you want it out of the review queue while keeping it. Delete it when you intend to remove the card. These are different actions.

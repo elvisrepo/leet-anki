@@ -422,6 +422,11 @@ export const learningMistakes = pgTable('learning_mistakes', {
   resolvedAt: timestamp('resolved_at', { withTimezone: true }),
 }, (table) => [index('learning_mistakes_problem_idx').on(table.problemId), index('learning_mistakes_attempt_idx').on(table.attemptId), index('learning_mistakes_open_idx').on(table.resolvedAt)]);
 
+// Decks created independently of cards. Cards can still introduce their own deck names.
+export const recallDecks = pgTable('recall_decks', {
+  name: text('name').primaryKey(),
+});
+
 export const recallCards = pgTable('recall_cards', {
   presentation: jsonb('presentation').$type<import('../recall-presentation').RecallPresentation>().notNull().default({ format: 'plain', cloze: null }),
   deck: text('deck').notNull().default('General'), tags: text('tags').array().notNull().default([]),

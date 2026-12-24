@@ -6,7 +6,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { recallDeckName, recallMetadata } from '@/lib/recall-decks';
 import { db } from '@/lib/db/client';
-import { knowledgeNotes, recallCards, recallReviews, studyAnnotations, studyResources, studyUnits } from '@/lib/db/schema';
+import { knowledgeNotes, recallCards, recallDecks, recallReviews, studyAnnotations, studyResources, studyUnits } from '@/lib/db/schema';
 import { recallContentSchema, recallRating, recallSourceSchema, type RecallSourceInput } from '@/lib/recall';
 import { listRecallCards, type RecallScope } from '@/lib/recall-storage';
 import { newRecallSchedule, scheduleRecall } from '@/lib/recall-scheduler';
@@ -109,8 +109,36 @@ export async function deleteRecallCard(id: string) {
   catch { return { ok: false as const, error: 'Could not remove the card.' }; }
 }
 
+export async function createRecallDeck(name: string) {
+  const parsed = recallDeckName.safeParse(name);
+  if (!parsed.success) return { ok: false as const, error: 'Use a single-line deck name of 1–120 characters.' };
+  const deck = parsed.data;
+  const duplicate = { ok: false as const, error: 'A deck with that name already exists.' };
+  if (deck === 'General') return duplicate;
+
+  try {
+    const [existing] = await db.select({ id: recallCards.id }).from(recallCards).where(eq(recallCards.deck, deck)).limit(1);
+    if (existing) return duplicate;
+    const [created] = await db.insert(recallDecks).values({ name: deck }).onConflictDoNothing().returning();
+    return created ? { ok: true as const } : duplicate;
+  } catch {
+    return { ok: false as const, error: 'Could not create the deck. Try again.' };
+  }
+}
+
 export async function recallDeckOptions(source?: RecallSourceInput) {
-  const decks = await db.select({ new: sql<number>`count(*) filter (where not ${recallCards.suspended} and (${recallCards.schedule}->>'state')::int = 0)::int`, learning: sql<number>`count(*) filter (where not ${recallCards.suspended} and (${recallCards.schedule}->>'state')::int in (1,3))::int`, review: sql<number>`count(*) filter (where not ${recallCards.suspended} and (${recallCards.schedule}->>'state')::int = 2 and ${recallCards.dueAt} <= now())::int`, name: recallCards.deck, total: sql<number>`count(*)::int`, due: sql<number>`count(*) filter (where not ${recallCards.suspended} and ${recallCards.dueAt} <= now())::int` }).from(recallCards).groupBy(recallCards.deck).orderBy(asc(recallCards.deck));
+  const names = db.$with('deck_names').as(
+    db.select({ name: recallDecks.name }).from(recallDecks)
+      .union(db.select({ name: recallCards.deck }).from(recallCards)),
+  );
+  const decks = await db.with(names).select({
+    name: names.name,
+    total: sql<number>`count(${recallCards.id})::int`,
+    due: sql<number>`count(*) filter (where not ${recallCards.suspended} and ${recallCards.dueAt} <= now())::int`,
+    new: sql<number>`count(*) filter (where not ${recallCards.suspended} and (${recallCards.schedule}->>'state')::int = 0)::int`,
+    learning: sql<number>`count(*) filter (where not ${recallCards.suspended} and (${recallCards.schedule}->>'state')::int in (1,3))::int`,
+    review: sql<number>`count(*) filter (where not ${recallCards.suspended} and (${recallCards.schedule}->>'state')::int = 2 and ${recallCards.dueAt} <= now())::int`,
+  }).from(names).leftJoin(recallCards, eq(recallCards.deck, names.name)).groupBy(names.name).orderBy(asc(names.name));
   if (!decks.some((d) => d.name === 'General')) decks.unshift({ name: 'General', total: 0, due: 0, new: 0, learning: 0, review: 0 });
   let suggested = 'General';
   const parsed = source ? recallSourceSchema.safeParse(source) : null;
@@ -123,7 +151,17 @@ export async function recallDeckOptions(source?: RecallSourceInput) {
 export async function renameRecallDeck(oldName: string, newName: string) {
   const old = recallDeckName.safeParse(oldName), next = recallDeckName.safeParse(newName);
   if (!old.success || !next.success) return { ok: false as const, error: 'Use a deck name of 1–120 characters.' };
-  try { await db.update(recallCards).set({ deck: next.data, version: sql`${recallCards.version} + 1`, updatedAt: new Date() }).where(eq(recallCards.deck, old.data)); revalidatePath('/review'); return { ok: true as const }; }
+  try {
+    await db.transaction(async (tx) => {
+      if (old.data !== next.data) {
+        const [registered] = await tx.delete(recallDecks).where(eq(recallDecks.name, old.data)).returning();
+        if (registered && next.data !== 'General') await tx.insert(recallDecks).values({ name: next.data }).onConflictDoNothing();
+      }
+      await tx.update(recallCards).set({ deck: next.data, version: sql`${recallCards.version} + 1`, updatedAt: new Date() }).where(eq(recallCards.deck, old.data));
+    });
+    revalidatePath('/review');
+    return { ok: true as const };
+  }
   catch { return { ok: false as const, error: 'Could not move the deck. Try again.' }; }
 }
 

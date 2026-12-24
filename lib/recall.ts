@@ -1,5 +1,5 @@
 import { recallPresentation, validatePresentation } from './recall-presentation';
-import { recallMetadata, recallSourceUrl } from './recall-decks';
+import { recallDeckName, recallMetadata, recallSourceUrl } from './recall-decks';
 import { z } from 'zod';
 export const RECALL_RATINGS = ['again', 'hard', 'good', 'easy'] as const;
 export const recallRating = z.enum(RECALL_RATINGS);
@@ -35,7 +35,11 @@ export const recallReviewSchema = z.object({
   id: z.uuid(), cardId: z.uuid(), rating: recallRating, previousVersion: z.number().int().nonnegative(),
   reviewedAt: z.iso.datetime({ offset: true }), before: recallScheduleSchema, after: recallScheduleSchema,
 });
-export const recallBackupSchema = z.object({ cards: z.array(recallCardSchema).max(20000), reviews: z.array(recallReviewSchema).max(200000) }).superRefine((data, ctx) => {
+export const recallBackupSchema = z.object({
+  cards: z.array(recallCardSchema).max(20000),
+  reviews: z.array(recallReviewSchema).max(200000),
+  decks: z.array(recallDeckName).optional(),
+}).superRefine((data, ctx) => {
   const cards = new Set(data.cards.map((card) => card.id)), reviews = new Set(data.reviews.map((review) => review.id));
   if (cards.size !== data.cards.length || reviews.size !== data.reviews.length) ctx.addIssue({ code: 'custom', message: 'Duplicate recall ids.' });
   for (const review of data.reviews) if (!cards.has(review.cardId)) ctx.addIssue({ code: 'custom', message: 'Recall review references a missing card.' });

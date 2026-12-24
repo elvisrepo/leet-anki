@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { recallDeckOptions } from '@/app/recall/actions';
 import { RecallCreateButton } from './create';
+import { RecallAddDeckButton } from './decks';
 import { RecallSession } from './review';
 import { RecallLibrary } from './library';
 import { RecallTransfer } from './transfer';
@@ -11,7 +12,7 @@ type Deck = Awaited<ReturnType<typeof recallDeckOptions>>['decks'][number];
 export function CardsWorkspace({ initialView = 'decks', initialCard }: { initialView?: string; initialCard?: string }) {
   const [view, setView] = useState(initialView), [deck, setDeck] = useState('');
   const [decks, setDecks] = useState<Deck[]>([]), [error, setError] = useState('');
-  useEffect(() => { let live = true; let revision = 0; const load = () => { const current = ++revision; void recallDeckOptions().then((data) => { if (live && current === revision) { setDecks(data.decks); setError(''); } }).catch(() => { if (live) setError('Could not load decks. Reload to try again.'); }); }; load(); window.addEventListener(RECALL_EVENT, load); return () => { live = false; window.removeEventListener(RECALL_EVENT, load); }; }, []);
+  useEffect(() => { let live = true; let revision = 0; const load = () => { const current = ++revision; void recallDeckOptions().then((data) => { if (live && current === revision) { setDecks(data.decks); setError(''); } }).catch(() => { if (live && current === revision) setError('Could not load decks. Reload to try again.'); }); }; load(); window.addEventListener(RECALL_EVENT, load); return () => { live = false; window.removeEventListener(RECALL_EVENT, load); }; }, []);
   const study = (name: string) => { setDeck(name); setView('study'); };
   const readyCount = decks.reduce((total, item) => total + item.due, 0);
   const cardCount = decks.reduce((total, item) => total + item.total, 0);
@@ -22,9 +23,12 @@ export function CardsWorkspace({ initialView = 'decks', initialCard }: { initial
     {view === 'decks' && <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted">{cardCount} {cardCount === 1 ? 'card' : 'cards'} · {readyCount} ready now</p>
-        <button type="button" disabled={!readyCount} onClick={() => study('')} className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white disabled:opacity-40">
-          {readyCount ? `Study ${readyCount} ${readyCount === 1 ? 'card' : 'cards'}` : 'Study ready cards'}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <RecallAddDeckButton />
+          <button type="button" disabled={!readyCount} onClick={() => study('')} className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white disabled:opacity-40">
+            {readyCount ? `Study ${readyCount} ${readyCount === 1 ? 'card' : 'cards'}` : 'Study ready cards'}
+          </button>
+        </div>
       </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {decks.map((item) => <article key={item.name} className="space-y-4 rounded-xl border border-panel-border bg-panel p-5">
