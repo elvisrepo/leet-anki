@@ -39,7 +39,7 @@ Only the bundled `updates.html` gets `updates-preload.cjs`. The main process che
 
 This flow does not fetch Git changes, install packages, run migrations, or upgrade Electron/Chromium. Electron security updates still require deliberately updating the pinned dependency, installing it and restarting the desktop host. Build rollback covers the compiled web app only. Native desktop source, worker source, dependencies, database contents, PDFs and recordings remain at their existing locations and versions. It is not a database restore or a complete source-code rollback.
 
-Source installations still depend on the project folder, installed Node/dependencies, Linux `flock`, and the existing PostgreSQL service. Old build directories are retained rather than automatically removed while another instance might use them.
+Source installations still depend on the project folder, installed Node/dependencies, Linux `flock`, and the existing PostgreSQL service. After a successful build, older build directories are removed. The selected build, the previous one and any build the open app is serving are kept; if a running server cannot be identified, nothing is removed.
 
 ## Implementation and verification
 

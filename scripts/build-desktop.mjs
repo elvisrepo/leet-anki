@@ -3,7 +3,8 @@ import { createRequire } from 'node:module';
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { releaseStore, runtimeKey } from '../desktop/releases.mjs';
+import { releaseStore, runningBuilds, runtimeKey } from '../desktop/releases.mjs';
+import { PRODUCTION_URL } from '../desktop/launch-config.mjs';
 const root = fileURLToPath(new URL('..', import.meta.url));
 process.chdir(root);
 const require = createRequire(import.meta.url);
@@ -49,6 +50,15 @@ try {
       let revision = null;
       try { revision = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { /* Git is optional. */ }
       await store.promote({ build, appVersion: pkg.version, revision, runtimeKey: key, createdAt: new Date().toISOString() });
+      // The release is already selected, so a cleanup problem must not fail the update.
+      try {
+        const running = await runningBuilds(process.env.LEETANKI_DESKTOP_URL || PRODUCTION_URL, process.env.LEETANKI_DESKTOP_RUNNING_BUILD);
+        if (!running) console.log('Old builds were kept because the running app could not be identified.');
+        else {
+          const removed = await store.prune(running);
+          if (removed.length) console.log(`Removed ${removed.length} old build${removed.length === 1 ? '' : 's'}. The previous release is kept for rollback.`);
+        }
+      } catch (error) { console.error(`Old builds could not be removed: ${error.message}`); }
       console.log(`Desktop production release ready: ${build}. Close and reopen LeetAnki to use it.`);
     }
   }

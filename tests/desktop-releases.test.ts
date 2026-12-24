@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { releaseStore, runtimeKey } from '../desktop/releases.mjs';
+import { releaseStore, runningBuilds, runtimeKey } from '../desktop/releases.mjs';
 import { desktopUpdates } from '../desktop/updates.mjs';
 const directories: string[] = [];
 afterEach(async () => { await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true }))); });
@@ -42,6 +44,33 @@ describe('desktop production releases', () => {
     await expect(store.rollback('new-runtime')).rejects.toThrow('No complete previous');
     await writeFile(path.join(directory, 'current.json'), '{');
     expect(await store.read()).toEqual({ current: null, previous: null });
+  });
+  it('removes only builds that are not selected, kept for rollback or running', async () => {
+    const directory = await fixture(), store = releaseStore(directory);
+    const builds = ['a', 'b', 'c', 'd', 'e'].map((letter, index) => `release-${index + 1}00-${letter.repeat(8)}`);
+    for (const build of builds) await complete(directory, build);
+    await mkdir(path.join(directory, 'release-600-ffffffff')); // an interrupted build
+    await mkdir(path.join(directory, 'my-files')); await writeFile(path.join(directory, 'tsconfig.json'), '{}');
+    const outside = await fixture(); await writeFile(path.join(outside, 'keep'), ''); await symlink(outside, path.join(directory, 'release-700-abababab'));
+    expect(await store.prune()).toEqual([]); // nothing selected yet
+    await store.promote({ build: builds[3] }); await store.promote({ build: builds[4] });
+    expect((await store.prune([builds[1]])).sort()).toEqual([builds[0], builds[2], 'release-600-ffffffff']);
+    expect((await readdir(directory)).sort()).toEqual(['current.json', 'my-files', builds[1], builds[3], builds[4], 'release-700-abababab', 'tsconfig.json'].sort());
+    expect(await readdir(outside)).toEqual(['keep']);
+    expect(await store.read()).toMatchObject({ current: { build: builds[4] }, previous: { build: builds[3] } });
+  });
+  it('identifies the build being served and refuses to guess', async () => {
+    let body = JSON.stringify({ build: 'release-100-aaaaaaaa' });
+    const server = createServer((_request, response) => response.end(body));
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      expect(await runningBuilds(url, 'release-200-bbbbbbbb')).toEqual(['release-200-bbbbbbbb', 'release-100-aaaaaaaa']);
+      body = 'not json'; expect(await runningBuilds(url, undefined)).toBeNull();
+      body = '{"build":null}'; expect(await runningBuilds(url, undefined)).toBeNull();
+    } finally { server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); }
+    expect(await runningBuilds(url, undefined)).toEqual([]);
+    expect(await runningBuilds(url, 'release-200-bbbbbbbb')).toEqual(['release-200-bbbbbbbb']);
   });
   it('compares dependency/runtime compatibility without rejecting ordinary script/version changes', async () => {
     const root = await fixture();
