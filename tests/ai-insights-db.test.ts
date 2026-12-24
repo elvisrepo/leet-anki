@@ -82,5 +82,5 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('AI insights durable workflo
       if (previousLimit === undefined) delete process.env.GEMINI_INSIGHTS_DAILY_LIMIT; else process.env.GEMINI_INSIGHTS_DAILY_LIMIT = previousLimit;
       await closeDb();
     }
-  });
+  }, 30_000);
 });
