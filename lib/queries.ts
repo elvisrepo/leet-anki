@@ -779,7 +779,8 @@ export async function applyImportPayload(payload: ExportPayload, studyPdfSources
       }
       progressValues.push({
         problemId,
-        status: row.status,
+        // Backups made before mastery required an independent solve can still claim it.
+        status: row.status === 'mastered' && !row.solvedAt ? 'attempted' : row.status,
         nextReviewDate: row.nextReviewDate,
         successStreak: row.successStreak,
         totalAttempts: row.totalAttempts,

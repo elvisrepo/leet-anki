@@ -69,6 +69,16 @@ describe('schedule — status derivation', () => {
     expect(deriveStatus(0, true)).toBe('solved');
     expect(deriveStatus(0, false)).toBe('attempted');
   });
+
+  it.each(['hints', 'solution'] as const)('never masters a problem through %s alone', (outcome) => {
+    let state: ScheduleInput = base;
+    for (let i = 0; i < 6; i++) {
+      const result = schedule(state, outcome, TODAY);
+      expect(result.status).toBe('attempted');
+      state = { ...result, currentStreak: result.successStreak };
+    }
+    expect(schedule(state, 'independent', TODAY).status).toBe('mastered');
+  });
 });
 
 describe('schedule — plan worked example (§5.3)', () => {

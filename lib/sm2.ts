@@ -23,7 +23,7 @@ export interface Sm2Result extends Sm2State {
 
 export const SM2_INITIAL: Sm2State = { easeFactor: 2.5, intervalDays: 0, repetitions: 0 };
 export const SM2_MIN_EASE = 1.3;
-/** Interval at which a problem counts as mastered (mature card). */
+/** Interval at which a problem solved independently at least once counts as mastered (mature card). */
 export const SM2_MASTERED_INTERVAL = 21;
 
 export const SM2_QUALITY: Record<Outcome, number> = {
@@ -65,7 +65,7 @@ export function sm2Schedule(input: Sm2Input, outcome: Outcome, today: DateStr): 
 
   const hasSolved = input.hasSolvedIndependently || outcome === 'independent';
   const status: Status =
-    intervalDays >= SM2_MASTERED_INTERVAL ? 'mastered' : hasSolved ? 'solved' : 'attempted';
+    !hasSolved ? 'attempted' : intervalDays >= SM2_MASTERED_INTERVAL ? 'mastered' : 'solved';
 
   return {
     easeFactor,

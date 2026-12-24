@@ -79,6 +79,12 @@ describe('sm2Schedule', () => {
     expect(r.status).toBe('mastered');
   });
 
+  it('needs an independent solve to be mastered', () => {
+    const mature = state({ repetitions: 3, intervalDays: 15, easeFactor: 2.5 });
+    expect(sm2Schedule({ state: mature, hasSolvedIndependently: false }, 'hints', today).status).toBe('attempted');
+    expect(sm2Schedule({ state: mature, hasSolvedIndependently: false }, 'independent', today).status).toBe('mastered');
+  });
+
   it('is deterministic', () => {
     const input = {
       state: state({ repetitions: 2, intervalDays: 6, easeFactor: 2.3 }),

@@ -13,7 +13,7 @@ export const LADDERS: Record<Exclude<Outcome, 'fail'>, number[]> = {
   solution: [1, 3, 7, 21, 60],
 };
 
-/** Streak at which a problem is considered mastered. */
+/** Streak at which a problem solved independently at least once is considered mastered. */
 export const MASTERED_STREAK = 3;
 
 export interface ScheduleInput {
@@ -32,9 +32,8 @@ export interface ScheduleResult {
 }
 
 export function deriveStatus(streak: number, hasSolvedIndependently: boolean): Status {
-  if (streak >= MASTERED_STREAK) return 'mastered';
-  if (hasSolvedIndependently) return 'solved';
-  return 'attempted';
+  if (!hasSolvedIndependently) return 'attempted';
+  return streak >= MASTERED_STREAK ? 'mastered' : 'solved';
 }
 
 /**

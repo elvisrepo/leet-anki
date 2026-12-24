@@ -155,7 +155,7 @@ CREATE TABLE settings (
 | `not_started` | no attempts |
 | `attempted` | ≥1 attempt, but no independent solve yet |
 | `solved` | ≥1 independent solve |
-| `mastered` | `success_streak >= 3` |
+| `mastered` | `success_streak >= 3` and ≥1 independent solve |
 
 ---
 
