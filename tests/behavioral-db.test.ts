@@ -36,7 +36,7 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('Behavioral preparation in a
       const id = crypto.randomUUID();
       const metadata = { id, questionId: q.id, targetLevel: 'senior', company: 'Example team', durationSeconds: 12, storySnapshot: prepared.snapshot };
       const bytes = new Uint8Array([1, 2, 3, 4, 5]);
-      const request = () => { const form = new FormData(); form.set('metadata', JSON.stringify(metadata)); form.set('audio', new Blob([bytes], { type: 'audio/webm' }), 'answer.webm'); return new Request('http://localhost/api/behavioral/attempts', { method: 'POST', body: form }); };
+      const request = () => { const form = new FormData(); form.set('metadata', JSON.stringify(metadata)); form.set('audio', new Blob([bytes], { type: 'audio/webm' }), 'answer.webm'); return new Request('http://localhost/api/behavioral/attempts', { method: 'POST', headers: { origin: 'http://localhost' }, body: form }); };
       expect((await POST(request())).status).toBe(201);
       expect((await POST(request())).status).toBe(200);
       expect(await readdir(directory)).toHaveLength(1);
@@ -67,7 +67,7 @@ describe.skipIf(!process.env.KNOWLEDGE_ISOLATED_DB)('Behavioral preparation in a
       await deleteOrphanJournalAssets();
       expect(restoredImage?.type === 'image' && await getJournalAsset(restoredImage.assetId)).toBeTruthy();
       expect((await db.select().from(behavioralAttempts))).toHaveLength(1);
-      expect((await POST(new Request('http://localhost/upload', { method: 'POST', headers: { 'content-length': '99000000' }, body: 'x' }))).status).toBe(413);
+      expect((await POST(new Request('http://localhost/upload', { method: 'POST', headers: { origin: 'http://localhost', 'content-length': '99000000' }, body: 'x' }))).status).toBe(413);
       await db.execute(sql`select 1`); expect(await db.select().from(knowledgeNotes)).toBeDefined();
     } finally { process.env.ATTEMPT_RECORDING_DIR = previous; await closeDb(); await rm(directory, { recursive: true, force: true }); }
   });

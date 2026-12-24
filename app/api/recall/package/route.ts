@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { sameFocusOrigin } from '@/lib/focus/http';
 import { recallDeckName } from '@/lib/recall-decks';
 import { commitAnkiPackage, exportAnkiPackage, previewAnkiPackage, MAX_ANKI_PACKAGE } from '@/lib/anki-package';
 export const runtime = 'nodejs';
@@ -7,6 +8,7 @@ export async function GET(request: Request) {
   catch (error) { return Response.json({ error: error instanceof Error ? error.message : 'Could not export Anki package.' }, { status: 400 }); }
 }
 export async function POST(request: Request) {
+  if (!sameFocusOrigin(request)) return Response.json({ error: 'Invalid request origin.' }, { status: 403 });
   try {
     if (request.headers.get('content-type')?.includes('application/json')) {
       const value = z.object({ token: z.uuid(), fingerprint: z.string().length(64), duplicates: z.enum(['skip', 'update']) }).parse(await request.json());

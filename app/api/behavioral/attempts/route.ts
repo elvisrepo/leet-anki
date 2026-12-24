@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { sameFocusOrigin } from '@/lib/focus/http';
 import { validateBlocks } from '@/lib/journal';
 import { isSupportedAudioMime } from '@/lib/recording';
 import { deleteRecordingFile, newRecordingFileName, saveRecordingStream } from '@/lib/recording-storage';
@@ -8,6 +9,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
+  if (!sameFocusOrigin(request)) return NextResponse.json({ error: 'Invalid request origin.' }, { status: 403 });
   // Bound the multipart body even when Content-Length is missing or untrusted.
   const limit = MAX_BEHAVIORAL_AUDIO_BYTES + 11_000_000;
   if (Number(request.headers.get('content-length')) > limit) return NextResponse.json({ error: 'Recording is too large.' }, { status: 413 });

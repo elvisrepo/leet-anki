@@ -6,10 +6,13 @@ import { stageBackupArchive } from '@/lib/backup-archive-storage';
 import { MAX_JSON_BACKUP_BYTES, MAX_ARCHIVE_BYTES } from '@/lib/backup-limits';
 import { hasAppAccess } from '@/lib/app-access';
 import { sameFocusOrigin } from '@/lib/focus/http';
+import { hasTrustedHost, UNTRUSTED_HOST } from '@/lib/trusted-host';
 import { stageBrowserBookmarks, stageDesktopPreferences } from '@/lib/workspace-backup-storage';
 
 export const runtime = 'nodejs';
 export async function POST(request: NextRequest) {
+  // The proxy skips this route, so it repeats the proxy's host check.
+  if (!hasTrustedHost(request)) return NextResponse.json({ ok: false, errors: [UNTRUSTED_HOST] }, { status: 403 });
   // A text/plain POST needs no CORS preflight, so any website could otherwise replace the workspace.
   if (!sameFocusOrigin(request)) return NextResponse.json({ ok: false, errors: ['Invalid request origin.'] }, { status: 403 });
   if (!hasAppAccess(request)) return NextResponse.json({ ok: false, errors: ['Sign in before restoring a backup.'] }, { status: 401 });
